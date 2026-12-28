@@ -66,5 +66,7 @@ class Command(BaseCommand):
             raise SystemExit(1)
 
         # 这条路径说明配置真的可用，业务侧无需再改代码
-        self.stdout.write(self.style.SUCCESS('AI 配置可用，医生端复核建议与患者端风险分级会走真实模型。'))
+        self.stdout.write(self.style.SUCCESS(
+            'AI 配置可用：患者端预问诊风险分级与摘要会走真实模型；'
+            '医生端复核结论与参考意见由医生本人填写，不调用 AI。'))
         self.stdout.write('')

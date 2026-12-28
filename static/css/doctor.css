@@ -15,28 +15,6 @@
     border-color: #bfe8d2;
 }
 
-/* AI 复核建议卡 */
-.ai-suggest {
-    margin: 12px 0;
-    padding: 12px 14px;
-    border: 1px dashed #b9d0ff;
-    border-radius: 10px;
-    background: #f5f9ff;
-}
-.ai-suggest-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-weight: 600;
-    color: #2254c5;
-    margin-bottom: 6px;
-}
-.ai-suggest-body {
-    font-size: 13px;
-    color: #3a4356;
-    line-height: 1.7;
-}
-
 /* 开方表格里的输入控件 */
 .presc-table input[type="number"] { width: 70px; }
 .presc-table input[name="dosage"] { width: 100%; }
@@ -148,22 +126,30 @@
     color: var(--primary);
 }
 
-/* 待接诊条目：信息链接 + 接诊按钮左右排布 */
+/* 待接诊条目：姓名一行、信息与徽章依次往下排，姓名不换行、不加序号 */
 .queue-item {
     display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 10px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
     padding: 10px 12px;
     border-radius: var(--radius-sm);
     border: 1px solid transparent;
     margin: 4px 0;
+    text-decoration: none;
     transition: background 0.15s, border-color 0.15s;
 }
 
 .queue-item:hover { background: var(--primary-light); border-color: var(--primary-light); }
 
-.queue-item .q-patient { font-weight: 600; font-size: 14px; }
+.queue-item .q-patient {
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
 .queue-item .q-meta { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
 .queue-item .q-chief {
     font-size: 12px; color: var(--text-2); margin-top: 3px;
@@ -177,12 +163,6 @@
     text-decoration: none;
 }
 .accept-form { flex-shrink: 0; align-self: center; }
-.queue-no {
-    margin-left: 8px;
-    font-size: 12px;
-    color: var(--primary);
-    font-weight: 600;
-}
 .btn-sm {
     padding: 6px 12px;
     font-size: 13px;
