@@ -92,7 +92,7 @@ mysql -uroot -p < docs/sql/seed_reg.sql
 
 > 若 `mysql` 未加入 PATH，改用 MySQL 安装目录 `bin\mysql.exe` 的全路径。`create_tables_reg.sql` 自带 `DROP DATABASE` 重建；`seed_reg.sql` 由 `docs/sql/gen_seed.py` 生成，先清空业务表再灌入，可重复执行。
 >
-> `seed_reg.sql` 演示规模：14 个常见门诊科室、24 位医生、20 位患者、1 位管理员，配套 72 条排班号源、52 条预约单（覆盖预约 / 已取号 / 已就诊 / 爽约 / 已取消）、40 条预问诊病史与操作日志。账号编码（8 位数字，登录名即手机号 / 工作账号）：患者 `10000001` 起连续、医生 `20000001` 起连续、管理员 `30000001`，密码统一 `demo123456`；姓名、身份证、病史均为虚构演示数据。如需调整人员规模或重放数据，改 `gen_seed.py` 清单后执行 `python docs/sql/gen_seed.py --apply` 直接清空重建本机库，并用 `python docs/sql/check_seed.py` 复核号源计数、排队号与外键关联。
+> `seed_reg.sql` 演示规模：14 个常见门诊科室、24 位医生、20 位患者、1 位管理员，配套 72 条排班号源、52 条预约单（覆盖预约 / 已取号 / 已就诊 / 爽约 / 已取消）、40 条预问诊病史与操作日志。账号编码（8 位数字，登录名即手机号 / 工作账号）：患者 `10000001` 起连续、医生 `20000001` 起连续、管理员 `30000001`，密码统一 `demo123456`；挂号单号 = `REG` + 登录账号 + 挂号年月日时分秒（如 `REG1000000120261228143055`）；姓名、身份证、病史均为虚构演示数据。如需调整人员规模或重放数据，改 `gen_seed.py` 清单后执行 `python docs/sql/gen_seed.py --apply` 直接清空重建本机库，并用 `python docs/sql/check_seed.py` 复核号源计数、排队号与外键关联。
 
 3. 填写本机私有配置：把 `medical_platform/local_settings.example.py` 复制为同目录 `local_settings.py`，填入本机 MySQL 密码（AI Key 可选，不填走本地降级）。`local_settings.py` 已被 `.gitignore` 排除，不提交。
 

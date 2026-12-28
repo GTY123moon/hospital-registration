@@ -22,7 +22,6 @@
     - 同一患者同一号源至多一条非「已取消」预约；
     - 预约单 visit_date/period/reg_type/fee 取号源快照，queue_no 同号源内从 1 连续。
 """
-import hashlib
 import io
 import os
 import sys
@@ -151,8 +150,9 @@ PATIENT_PHONES = [p[0] for p in PATIENTS]
 DEPT_NAME = {d[0]: d[1] for d in DEPARTMENTS}
 
 
-def order_no(seed_text):
-    return 'REG' + hashlib.md5(seed_text.encode('utf-8')).hexdigest()[:29]
+def order_no(phone, dt):
+    """单号 = REG + 患者账号 + 挂号年月日时分秒，与 core/booking_service.py 口径一致。"""
+    return 'REG%s%s' % (phone, dt.strftime('%Y%m%d%H%M%S'))
 
 
 def build_plan():
@@ -161,6 +161,7 @@ def build_plan():
     # 历史号源状态循环：已就诊 / 爽约 / 已取消
     history_cycle = ['已就诊', '已就诊', '爽约', '已取消']
     pidx = 0
+    fut_idx = 0
 
     def next_patient():
         nonlocal pidx
@@ -186,9 +187,9 @@ def build_plan():
         h_slot['remaining_quota'] = total - h_occupied
         h_slot['fee'] = fee
         slots.append(h_slot)
-        h_created = datetime.combine(TODAY - timedelta(days=1), time(8, 30))
+        h_created = datetime.combine(TODAY - timedelta(days=1), time(8, 30 + di))
         appts.append(dict(
-            order_no=order_no('%s#%s#%s#1' % (h_slot['key'], h_patient, history_status)),
+            order_no=order_no(h_patient, h_created),
             patient_phone=h_patient, doctor_phone=doc['phone'], dept_id=doc['dept_id'],
             slot_key=h_slot['key'], visit_date=TODAY - timedelta(days=1), period='上午',
             reg_type=reg_type, queue_no=1, fee=fee, status=history_status,
@@ -216,9 +217,10 @@ def build_plan():
             queue = 0
             for ph, st in plan:
                 queue += 1
-                created = NOW - timedelta(hours=8 + queue * 3)
+                fut_idx += 1
+                created = NOW - timedelta(hours=8, minutes=fut_idx)
                 appts.append(dict(
-                    order_no=order_no('%s#%s#%s#%d' % (slot['key'], ph, st, queue)),
+                    order_no=order_no(ph, created),
                     patient_phone=ph, doctor_phone=doc['phone'], dept_id=doc['dept_id'],
                     slot_key=slot['key'], visit_date=TODAY + timedelta(days=offset),
                     period=period, reg_type=reg_type, queue_no=queue, fee=fee, status=st,
@@ -257,7 +259,7 @@ def self_check(slots, appts, preassess):
         assert len({a['queue_no'] for a in mine}) == len(mine), '%s 排号重复' % s['key']
     assert len({a['order_no'] for a in appts}) == len(appts), '预约单号重复'
     for a in appts:
-        assert len(a['order_no']) == 32, a['order_no']
+        assert len(a['order_no']) == 3 + len(a['patient_phone']) + 14, a['order_no']
         assert a['created_at'] <= NOW, '下单时间不能在未来'
     # 预问诊一一对应有效预约
     valid = [a for a in appts if a['status'] in ('预约', '已取号', '已就诊')]

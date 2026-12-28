@@ -4,8 +4,6 @@
 取消都复用同一套实现，避免各端重复编写号源数量计算。
 """
 
-import uuid
-
 from django.db import transaction
 from django.db.models import Max
 from django.utils import timezone
@@ -31,11 +29,13 @@ def create_appointment(patient_id, slot_id):
     """
 
     # 1. 校验患者身份
-    if not SysUser.objects.filter(
+    user = SysUser.objects.filter(
         user_id=patient_id,
         role_type=1,
         status=1
-    ).exists():
+    ).first()
+
+    if not user:
         raise BookingError('患者账号无效或已停用')
 
     if not Patient.objects.filter(
@@ -87,7 +87,9 @@ def create_appointment(patient_id, slot_id):
         raise BookingError('您已有该时段的预约记录')
 
     # 5. 生成挂号单号和就诊序号
-    order_no = 'REG' + uuid.uuid4().hex[:29]
+    now = timezone.now()
+    # 单号 = 前缀 REG + 患者账号 + 挂号年月日时分秒，便于直接识别账号与挂号时间
+    order_no = 'REG%s%s' % (user.phone, now.strftime('%Y%m%d%H%M%S'))
 
     # 已取消预约退出排队，不参与就诊序号计算，保证当前有效排队序号连续不跳号
     max_queue = Appointment.objects.filter(
@@ -111,7 +113,7 @@ def create_appointment(patient_id, slot_id):
         queue_no=max_queue + 1,
         fee=slot.fee,
         status='预约',
-        created_at=timezone.now()
+        created_at=now
     )
 
     # 7. 更新号源数量
