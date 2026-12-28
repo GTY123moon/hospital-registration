@@ -29,12 +29,10 @@
         <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="reviewDoneTitle">
             <a class="modal-close" href="{{ next_url }}" aria-label="关闭">×</a>
             <div class="modal-icon">✓</div>
-            <h3 id="reviewDoneTitle">复核结论已提交</h3>
+            <h3 id="reviewDoneTitle">接诊意见已保存</h3>
             <p class="modal-text">
-                {% if saved_result %}
-                本次结论：<span class="badge {{ saved_result_badge }}">{{ saved_result }}</span><br>
-                {% endif %}
-                {% if saved_comment %}复核意见已留痕，{% endif %}提交记录已写入操作日志。
+                接诊意见已留痕，保存记录已写入操作日志。<br>
+                保存意见不代表患者已完成就诊，就诊状态仍以实际接诊为准。
             </p>
             <div class="modal-actions">
                 <a class="btn-primary" href="{{ next_url }}">关闭并返回列表</a>
@@ -63,7 +61,7 @@
     </div>
 
     {% if pre %}
-    <!-- 第二部分：患者原始预问诊内容 -->
+    <!-- 第二部分：患者原始预问诊内容（优先展示患者原话） -->
     <div class="doc-card">
         <div class="doc-card-head">
             <h3>患者原始陈述</h3>
@@ -71,81 +69,69 @@
         </div>
         <div class="doc-raw-grid">
             <div class="doc-raw-item">
-                <p class="dr-label">主要症状</p>
-                <p class="dr-text">{{ pre.chief_complaint|default:'—' }}</p>
+                <p class="dr-label">主诉</p>
+                <p class="dr-text">{{ pre_display.chief|default:'—' }}</p>
             </div>
             <div class="doc-raw-item">
                 <p class="dr-label">现病史</p>
-                <p class="dr-text">{{ pre.present_illness|default:'—' }}</p>
+                <p class="dr-text">{{ pre_display.present|default:'—' }}</p>
             </div>
             <div class="doc-raw-item">
                 <p class="dr-label">过敏史</p>
-                <p class="dr-text">{{ pre.allergy_history|default:'—' }}</p>
+                <p class="dr-text">{{ pre_display.allergy|default:'—' }}</p>
             </div>
             <div class="doc-raw-item">
                 <p class="dr-label">既往病史</p>
-                <p class="dr-text">{{ pre.past_history|default:'—' }}</p>
+                <p class="dr-text">{{ pre_display.past|default:'—' }}</p>
             </div>
         </div>
     </div>
 
-    <!-- 第三部分：AI 结构化摘要（浅蓝区分，原始摘要保留不覆盖） -->
+    <!-- 第三部分：AI 结构化摘要（只展示解析后的可读字段，不输出原始 JSON） -->
     <div class="doc-card doc-ai-card">
         <div class="doc-card-head">
-            <h3>AI 结构化病情摘要</h3>
-            {% if pre.risk_level %}<span class="badge {{ risk_badge }}">{{ pre.risk_level }}</span>{% endif %}
+            <h3>AI 病情摘要</h3>
+            {% if pre_display.risk %}<span class="badge {{ risk_badge }}">{{ pre_display.risk }}</span>{% endif %}
         </div>
-        <p class="doc-ai-notice">AI 生成内容，仅供医生接诊参考，不构成临床诊断。</p>
+        <p class="doc-ai-notice">AI 生成内容，仅供医生参考，不构成临床诊断。</p>
         <div class="doc-ai-body">
-            <p class="dr-label">摘要</p>
-            <p class="dr-text">{{ pre.ai_summary|default:'暂无 AI 摘要，可参考下方结构化报告或患者原始陈述。' }}</p>
-            {% if pre.structured_report %}
-            <p class="dr-label">结构化报告</p>
-            <pre class="doc-report">{{ pre.structured_report }}</pre>
-            {% endif %}
-            <p class="doc-ai-meta">AI 推荐科室：{{ pre.matched_dept|default:'—' }}</p>
+            <p class="dr-label">AI 病情摘要</p>
+            <p class="dr-text">{{ pre_display.summary|default:'暂无 AI 摘要，可参考上方患者原始陈述。' }}</p>
+            <p class="doc-ai-meta">推荐科室：{{ pre_display.dept|default:'—' }}</p>
+            {% if pre_display.source_line %}<p class="doc-head-sub">{{ pre_display.source_line }}</p>{% endif %}
         </div>
     </div>
 
-    <!-- 第四部分：医生复核区域 -->
+    <!-- 第四部分：医生接诊记录（医生本人独立填写，无需评价 AI 摘要） -->
     <div class="doc-card">
-        <div class="doc-card-head"><h3>我的复核结论与参考意见</h3></div>
+        <div class="doc-card-head"><h3>医生接诊记录</h3></div>
 
-        {% if pre.review_result %}
+        {% if opinion_saved %}
         <div class="doc-review-current">
-            当前结论：<span class="badge {{ saved_result_badge|default:'badge-green' }}">{{ pre.review_result }}</span>
-            <p class="dr-text">{{ pre.review_comment|default:'未填写参考意见' }}</p>
-            <p class="doc-head-sub">重新提交会覆盖上一次结论，每次提交均写入操作日志；AI 原始摘要不会被覆盖。</p>
+            <p class="dr-label">已保存的接诊意见</p>
+            <p class="dr-text" style="white-space:pre-wrap;">{{ pre.review_comment }}</p>
+            <p class="doc-head-sub">可直接修改后再次保存，每次保存均写入操作日志；患者原始陈述与 AI 摘要不会被覆盖。</p>
         </div>
         {% else %}
-        <p class="doc-head-sub">尚未出具结论。结论与参考意见均由医生本人填写，预问诊摘要与风险分级只作参考。</p>
+        <p class="doc-head-sub">尚未填写接诊意见。请结合面诊与患者实际情况独立填写，预问诊内容与风险分级仅供参考。</p>
         {% endif %}
 
         <form method="post" action="{% url 'doctor:appointment_review' appt.appointment_id %}" class="doc-review-form">
             {% csrf_token %}
-            <div class="review-options">
-                {% for c in review_choices %}
-                <label class="review-option">
-                    <input type="radio" name="review_result" value="{{ c }}"
-                           {% if pre.review_result == c %}checked{% endif %}>
-                    <span>{{ c }}</span>
-                </label>
-                {% endfor %}
-            </div>
             <div class="doc-form-group">
-                <label>医生参考意见（选择「已修正」或「已否决」时必填）</label>
-                <textarea class="doc-textarea" name="review_comment" rows="4"
-                          placeholder="例如：摘要与主诉一致，采纳；或：现病史遗漏呕血量，建议补充后修正">{{ pre.review_comment|default:'' }}</textarea>
+                <label for="id_review_comment">接诊意见</label>
+                <textarea id="id_review_comment" class="doc-textarea" name="review_comment" rows="5"
+                          placeholder="请填写面诊后的接诊意见、处理建议或医嘱，无需对 AI 摘要作采纳/修正/否决评价。">{{ pre.review_comment|default:'' }}</textarea>
             </div>
             <div class="doc-form-actions">
-                <button class="doc-btn doc-btn-primary" type="submit">提交复核结论</button>
+                <button class="doc-btn doc-btn-primary" type="submit">保存接诊意见</button>
                 <a class="doc-btn doc-btn-ghost" href="{{ next_url }}">返回列表</a>
             </div>
         </form>
     </div>
     {% else %}
     <div class="doc-card">
-        <p class="doc-empty-inline">该预约还没有预问诊记录，患者未提交时无可复核内容。</p>
+        <p class="doc-empty-inline">该预约暂无预问诊记录。</p>
     </div>
     {% endif %}
 

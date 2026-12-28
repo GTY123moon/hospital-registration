@@ -30,7 +30,7 @@
         </a>
         <a class="doc-stat-card stat-orange" href="{% url 'doctor:reviews' %}?tab=pending">
             <div class="ds-num">{{ stats.unreviewed }}</div>
-            <div class="ds-label">待复核摘要</div>
+            <div class="ds-label">待填写意见</div>
         </a>
         <a class="doc-stat-card stat-red" href="{% url 'doctor:reviews' %}?tab=pending">
             <div class="ds-num">{{ stats.high_risk }}</div>
@@ -64,7 +64,7 @@
                     <td><span class="badge {{ a.status_badge }}">{{ a.status }}</span></td>
                     <td class="ta-right">
                         <a class="doc-btn doc-btn-sm" href="{% url 'doctor:appointment_detail' a.id %}?next={% url 'doctor:patients' %}%3Ftab%3Dtoday">
-                            {% if a.review_result %}查看 / 修改{% else %}接诊 / 复核{% endif %}
+                            {% if a.opinion_saved %}查看 / 修改意见{% else %}接诊详情{% endif %}
                         </a>
                     </td>
                 </tr>
@@ -87,8 +87,8 @@
     <div class="doc-two-col">
         <div class="doc-card">
             <div class="doc-card-head">
-                <h3>待复核摘要</h3>
-                <a class="doc-more" href="{% url 'doctor:reviews' %}?tab=pending">去复核 ›</a>
+                <h3>待填写接诊意见</h3>
+                <a class="doc-more" href="{% url 'doctor:reviews' %}?tab=pending">去填写 ›</a>
             </div>
             {% if review_todos %}
             <ul class="doc-todo-list">
@@ -97,7 +97,7 @@
                     <a href="{% url 'doctor:appointment_detail' a.id %}?from=reviews">
                         <span class="todo-main">
                             <b>{{ a.name }}</b>
-                            <span class="todo-text">{{ a.chief|default:'患者已提交预问诊，等待出具结论'|truncatechars:30 }}</span>
+                            <span class="todo-text">{{ a.chief|default:'患者已提交预问诊，等待填写接诊意见'|truncatechars:30 }}</span>
                         </span>
                         <span class="todo-meta">{{ a.visit_date|date:"m-d" }} {{ a.period|period_label }}</span>
                     </a>
@@ -105,7 +105,7 @@
                 {% endfor %}
             </ul>
             {% else %}
-            <p class="doc-empty-inline">暂无待复核的病情摘要。</p>
+            <p class="doc-empty-inline">暂无待填写意见的预问诊记录。</p>
             {% endif %}
         </div>
 

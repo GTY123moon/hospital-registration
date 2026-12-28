@@ -12,7 +12,7 @@ from django.test import Client, TransactionTestCase
 from django.utils import timezone
 
 from core.models import (
-    Appointment, Department, Doctor, Patient, PreAssessment,
+    Appointment, Department, Doctor, OperationLog, Patient, PreAssessment,
     ScheduleSlot, SysUser,
 )
 
@@ -165,28 +165,94 @@ class DoctorWorkspaceTests(TransactionTestCase):
         page2 = self.client.get('/doctor/patients/?tab=later&page=2')
         self.assertEqual(len(page2.context['rows']), 2)
 
-    # ---- 预问诊复核 ----
-    def test_review_list_pending_and_submit_adopt(self):
+    # ---- 接诊意见（已取消采纳/修正/否决） ----
+    def test_opinion_tabs_save_comment_without_review_result(self):
         listing = self.client.get('/doctor/reviews/?tab=pending')
         self.assertContains(listing, '王芳')
+        self.assertEqual(listing.context['counts']['pending'], 1)
+        self.assertEqual(listing.context['counts']['filled'], 0)
+
+        # 空意见不允许保存，且不能伪造复核状态
+        empty = self.client.post(
+            f'/doctor/appointments/{self.appt.appointment_id}/review/',
+            {'review_comment': '   '})
+        self.assertEqual(empty.status_code, 302)
+        self.pre.refresh_from_db()
+        self.assertIsNone(self.pre.review_comment)
+        self.assertIsNone(self.pre.review_result)
+
+        # 只提交意见文本（不带 review_result）也能保存
+        resp = self.client.post(
+            f'/doctor/appointments/{self.appt.appointment_id}/review/',
+            {'review_comment': '结合面诊考虑胃食管反流，建议清淡饮食并随访。'})
+        self.assertEqual(resp.status_code, 302)
+        self.pre.refresh_from_db()
+        self.assertIn('胃食管反流', self.pre.review_comment)
+        # 新流程不得为了通过旧枚举约束而写入“已采纳”
+        self.assertIsNone(self.pre.review_result)
+
+        log = OperationLog.objects.filter(
+            target_type='pre_assessment', target_id=self.pre.pre_id,
+            action='保存接诊意见').first()
+        self.assertIsNotNone(log)
+
+        filled = self.client.get('/doctor/reviews/?tab=filled')
+        self.assertContains(filled, '王芳')
+        self.assertEqual(filled.context['counts']['filled'], 1)
+        pending = self.client.get('/doctor/reviews/?tab=pending')
+        self.assertNotContains(pending, '王芳')
+
+    def test_detail_page_has_no_review_options_or_raw_json(self):
+        import json
+        self.pre.structured_report = json.dumps({
+            'raw': {'chief_complaint': '大夫我嗓子哑了三天'},
+            'structured': {'chief_complaint': '声音嘶哑'},
+            'summary': '声音嘶哑，建议耳鼻喉科评估。',
+            'risk_level': '中低危', 'matched_dept': '耳鼻咽喉科',
+            'source': '硅基流动', 'generated_at': '2026-12-28T08:00:00+00:00',
+        }, ensure_ascii=False)
+        self.pre.save(update_fields=['structured_report'])
+
+        resp = self.client.get(
+            f'/doctor/appointments/{self.appt.appointment_id}/')
+        self.assertEqual(resp.status_code, 200)
+        # 可读字段存在
+        self.assertContains(resp, '声音嘶哑')
+        self.assertContains(resp, '建议耳鼻喉科评估')
+        self.assertContains(resp, '耳鼻咽喉科')
+        # 旧复核单选项与原始 JSON 技术字段不直接展示
+        self.assertNotContains(resp, 'name="review_result"')
+        self.assertNotContains(resp, '已采纳')
+        self.assertNotContains(resp, 'generated_at')
+        self.assertNotContains(resp, '&quot;raw&quot;')
+        self.assertNotContains(resp, '"raw"')
+        # 新文案
+        self.assertContains(resp, '保存接诊意见')
+        self.assertContains(resp, '医生接诊记录')
+
+    def test_legacy_review_result_preserved_when_saving_comment(self):
+        # 历史已采纳记录：旧枚举保留在库中，但页面不再要求/展示采纳操作
+        self.pre.review_result = '已采纳'
+        self.pre.review_comment = ''
+        self.pre.save(update_fields=['review_result', 'review_comment'])
+
+        detail = self.client.get(
+            f'/doctor/appointments/{self.appt.appointment_id}/')
+        self.assertNotContains(detail, 'name="review_result"')
 
         resp = self.client.post(
             f'/doctor/appointments/{self.appt.appointment_id}/review/',
-            {'review_result': '已采纳', 'review_comment': ''})
+            {'review_comment': '面诊后补充：注意饮食。'})
         self.assertEqual(resp.status_code, 302)
         self.pre.refresh_from_db()
+        self.assertEqual(self.pre.review_comment, '面诊后补充：注意饮食。')
+        # 不覆盖、不清空历史复核分类
         self.assertEqual(self.pre.review_result, '已采纳')
 
-        adopted = self.client.get('/doctor/reviews/?tab=已采纳')
-        self.assertContains(adopted, '王芳')
-
-    def test_review_correction_requires_comment(self):
-        resp = self.client.post(
-            f'/doctor/appointments/{self.appt.appointment_id}/review/',
-            {'review_result': '已修正', 'review_comment': ''})
-        self.assertEqual(resp.status_code, 302)
-        self.pre.refresh_from_db()
-        self.assertIsNone(self.pre.review_result)
+        # 旧书签 ?tab=已采纳 收敛到“已填写意见”，不报错
+        old_tab = self.client.get('/doctor/reviews/?tab=已采纳')
+        self.assertEqual(old_tab.status_code, 200)
+        self.assertEqual(old_tab.context['tab'], 'filled')
 
     # ---- 排班 ----
     def test_schedule_page_lists_own_slots(self):

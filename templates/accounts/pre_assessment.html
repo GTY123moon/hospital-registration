@@ -124,7 +124,7 @@
     {% elif state.expired %}
     <div class="pre-locked">就诊当天或已过期的预约不能再填写预问诊。</div>
     {% elif state.reviewed %}
-    <div class="pre-locked">本报告已被医生复核，不能再覆盖；如需补充，请在面诊时告知医生。</div>
+    <div class="pre-locked">医生已填写接诊意见，本报告不能再覆盖；如需补充，请在面诊时告知医生。</div>
     {% else %}
 
     <div class="pre-tip">
@@ -134,7 +134,7 @@
 
     {% if report %}
     <div class="pre-report-note">
-        <span>您已生成过一版预问诊报告。继续对话并重新生成，会覆盖当前<strong>尚未经医生复核</strong>的内容。</span>
+        <span>您已生成过一版预问诊报告。继续对话并重新生成，会覆盖当前<strong>医生尚未填写接诊意见</strong>的内容。</span>
         <a href="{% url 'accounts:pre_assessment_detail' appointment.appointment_id %}">查看当前报告 ›</a>
     </div>
     {% endif %}

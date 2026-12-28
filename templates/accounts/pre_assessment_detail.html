@@ -78,14 +78,10 @@
         </div>
         {% if report %}
         <div>
-            {% if report.review_result == '已采纳' %}
-            <span class="pa-badge pa-state-accept">医生已采纳</span>
-            {% elif report.review_result == '已修正' %}
-            <span class="pa-badge pa-state-fix">医生已修正</span>
-            {% elif report.review_result == '已否决' %}
-            <span class="pa-badge pa-state-reject">医生已否决</span>
+            {% if state.reviewed %}
+            <span class="pa-badge pa-state-accept">医生已填写接诊意见</span>
             {% else %}
-            <span class="pa-badge pa-state-pending">待医生复核</span>
+            <span class="pa-badge pa-state-pending">待医生填写意见</span>
             {% endif %}
         </div>
         {% endif %}
@@ -98,7 +94,7 @@
         <div class="pa-card-head"><h3>我的原始陈述</h3></div>
         <div class="pa-raw-grid">
             <div class="pa-raw-item">
-                <p class="pa-label">主要症状</p>
+                <p class="pa-label">主诉</p>
                 <p class="pa-text">{{ report.chief_complaint|default:'未提供' }}</p>
             </div>
             <div class="pa-raw-item">
@@ -137,20 +133,16 @@
         <p class="pa-ai-meta">报告生成方式：{{ meta.source|default:'本地规则降级' }}（结构化病史由 AI 整理患者原话，未填写项标注「未提供」）。</p>
     </div>
 
-    <!-- 医生复核结论 -->
-    {% if report.review_result or report.review_comment %}
+    <!-- 医生接诊意见（历史复核枚举不再对患者展示，仅保留文字意见） -->
+    {% if report.review_comment or report.review_result %}
     <div class="pa-card">
-        <div class="pa-card-head"><h3>医生复核意见</h3></div>
+        <div class="pa-card-head"><h3>医生接诊意见</h3></div>
         <div class="pa-review-current">
-            {% if report.review_result %}
-            <span class="pa-badge
-                {% if report.review_result == '已采纳' %}pa-state-accept
-                {% elif report.review_result == '已修正' %}pa-state-fix
-                {% else %}pa-state-reject{% endif %}">
-                {{ report.review_result }}
-            </span>
+            {% if report.review_comment %}
+            <p class="pa-text" style="white-space:pre-wrap;">{{ report.review_comment }}</p>
+            {% else %}
+            <p class="pa-text">医生已完成本次接诊反馈，暂无文字意见。</p>
             {% endif %}
-            <p class="pa-text">{{ report.review_comment|default:'医生未填写额外意见。' }}</p>
         </div>
     </div>
     {% endif %}

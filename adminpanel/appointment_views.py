@@ -2,25 +2,27 @@
 
 本阶段范围（按分工与“跨模块服务接口未定”的约定）：
 - 已实现：预约单列表 + 多条件筛选、预约单详情（含患者档案与操作日志回溯）；
-- 只搭框架：代取消、代改约两个动作页面（含业务影响预览与规则说明），
-  POST 一律不落库，避免与患者端各自实现一套事务逻辑导致号源计数不一致。
-
-为什么暂不实现写入：
-取消/改约必须与患者端共用同一套事务口径（同一事务内改单据状态 + 回补/扣减
-schedule_slot.remaining_quota 与 booked_qty + 写 operation_log）；该服务层由组长统一
-落地后，本模块只调用、不复制。在服务层就位前开放写入，必然产生两套口径。
+- 已实现：预约单列表 + 多条件筛选、预约单详情（含患者档案与操作日志回溯）；
+- 代取消、代改约复用 core.booking_service 的患者端同一事务（状态/日期/号源校验、
+  号源回补与扣减、患者操作日志），并额外写管理员审计日志，不另起一套号源口径。
 """
 
+from django.contrib import messages
 from django.db.models import Count, Q, Sum
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
+from core.booking_service import (
+    BookingError, cancel_appointment, reschedule_appointment,
+)
+from core.log_service import write_log
 from core.models import (
     Appointment, Department, Doctor, OperationLog, Patient, ScheduleSlot, SysUser,
 )
 
-from .paging import paginate
+from .paging import paginate, qs_with
 from .views import _common, _fmt_show, admin_required
 
 STATUS_LIST = ['预约', '已取号', '已就诊', '已取消', '爽约']
@@ -57,7 +59,10 @@ def appointment_list(request):
     q = request.GET.get('q', '').strip()
     dept_id = request.GET.get('dept_id', '').strip()
     doctor_id = request.GET.get('doctor_id', '').strip()
-    status = request.GET.get('status', '').strip()
+    # 状态以页签为唯一入口：all 或 STATUS_LIST 之一；旧的 status 下拉参数仍兼容读取。
+    status_tab = request.GET.get('status', '').strip()
+    if status_tab not in STATUS_LIST:
+        status_tab = 'all'
     date_from_raw = request.GET.get('date_from', '').strip()
     date_to_raw = request.GET.get('date_to', '').strip()
     date_from = parse_date(date_from_raw) if date_from_raw else None
@@ -68,7 +73,9 @@ def appointment_list(request):
         date_from, date_to = date_to, date_from
         date_swapped = True
 
-    qs = Appointment.objects.select_related('patient', 'doctor', 'dept', 'slot')
+    # base_qs：关键词 / 科室 / 医生 / 日期等筛选，但不含状态页签。
+    # 顶部五张状态卡、总单量与挂号费合计都基于这份完整筛选结果，不受页签与分页影响。
+    base_qs = Appointment.objects.select_related('patient', 'doctor', 'dept', 'slot')
 
     if q:
         # 单号 / 病历号 / 患者姓名 任一命中
@@ -77,27 +84,41 @@ def appointment_list(request):
         cond = Q(order_no__icontains=q) | Q(patient__medical_no__icontains=q)
         if name_ids:
             cond |= Q(patient_id__in=name_ids)
-        qs = qs.filter(cond)
+        base_qs = base_qs.filter(cond)
     if dept_id.isdigit():
-        qs = qs.filter(dept_id=int(dept_id))
+        base_qs = base_qs.filter(dept_id=int(dept_id))
     if doctor_id.isdigit():
-        qs = qs.filter(doctor_id=int(doctor_id))
-    if status in STATUS_LIST:
-        qs = qs.filter(status=status)
+        base_qs = base_qs.filter(doctor_id=int(doctor_id))
     if date_from:
-        qs = qs.filter(visit_date__gte=date_from)
+        base_qs = base_qs.filter(visit_date__gte=date_from)
     if date_to:
-        qs = qs.filter(visit_date__lte=date_to)
+        base_qs = base_qs.filter(visit_date__lte=date_to)
 
-    agg = qs.aggregate(sum_fee=Sum('fee'))
-    total = qs.count()
-    page_obj = paginate(request, qs.order_by('-created_at', '-appointment_id'))
+    fee_agg = base_qs.aggregate(sum_fee=Sum('fee'))
+    total_all = base_qs.count()
+    by_status = dict(base_qs.values('status')
+                     .annotate(c=Count('appointment_id'))
+                     .values_list('status', 'c'))
+    status_counts = [(s, by_status.get(s, 0)) for s in STATUS_LIST]
+
+    # 表格数据再叠加当前状态页签
+    table_qs = base_qs
+    if status_tab in STATUS_LIST:
+        table_qs = table_qs.filter(status=status_tab)
+
+    page_obj = paginate(
+        request,
+        table_qs.order_by('-created_at', '-appointment_id'),
+        page_size=15,
+        size_choices=(15, 30, 50),
+    )
     rows = list(page_obj.object_list)
 
     names = _names([r.patient_id for r in rows] + [r.doctor_id for r in rows])
     for r in rows:
         r.patient_name = names.get(r.patient_id, '患者%d' % r.patient_id)
-        r.order_short = '%s…%s' % (r.order_no[:7], r.order_no[-6:]) if len(r.order_no) > 16 else r.order_no
+        r.order_short = ('%s…%s' % (r.order_no[:7], r.order_no[-6:])
+                         if len(r.order_no) > 16 else r.order_no)
         r.doctor_name = names.get(r.doctor_id, '医生%d' % r.doctor_id)
         r.dept_name = r.dept.dept_name if r.dept_id else '未分配科室'
         r.status_badge = STATUS_BADGE.get(r.status, 'badge-gray')
@@ -105,10 +126,30 @@ def appointment_list(request):
         r.visit_text = r.visit_date.strftime('%Y-%m-%d')
         r.operable = r.status in ACTIVE_STATUS
 
-    by_status = dict(qs.values('status')
-                     .annotate(c=Count('appointment_id'))
-                     .values_list('status', 'c'))
-    status_counts = [(s, by_status.get(s, 0)) for s in STATUS_LIST]
+    # 页签链接：保留关键词/科室/医生/日期/每页条数，仅替换 status 并回到第一页。
+    tab_items = [{
+        'key': 'all', 'label': '全部', 'count': total_all,
+        'url': '?' + qs_with(request, status=None),
+        'active': status_tab == 'all',
+    }]
+    for s in STATUS_LIST:
+        tab_items.append({
+            'key': s, 'label': s, 'count': by_status.get(s, 0),
+            'url': '?' + qs_with(request, status=s),
+            'active': status_tab == s,
+        })
+
+    card_mod = {
+        '预约': 'au-blue', '已取号': 'au-amber', '已就诊': 'au-green',
+        '已取消': 'au-gray', '爽约': 'au-red',
+    }
+    status_cards = [{
+        'key': s, 'label': s, 'count': by_status.get(s, 0),
+        'url': '?' + qs_with(request, status=s),
+        'active': status_tab == s,
+        'mod': card_mod.get(s, ''),
+    } for s in STATUS_LIST]
+
     doctor_rows = list(Doctor.objects.order_by('dept_id', 'doctor_id'))
     dnames = _names([d.doctor_id for d in doctor_rows])
     dept_names = dict(Department.objects.values_list('dept_id', 'dept_name'))
@@ -121,19 +162,22 @@ def appointment_list(request):
     ctx.update({
         'rows': rows,
         'page_obj': page_obj,
-        'total': total,
-        'sum_fee': agg['sum_fee'] or 0,
-        'by_status': by_status,
+        'total': page_obj.paginator.count,
+        'total_all': total_all,
+        'sum_fee': fee_agg['sum_fee'] or 0,
         'status_counts': status_counts,
+        'status_cards': status_cards,
+        'tab_items': tab_items,
+        'status_tab': status_tab,
         'status_list': STATUS_LIST,
         'departments': list(Department.objects.order_by('dept_id')),
         'doctors': doctors,
         'today': _today(),
         'filter': {
-            'q': q, 'dept_id': dept_id, 'doctor_id': doctor_id, 'status': status,
+            'q': q, 'dept_id': dept_id, 'doctor_id': doctor_id,
             'date_from': date_from_raw, 'date_to': date_to_raw,
         },
-        'has_filter': any([q, dept_id, doctor_id, status, date_from_raw, date_to_raw]),
+        'has_filter': any([q, dept_id, doctor_id, date_from_raw, date_to_raw]),
         'bad_date': bool((date_from_raw and not date_from)
                          or (date_to_raw and not date_to)),
         'date_swapped': date_swapped,
@@ -200,7 +244,11 @@ def _change_candidates(appt):
 
 @admin_required
 def appointment_action(request, appointment_id, mode):
-    """mode: 'cancel' | 'change'。本阶段只渲染页面与业务影响预览。"""
+    """mode: 'cancel' | 'change'。
+
+    写操作复用患者端同一套事务服务（状态/日期/号源校验与号源回补扣减口径完全一致），
+    管理员不绕过业务规则；成功后额外写一条管理员代操作审计日志。
+    """
     if mode not in ACTION_MODE:
         mode = 'cancel'
 
@@ -208,12 +256,38 @@ def appointment_action(request, appointment_id, mode):
         Appointment.objects.select_related('patient', 'doctor', 'dept', 'slot'),
         pk=appointment_id)
     names = _names([appt.patient_id, appt.doctor_id])
+    admin_id = request.admin_profile.admin_id
+    detail_url = reverse('adminpanel:appointment_detail', args=[appt.appointment_id])
 
-    blocked = None
     if request.method == 'POST':
-        blocked = ('本操作尚未开放：代取消 / 代改约必须与患者端共用同一套事务服务'
-                   '（同事务内改单据状态 + 回补与扣减 schedule_slot.remaining_quota 与 '
-                   'booked_qty + 写 operation_log）。待组长确认服务层接口后，由本页调用同一服务再打开提交。')
+        if appt.status not in ACTIVE_STATUS:
+            messages.error(request, '当前状态为「%s」，不允许%s。'
+                           % (appt.status, ACTION_MODE[mode]))
+            return redirect(detail_url)
+
+        try:
+            if mode == 'cancel':
+                cancel_appointment(appt.patient_id, appt.appointment_id)
+                write_log(admin_id, '管理员', '管理员代取消预约',
+                          target_type='appointment', target_id=appt.appointment_id)
+                messages.success(request, '预约已取消，号源已回补。')
+                return redirect(detail_url)
+
+            new_slot_raw = request.POST.get('slot_id', '').strip()
+            if not new_slot_raw.isdigit():
+                raise BookingError('请选择一个目标号源。')
+            new_appt = reschedule_appointment(
+                appt.patient_id, appt.appointment_id, int(new_slot_raw))
+            write_log(admin_id, '管理员', '管理员代改约',
+                      target_type='appointment', target_id=new_appt.appointment_id)
+            messages.success(
+                request, '改约成功，新预约单号为 %s。' % new_appt.order_no)
+            return redirect('adminpanel:appointment_detail', new_appt.appointment_id)
+        except BookingError as exc:
+            # 服务层校验失败（如已取号/就诊当天不可线上取消改约、号源异常等）
+            messages.error(request, str(exc))
+            return redirect('adminpanel:appointment_action',
+                            appointment_id=appt.appointment_id, mode=mode)
 
     ctx = _common(request, 'appointment')
     ctx.update({
@@ -226,7 +300,6 @@ def appointment_action(request, appointment_id, mode):
         'status_badge': STATUS_BADGE.get(appt.status, 'badge-gray'),
         'visit_text': appt.visit_date.strftime('%Y-%m-%d'),
         'operable': appt.status in ACTIVE_STATUS,
-        'blocked': blocked,
         'target_slots': _change_candidates(appt) if mode == 'change' else [],
     })
     return render(request, 'adminpanel/appointment_action.html', ctx)

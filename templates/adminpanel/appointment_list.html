@@ -6,101 +6,163 @@
 {% block tab %}预约{% endblock %}
 
 {% block main %}
-<div class="topbar">
-    <div>
-        <h2>预约单管理</h2>
-        <span class="user-info">
-            当前筛选 {{ total }} 条 · 挂号费合计 ￥{{ sum_fee }}
-        </span>
-    </div>
-    <div class="head-actions">
-        <a class="btn-secondary" href="{% url 'adminpanel:schedule_list' %}">去号源管理</a>
-    </div>
-</div>
+<link rel="stylesheet" href="{% static 'css/admin-ui.css' %}?v=2">
 
-{% if by_status %}
-<div class="card">
-    <div class="info-row">
-        {% for s, c in status_counts %}
-        <span>{{ s }}：<strong>{{ c }}</strong></span>
+<div class="au-wrap">
+
+    <div class="au-head">
+        <div>
+            <h2>预约单管理</h2>
+            <p>按单号、病历号、患者、科室医生与就诊日期查询全部预约；改约与取消仍按预约状态开放。</p>
+        </div>
+        <div class="au-head-actions">
+            <a class="au-btn au-btn-ghost" href="{% url 'adminpanel:schedule_list' %}">号源管理</a>
+        </div>
+    </div>
+
+    {% if bad_date %}<div class="form-error">日期格式不正确，已忽略无法识别的日期条件。</div>{% endif %}
+    {% if date_swapped %}<div class="form-error">起始日期晚于结束日期，已按正确的先后顺序筛选。</div>{% endif %}
+
+    <!-- 状态统计卡：基于关键词/科室/医生/日期等完整筛选，不受状态页签与分页影响 -->
+    <div class="au-stats">
+        {% for c in status_cards %}
+        <a class="au-stat {{ c.mod }}" href="{{ c.url }}"
+           style="text-decoration:none;{% if c.active %}outline:2px solid var(--accent);outline-offset:-2px;{% endif %}">
+            <div class="n">{{ c.count }}</div>
+            <div class="l">{{ c.label }}</div>
+        </a>
         {% endfor %}
     </div>
-</div>
-{% endif %}
 
-{% if bad_date %}<div class="form-error">日期格式不正确，已忽略该日期条件。</div>{% endif %}
-{% if date_swapped %}<div class="form-error">起始日期和结束日期填反了，已按正确的先后顺序筛选。</div>{% endif %}
-
-<div class="card">
-    <form class="form-inline filter-form" method="get" action="" autocomplete="off">
-        <input type="text" name="q" value="{{ filter.q }}" placeholder="单号 / 病历号 / 患者姓名" autocomplete="off">
-        <select name="dept_id">
-            <option value="">全部科室</option>
-            {% for d in departments %}
-            <option value="{{ d.dept_id }}" {% if filter.dept_id == d.dept_id|stringformat:'s' %}selected{% endif %}>{{ d.dept_name }}</option>
+    <div class="au-panel">
+        <!-- 状态页签（状态筛选唯一入口，不再保留重复的状态下拉） -->
+        <div class="au-tabs">
+            {% for t in tab_items %}
+            <a class="au-tab {% if t.active %}active{% endif %}" href="{{ t.url }}">
+                {{ t.label }}<b class="cnt">{{ t.count }}</b>
+            </a>
             {% endfor %}
-        </select>
-        <select name="doctor_id">
-            <option value="">全部医生</option>
-            {% regroup doctors by dept_name as doctor_groups %}
-            {% for g in doctor_groups %}
-            <optgroup label="{{ g.grouper }}">
-                {% for doc in g.list %}
-                <option value="{{ doc.doctor_id }}" data-dept="{{ doc.dept_id }}" {% if filter.doctor_id == doc.doctor_id|stringformat:'s' %}selected{% endif %}>{{ doc.name }}</option>
+        </div>
+
+        <!-- 筛选工具栏 -->
+        <form class="au-toolbar" method="get" action="">
+            <input type="hidden" name="status" value="{{ status_tab }}">
+            <label class="au-field au-field-grow">
+                <span>关键词</span>
+                <input type="text" name="q" value="{{ filter.q }}" placeholder="预约单号 / 病历号 / 患者姓名">
+            </label>
+            <label class="au-field">
+                <span>科室</span>
+                <select name="dept_id">
+                    <option value="">全部科室</option>
+                    {% for d in departments %}
+                    <option value="{{ d.dept_id }}" {% if filter.dept_id == d.dept_id|stringformat:'s' %}selected{% endif %}>{{ d.dept_name }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label class="au-field">
+                <span>医生</span>
+                <select name="doctor_id">
+                    <option value="">全部医生</option>
+                    {% regroup doctors by dept_name as doctor_groups %}
+                    {% for g in doctor_groups %}
+                    <optgroup label="{{ g.grouper }}">
+                        {% for doc in g.list %}
+                        <option value="{{ doc.doctor_id }}" data-dept="{{ doc.dept_id }}" {% if filter.doctor_id == doc.doctor_id|stringformat:'s' %}selected{% endif %}>{{ doc.name }}</option>
+                        {% endfor %}
+                    </optgroup>
+                    {% endfor %}
+                </select>
+            </label>
+            {% include 'adminpanel/_date_range_cn.html' with from_name='date_from' to_name='date_to' from_value=filter.date_from to_value=filter.date_to %}
+            <button class="au-btn au-btn-primary au-btn-sm" type="submit">查询</button>
+            <a class="au-btn au-btn-ghost au-btn-sm" href="{% url 'adminpanel:appointment_list' %}">重置</a>
+        </form>
+
+        <div class="au-toolbar-meta">
+            共 <b>{{ total_all }}</b> 单{% if status_tab != 'all' %}，当前「{{ status_tab }}」<b>{{ total }}</b> 单{% endif %}；
+            挂号费票面合计 <b class="au-fee">¥{{ sum_fee }}</b>
+            <span class="au-sub">（按当前关键词/科室/医生/日期范围统计全部状态，含已取消单据；为挂号费票面金额，非实际收入）</span>
+        </div>
+    </div>
+
+    <div class="au-panel flush">
+        {% if rows %}
+        <div class="au-table-wrap">
+            <table class="au-table">
+                <thead>
+                <tr>
+                    <th>患者 / 预约单号</th>
+                    <th>科室 / 医生</th>
+                    <th>就诊日期 / 时段</th>
+                    <th>号别</th>
+                    <th class="au-num">就诊序号</th>
+                    <th class="au-num">挂号费</th>
+                    <th>状态</th>
+                    <th>下单时间</th>
+                    <th>操作</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for r in rows %}
+                <tr>
+                    <td>
+                        <div class="au-main">{{ r.patient_name }}</div>
+                        <div class="au-sub" title="{{ r.order_no }}">{{ r.order_short }}</div>
+                    </td>
+                    <td>
+                        <div class="au-main">{{ r.dept_name }}</div>
+                        <div class="au-sub">{{ r.doctor_name }}</div>
+                    </td>
+                    <td>
+                        <div class="au-main">{{ r.visit_text }}</div>
+                        <div class="au-sub">{{ r.period|period_label }}</div>
+                    </td>
+                    <td>
+                        {% if r.reg_type == '专家' %}
+                        <span class="au-tag au-tag-blue">专家号</span>
+                        {% else %}
+                        <span class="au-tag au-tag-gray">{{ r.reg_type|default:'普通号' }}</span>
+                        {% endif %}
+                    </td>
+                    <td class="au-num">{{ r.queue_no|default:'—' }}</td>
+                    <td class="au-num au-fee">¥{{ r.fee }}</td>
+                    <td>
+                        {% if r.status == '预约' %}<span class="au-tag au-tag-blue">{{ r.status }}</span>
+                        {% elif r.status == '已取号' %}<span class="au-tag au-tag-orange">{{ r.status }}</span>
+                        {% elif r.status == '已就诊' %}<span class="au-tag au-tag-green">{{ r.status }}</span>
+                        {% elif r.status == '爽约' %}<span class="au-tag au-tag-red">{{ r.status }}</span>
+                        {% else %}<span class="au-tag au-tag-gray">{{ r.status }}</span>
+                        {% endif %}
+                    </td>
+                    <td class="au-sub">{{ r.created_text }}</td>
+                    <td>
+                        <span class="au-row-actions">
+                            <a class="au-link" href="{% url 'adminpanel:appointment_detail' r.appointment_id %}">详情</a>
+                            {% if r.operable %}
+                            <a class="au-link" href="{% url 'adminpanel:appointment_change' r.appointment_id %}">改约</a>
+                            <a class="au-link danger" href="{% url 'adminpanel:appointment_cancel' r.appointment_id %}">取消</a>
+                            {% else %}
+                            <span class="au-link is-disabled" title="当前状态不允许改约或取消">改约</span>
+                            <span class="au-link is-disabled">取消</span>
+                            {% endif %}
+                        </span>
+                    </td>
+                </tr>
                 {% endfor %}
-            </optgroup>
-            {% endfor %}
-        </select>
-        <select name="status">
-            <option value="">全部状态</option>
-            {% for s in status_list %}
-            <option value="{{ s }}" {% if filter.status == s %}selected{% endif %}>{{ s }}</option>
-            {% endfor %}
-        </select>
-        {% include 'adminpanel/_date_range_cn.html' with from_name='date_from' to_name='date_to' from_value=filter.date_from to_value=filter.date_to %}
-        <button class="btn-primary" type="submit">查询</button>
-        <a class="btn-secondary" href="{% url 'adminpanel:appointment_list' %}">重置</a>
-    </form>
+                </tbody>
+            </table>
+        </div>
+        <div style="padding:0 18px 16px">
+            {% include 'adminpanel/_pager.html' %}
+        </div>
+        {% else %}
+        <div class="au-empty">
+            {% if has_filter or status_tab != 'all' %}没有符合当前筛选条件的预约单，可切换状态页签或放宽筛选条件。{% else %}当前还没有任何预约单。{% endif %}
+        </div>
+        {% endif %}
+    </div>
 
-    {% if rows %}
-    <table class="presc-table">
-        <thead>
-            <tr>
-                <th>单号</th><th>患者</th><th>科室 / 医生</th><th>就诊日期</th><th>时段</th>
-                <th>号别</th><th class="align-right">序号</th><th class="align-right">挂号费</th>
-                <th>状态</th><th>下单时间</th><th>操作</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for r in rows %}
-            <tr>
-                <td><a class="link-btn" href="{% url 'adminpanel:appointment_detail' r.appointment_id %}" title="{{ r.order_no }}">{{ r.order_short }}</a></td>
-                <td>{{ r.patient_name }}</td>
-                <td>{{ r.dept_name }} / {{ r.doctor_name }}</td>
-                <td>{{ r.visit_text }}</td>
-                <td>{{ r.period }}</td>
-                <td>{{ r.reg_type }}</td>
-                <td class="align-right">{{ r.queue_no|default:"—" }}</td>
-                <td class="align-right">￥{{ r.fee }}</td>
-                <td><span class="badge {{ r.status_badge }}">{{ r.status }}</span></td>
-                <td>{{ r.created_text }}</td>
-                <td>
-                    <a class="link-btn" href="{% url 'adminpanel:appointment_detail' r.appointment_id %}">详情</a>
-                    {% if r.operable %}
-                    <a class="link-btn" href="{% url 'adminpanel:appointment_change' r.appointment_id %}">改约</a>
-                    <a class="link-btn" href="{% url 'adminpanel:appointment_cancel' r.appointment_id %}">取消</a>
-                    {% endif %}
-                </td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-    {% include 'adminpanel/_pager.html' %}
-    {% else %}
-    <p class="empty-tip">
-        {% if has_filter %}没有符合条件的预约单，试试放宽筛选条件。{% else %}还没有任何预约单。患者端完成一次挂号后，这里会出现记录。{% endif %}
-    </p>
-    {% endif %}
 </div>
 
 {% include 'adminpanel/_dept_doctor_filter.html' %}

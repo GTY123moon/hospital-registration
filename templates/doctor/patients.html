@@ -61,7 +61,7 @@
                     <th>时段</th>
                     <th>序号</th>
                     <th>门诊类型</th>
-                    <th>预问诊</th>
+                    <th>预问诊 / 接诊意见</th>
                     <th>预约状态</th>
                     <th class="ta-right">操作</th>
                 </tr>
@@ -82,7 +82,7 @@
                     <td class="ta-right">
                         <a class="doc-btn doc-btn-sm"
                            href="{% url 'doctor:appointment_detail' a.id %}?next={{ request.get_full_path|urlencode }}">
-                            {% if a.review_result %}查看 / 修改{% else %}查看 / 复核{% endif %}
+                            {% if a.opinion_saved %}查看 / 修改意见{% else %}接诊详情{% endif %}
                         </a>
                     </td>
                 </tr>

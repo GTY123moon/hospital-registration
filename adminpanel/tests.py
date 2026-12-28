@@ -324,4 +324,90 @@ class StatsAndSchedulePageDbTests(TransactionTestCase):
         resp = client.get(reverse('adminpanel:workload'))
         self.assertNotEqual(resp.status_code, 200)
 
+    def _seed_bookable_appointment(self, aid=1001, status='预约'):
+        import datetime
+        from core.models import (
+            Appointment, Department, Doctor, Patient, ScheduleSlot, SysUser,
+        )
+        tomorrow = timezone.localdate() + datetime.timedelta(days=1)
+        Department.objects.create(
+            dept_id=1, dept_name='消化内科', alias='', description='',
+            disease_keywords='', status=1, created_at=timezone.now())
+        SysUser.objects.create(
+            user_id=201, name='陈医生', phone='20000201', password='x',
+            role_type=2, status=1)
+        Doctor.objects.create(
+            doctor_id=201, dept_id=1, title='医师', skill='',
+            work_status=1, gender='男', is_expert=0)
+        SysUser.objects.create(
+            user_id=101, name='王芳', phone='10000101', password='x',
+            role_type=1, status=1)
+        Patient.objects.create(
+            patient_id=101, id_card_no='12010219900101001', gender='女',
+            age=28, allergy='无', address='天津', medical_history='无',
+            medical_no='M00101', created_at=timezone.now())
+        slot = ScheduleSlot.objects.create(
+            slot_id=501, doctor_id=201, dept_id=1, work_date=tomorrow,
+            period='上午', reg_type='普通', total_quota=20, booked_qty=1,
+            remaining_quota=19, fee=50, status=1, created_at=timezone.now())
+        appt = Appointment.objects.create(
+            appointment_id=aid, order_no=f'REG{aid:021d}', patient_id=101,
+            doctor_id=201, dept_id=1, slot_id=501, visit_date=tomorrow,
+            period='上午', reg_type='普通', queue_no=1, fee=50,
+            status=status, created_at=timezone.now())
+        return appt, slot
+
+    def test_appointment_list_cards_tabs_and_paging_size(self):
+        self._seed_bookable_appointment()
+        resp = self.client.get(reverse('adminpanel:appointment_list'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, '预约单管理')
+        self.assertContains(resp, '挂号费票面合计')
+        # 默认每页 15 条，并给出 15/30/50 切换
+        self.assertEqual(resp.context['page_obj'].page_size, 15)
+        self.assertEqual([s[0] for s in resp.context['page_obj'].size_links],
+                         [15, 30, 50])
+        # 状态页签筛选
+        resp2 = self.client.get(
+            reverse('adminpanel:appointment_list') + '?status=已取消')
+        self.assertEqual(resp2.status_code, 200)
+        self.assertEqual(resp2.context['total'], 0)
+
+    def test_admin_cancel_reuses_booking_service_and_writes_audit_log(self):
+        from core.models import Appointment, OperationLog, ScheduleSlot
+        appt, slot = self._seed_bookable_appointment()
+        resp = self.client.post(
+            reverse('adminpanel:appointment_cancel',
+                    args=[appt.appointment_id]))
+        # PRG：取消成功后重定向到详情页
+        self.assertEqual(resp.status_code, 302)
+        appt.refresh_from_db()
+        slot.refresh_from_db()
+        self.assertEqual(appt.status, '已取消')
+        self.assertIsNotNone(appt.cancel_time)
+        # 号源回补：booked 1->0，remaining 19->20
+        self.assertEqual(slot.booked_qty, 0)
+        self.assertEqual(slot.remaining_quota, 20)
+        # 患者服务日志 + 管理员代操作审计日志
+        self.assertTrue(OperationLog.objects.filter(
+            target_type='appointment', target_id=appt.appointment_id,
+            action='取消预约').exists())
+        self.assertTrue(OperationLog.objects.filter(
+            target_type='appointment', target_id=appt.appointment_id,
+            action='管理员代取消预约').exists())
+
+    def test_admin_cancel_rejects_non_cancellable_status(self):
+        from core.models import Appointment, ScheduleSlot
+        appt, slot = self._seed_bookable_appointment(status='已就诊')
+        resp = self.client.post(
+            reverse('adminpanel:appointment_cancel',
+                    args=[appt.appointment_id]))
+        self.assertEqual(resp.status_code, 302)
+        appt.refresh_from_db()
+        slot.refresh_from_db()
+        # 状态与号源均不变
+        self.assertEqual(appt.status, '已就诊')
+        self.assertEqual(slot.booked_qty, 1)
+        self.assertEqual(slot.remaining_quota, 19)
+
 

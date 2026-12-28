@@ -1,17 +1,17 @@
 {% extends 'doctor/base.html' %}
 {% load static %}
 
-{% block title %}预问诊复核 · 医生工作台{% endblock %}
+{% block title %}预问诊记录 · 医生工作台{% endblock %}
 {% block menu_reviews_active %}active{% endblock %}
-{% block crumb %}预问诊复核{% endblock %}
-{% block tab %}预问诊复核{% endblock %}
+{% block crumb %}预问诊记录{% endblock %}
+{% block tab %}预问诊记录{% endblock %}
 
 {% block main %}
 <div class="doc-page">
 
     <div class="doc-page-head">
-        <h2>预问诊复核</h2>
-        <span class="doc-head-sub">AI 结构化摘要仅供接诊参考，不构成临床诊断；结论由医生本人出具</span>
+        <h2>预问诊记录</h2>
+        <span class="doc-head-sub">AI 摘要仅供接诊参考，不构成临床诊断；接诊意见由医生本人结合实际情况填写</span>
     </div>
 
     <div class="doc-tabs">
@@ -42,7 +42,7 @@
                     <th>主诉简述</th>
                     <th>风险等级</th>
                     <th>提交时间</th>
-                    <th>复核状态</th>
+                    <th>接诊意见</th>
                     <th class="ta-right">操作</th>
                 </tr>
                 </thead>
@@ -58,11 +58,16 @@
                         {% else %}—{% endif %}
                     </td>
                     <td class="td-muted">{{ a.submitted_at|default:'—' }}</td>
-                    <td><span class="badge {{ a.review_state_badge }}">{{ a.review_state }}</span></td>
+                    <td>
+                        <span class="badge {{ a.review_state_badge }}">{{ a.review_state }}</span>
+                        {% if a.opinion_saved and a.review_comment %}
+                        <div class="td-muted" style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ a.review_comment }}</div>
+                        {% endif %}
+                    </td>
                     <td class="ta-right">
                         <a class="doc-btn doc-btn-sm"
                            href="{% url 'doctor:appointment_detail' a.id %}?from=reviews&next={{ request.get_full_path|urlencode }}">
-                            {% if a.review_result %}查看 / 修改{% else %}复核{% endif %}
+                            {% if a.opinion_saved %}查看 / 修改意见{% else %}填写意见{% endif %}
                         </a>
                     </td>
                 </tr>

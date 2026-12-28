@@ -1,0 +1,114 @@
+/* 管理员端旧页面统一皮肤层（账号 / 日志 / 概览等）。
+   只覆盖管理员 main.admin-body 内的旧通用类，不影响患者端与医生端；
+   已用 admin-ui.css 的号源 / 统计 / 预约页使用 .au-* 类，基本不命中这些旧选择器。 */
+
+.admin-body .topbar {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 16px; margin: 4px 0 18px;
+}
+.admin-body .topbar h2 { margin: 0 0 6px; font-size: 21px; font-weight: 700; color: #1f2d3d; }
+.admin-body .topbar .user-info { font-size: 13px; color: #64748b; }
+.admin-body .head-actions { display: inline-flex; flex-wrap: wrap; gap: 10px; }
+
+/* 卡片 */
+.admin-body .card {
+    background: #fff; border: 1px solid #e2e8f0; border-radius: 12px;
+    padding: 20px 22px; margin-bottom: 16px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .03);
+}
+.admin-body .card h3 {
+    margin: 0 0 14px; font-size: 16px; font-weight: 700; color: #243447;
+}
+
+/* 旧数据表：浅灰蓝表头、统一行高与悬停 */
+.admin-body .presc-table { margin-top: 4px; font-size: 13.5px; }
+.admin-body .presc-table th {
+    background: #f1f5f9; color: #475569; font-weight: 600;
+    height: 44px; padding: 0 14px; border-bottom: 1px solid #e2e8f0; white-space: nowrap;
+}
+.admin-body .presc-table td {
+    padding: 10px 14px; border-bottom: 1px solid #eef2f6; color: #243447;
+}
+.admin-body .presc-table tbody tr:last-child td { border-bottom: none; }
+.admin-body .presc-table tbody tr:hover { background: #f8fbfd; }
+
+/* 键值详情表 */
+.admin-body .kv-table th { background: #f8fafc; color: #64748b; font-weight: 600; }
+.admin-body .kv-table td, .admin-body .kv-table th { border-color: #eef2f6; padding: 11px 14px; }
+
+/* 表单控件（排除复选/单选/按钮） */
+.admin-body input[type="text"],
+.admin-body input[type="search"],
+.admin-body input[type="date"],
+.admin-body input[type="datetime-local"],
+.admin-body input[type="number"],
+.admin-body input[type="email"],
+.admin-body input[type="password"],
+.admin-body select,
+.admin-body textarea {
+    border: 1px solid #e2e8f0; border-radius: 7px; padding: 8px 11px;
+    font-size: 13.5px; color: #243447; background: #fff; font-family: inherit;
+    min-height: 38px;
+}
+.admin-body textarea { min-height: 84px; }
+.admin-body input:focus, .admin-body select:focus, .admin-body textarea:focus {
+    outline: none; border-color: #1683ac; box-shadow: 0 0 0 3px rgba(22,131,172,.12);
+}
+
+/* 按钮：与 au-btn 同口径 */
+.admin-body .btn-primary,
+.admin-body .btn-secondary,
+.admin-body .btn-danger {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 38px; padding: 0 16px; border-radius: 8px; font-size: 13.5px;
+    text-decoration: none; cursor: pointer; border: 1px solid transparent;
+    font-family: inherit; line-height: 1; white-space: nowrap;
+}
+.admin-body .btn-primary { background: #1683ac; color: #fff; }
+.admin-body .btn-primary:hover { background: #126f93; color: #fff; }
+.admin-body .btn-secondary { background: #fff; border-color: #d7e0e8; color: #475569; }
+.admin-body .btn-secondary:hover { border-color: #1683ac; color: #126f93; }
+.admin-body .btn-danger { background: #fff; border-color: #eebcbc; color: #cf3f3f; }
+.admin-body .btn-danger:hover { background: #fef2f2; }
+.admin-body .btn-disabled,
+.admin-body button:disabled { opacity: .55; cursor: not-allowed; }
+
+/* 筛选区（旧 .filter-bar / .toolbar 等常见容器） */
+.admin-body .filter-bar,
+.admin-body .toolbar,
+.admin-body .search-bar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px;
+    background: #fff; border: 1px solid #e2e8f0; border-radius: 12px;
+    padding: 14px 16px; margin-bottom: 16px;
+}
+
+/* 分页 */
+.admin-body .pagination,
+.admin-body .pager {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    margin: 16px 2px 4px; font-size: 13px; color: #64748b;
+}
+.admin-body .pagination a,
+.admin-body .pagination span,
+.admin-body .pager a,
+.admin-body .pager span {
+    display: inline-flex; align-items: center; min-width: 32px; height: 32px;
+    padding: 0 10px; border: 1px solid #e2e8f0; border-radius: 7px;
+    background: #fff; color: #475569; text-decoration: none;
+}
+.admin-body .pagination .current,
+.admin-body .pager .current { background: #1683ac; border-color: #1683ac; color: #fff; }
+
+/* 状态徽标统一为胶囊 */
+.admin-body .badge {
+    display: inline-flex; align-items: center; padding: 3px 10px;
+    border-radius: 999px; font-size: 12px; font-weight: 500;
+}
+.admin-body .badge-blue   { background: #e7f4f9; color: #126f93; }
+.admin-body .badge-green  { background: #e6f6f0; color: #0f8a6d; }
+.admin-body .badge-orange { background: #fef3e2; color: #b45309; }
+.admin-body .badge-red    { background: #fdecec; color: #c0392b; }
+.admin-body .badge-gray   { background: #eef2f6; color: #64748b; }
+
+.admin-body .empty-tip { color: #94a3b8; font-size: 13px; padding: 14px 2px; line-height: 1.7; }
+.admin-body .form-error { margin-bottom: 12px; }

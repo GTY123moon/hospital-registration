@@ -1,13 +1,13 @@
-"""医生端视图：工作台、接诊详情与复核结论、个人中心。
+"""医生端视图：工作台、接诊详情与接诊意见、个人中心。
 
 登录口径：独立会话槽位 staff_doctor_id，未登录一律跳 accounts:staff_login(role='doctor')；
 关键动作统一通过 core.log_service.write_log 写入 operation_log；
-复核结论与参考意见全部由医生本人出具并留痕，不自动生成、不调用 AI 代写。
+接诊意见由医生本人根据实际情况独立填写并留痕，不要求对 AI 摘要做采纳/修正/否决评价。
 
 模块划分（各功能单独成函数，公共取数走 _build_rows）：
     workbench           医生工作台：本人待接诊与最近已就诊
-    appointment_detail  接诊详情：患者档案 + 预问诊摘要 + 本人复核表单
-    appointment_review  复核结论提交：已采纳 / 已修正 / 已否决
+    appointment_detail  接诊详情：患者档案 + 可读化预问诊资料 + 接诊意见表单
+    appointment_review  保存接诊意见（复用 review_comment 字段，不改预约就诊状态）
     profile             个人出诊资料维护
 """
 
@@ -25,6 +25,9 @@ from core.log_service import write_log
 from core.models import (
     Appointment, Doctor, Patient, PreAssessment, ScheduleSlot, SysUser
 )
+from core.pre_assessment_format import (
+    display_pre_assessment, has_doctor_comment,
+)
 
 DOCTOR_STATUS_TEXT = {0: '离线', 1: '在线', 2: '忙碌'}
 DOCTOR_STATUS_BADGE = {0: 'badge-gray', 1: 'badge-green', 2: 'badge-orange'}
@@ -39,12 +42,14 @@ APPT_STATUS_BADGE = {
     '爽约': 'badge-red',
 }
 RISK_BADGE = {'高危': 'badge-red', '中低危': 'badge-blue'}
-REVIEW_CHOICES = ('已采纳', '已修正', '已否决')
 
-# 复核状态展示口径：已提交的三种结论统一加「已提交·」前缀，
-# 和「待复核」（有预问诊但没结论）、「无预问诊」（患者没提交）区分开。
-REVIEW_SHORT = {'已采纳': '采纳', '已修正': '修正', '已否决': '否决'}
-REVIEW_STATE_BADGE = {'已采纳': 'badge-green', '已修正': 'badge-orange', '已否决': 'badge-red'}
+# 接诊意见页签：待填写 / 已填写 / 全部。
+# 旧版“已采纳/已修正/已否决”仅作为 review_result 历史库内值保留，不再作为操作或筛选项。
+OPINION_TABS = [
+    ('pending', '待填写意见'),
+    ('filled', '已填写意见'),
+    ('all', '全部记录'),
+]
 
 # 出诊安排：星期中文名与号源状态展示
 WEEKDAY_CN = ('周一', '周二', '周三', '周四', '周五', '周六', '周日')
@@ -139,13 +144,13 @@ def _build_rows(appts, today):
             bits = [pat.gender or '', f'{pat.age} 岁' if pat.age is not None else '']
             gender_age = ' · '.join([b for b in bits if b])
 
-        # 复核状态：已提交（采纳/修正/否决）与待复核、无预问诊三种情形分开展示
-        review_result = (pre.review_result if pre else None) or None
-        if review_result:
-            review_state = '已提交·' + REVIEW_SHORT.get(review_result, review_result)
-            review_state_badge = REVIEW_STATE_BADGE.get(review_result, 'badge-green')
+        # 接诊意见状态：以医生是否填写意见文本为准；旧 review_result 仅留库，不再驱动页面分类
+        comment = (pre.review_comment or '').strip() if pre else ''
+        if comment:
+            review_state = '已填写意见'
+            review_state_badge = 'badge-green'
         elif pre:
-            review_state = '待复核'
+            review_state = '待填写意见'
             review_state_badge = 'badge-blue'
         else:
             review_state = '无预问诊'
@@ -166,7 +171,8 @@ def _build_rows(appts, today):
             'chief': (pre.chief_complaint if pre else '') or '',
             'risk_level': pre.risk_level if pre else '',
             'risk_badge': RISK_BADGE.get(pre.risk_level, 'badge-gray') if pre else '',
-            'review_result': review_result,
+            'opinion_saved': bool(comment),
+            'review_comment': comment,
             'review_state': review_state,
             'review_state_badge': review_state_badge,
             'has_pre': pre is not None,
@@ -223,13 +229,7 @@ PATIENT_TABS = [
     ('noshow', '已爽约'),
     ('all', '全部记录'),
 ]
-REVIEW_TABS = [
-    ('pending', '待复核'),
-    ('已采纳', '已采纳'),
-    ('已修正', '已修正'),
-    ('已否决', '已否决'),
-    ('all', '全部'),
-]
+REVIEW_TABS = OPINION_TABS
 SCHEDULE_RANGES = [('7', '未来 7 天'), ('14', '未来 14 天'), ('30', '未来 30 天')]
 PAGE_SIZE = 10
 
@@ -305,13 +305,16 @@ def _apply_patient_filters(qs, get_params, today):
     pre_filter = get_params.get('pre', '').strip()
     if pre_filter == 'none':
         qs = qs.filter(preassessment__isnull=True)
-    elif pre_filter == 'pending':
-        qs = qs.filter(preassessment__isnull=False).filter(
-            Q(preassessment__review_result__isnull=True)
-            | Q(preassessment__review_result='')
+    elif pre_filter in ('pending', 'filled', 'reviewed'):
+        # 新口径按“是否填写接诊意见文本”过滤；reviewed 为旧链接参数，等价于已填写。
+        commented = (
+            Q(preassessment__review_comment__isnull=False)
+            & ~Q(preassessment__review_comment='')
         )
-    elif pre_filter == 'reviewed':
-        qs = qs.filter(preassessment__review_result__in=REVIEW_CHOICES)
+        if pre_filter == 'pending':
+            qs = qs.filter(preassessment__isnull=False).exclude(commented)
+        else:
+            qs = qs.filter(commented)
 
     return qs, tab
 
@@ -349,7 +352,7 @@ def workbench(request):
     today_rows = [r for r in rows if r['is_today']]
     later_rows = [r for r in rows if not r['is_today']]
 
-    review_todos = [r for r in rows if r['has_pre'] and not r['review_result']][:5]
+    review_todos = [r for r in rows if r['has_pre'] and not r['opinion_saved']][:5]
     risk_todos = [r for r in rows if r['risk_level'] == '高危'][:5]
 
     recent_schedule = _schedule_rows(doctor.doctor_id, today, days=14, limit=3)
@@ -366,7 +369,7 @@ def workbench(request):
         'stats': {
             'today_pending': len(today_rows),
             'later_count': len(later_rows),
-            'unreviewed': len([r for r in rows if r['has_pre'] and not r['review_result']]),
+            'unreviewed': len([r for r in rows if r['has_pre'] and not r['opinion_saved']]),
             'high_risk': len([r for r in rows if r['risk_level'] == '高危']),
         },
     }
@@ -407,14 +410,14 @@ def patients(request):
         'status_choices': [('', '全部状态')] + list(APPT_STATUS_BADGE.items()),
         'period_choices': [('', '全部时段'), ('am', '上午'), ('pm', '下午')],
         'pre_choices': [('', '预问诊不限'), ('none', '未提交'),
-                        ('pending', '待复核'), ('reviewed', '已复核')],
+                        ('pending', '待填写意见'), ('filled', '已填写意见')],
         'filters': request.GET,
     }
     return render(request, 'doctor/patients.html', context)
 
 
 # ---------------------------------------------------------------------
-# 预问诊复核列表
+# 预问诊记录列表（待填写 / 已填写 / 全部）
 # ---------------------------------------------------------------------
 @doctor_required
 def review_list(request):
@@ -424,8 +427,16 @@ def review_list(request):
 
     today = timezone.localdate()
     tab = request.GET.get('tab', 'pending')
-    if tab not in dict(REVIEW_TABS):
+    # 旧版 ?tab=已采纳/已修正/已否决 书签统一收敛到“已填写意见”或“待填写”，避免 404/空白。
+    if tab in ('filled', 'reviewed', '已采纳', '已修正', '已否决'):
+        tab = 'filled'
+    elif tab not in ('pending', 'all'):
         tab = 'pending'
+
+    commented = (
+        Q(preassessment__review_comment__isnull=False)
+        & ~Q(preassessment__review_comment='')
+    )
 
     qs = Appointment.objects.filter(
         doctor_id=doctor.doctor_id,
@@ -433,12 +444,9 @@ def review_list(request):
     ).select_related('dept', 'preassessment')
 
     if tab == 'pending':
-        qs = qs.filter(
-            Q(preassessment__review_result__isnull=True)
-            | Q(preassessment__review_result='')
-        )
-    elif tab in REVIEW_CHOICES:
-        qs = qs.filter(preassessment__review_result=tab)
+        qs = qs.filter(preassessment__isnull=False).exclude(commented)
+    elif tab == 'filled':
+        qs = qs.filter(commented)
 
     keyword = request.GET.get('q', '').strip()
     if keyword:
@@ -468,13 +476,8 @@ def review_list(request):
     base = Appointment.objects.filter(
         doctor_id=doctor.doctor_id, preassessment__isnull=False)
     counts = {
-        'pending': base.filter(
-            Q(preassessment__review_result__isnull=True)
-            | Q(preassessment__review_result='')
-        ).count(),
-        '已采纳': base.filter(preassessment__review_result='已采纳').count(),
-        '已修正': base.filter(preassessment__review_result='已修正').count(),
-        '已否决': base.filter(preassessment__review_result='已否决').count(),
+        'pending': base.exclude(commented).count(),
+        'filled': base.filter(commented).count(),
         'all': base.count(),
     }
 
@@ -485,7 +488,7 @@ def review_list(request):
         'rows': rows,
         'page_obj': page_obj,
         'tab': tab,
-        'tabs': [(key, label, counts[key]) for key, label in REVIEW_TABS],
+        'tabs': [(key, label, counts[key]) for key, label in OPINION_TABS],
         'counts': counts,
         'prefix': _page_prefix(request.GET),
         'keyword': keyword,
@@ -593,9 +596,10 @@ def schedule(request):
 # ---------------------------------------------------------------------
 @doctor_required
 def appointment_detail(request, appointment_id):
-    """接诊详情：患者档案 + 预问诊结构化病史 + 本人复核表单。
+    """接诊详情：患者档案 + 可读化预问诊资料 + 本人接诊意见表单。
 
-    只有本医生的预约单可看；复核结论与参考意见全部由医生本人填写。
+    只有本医生的预约单可看（queryset 带 doctor_id，越权直接 404）；
+    接诊意见由医生本人填写，不要求评价 AI 摘要，也不改变预约就诊状态。
     """
     doctor = _current_doctor(request)
     if not doctor:
@@ -624,28 +628,27 @@ def appointment_detail(request, appointment_id):
         'patient': pat,
         'patient_name': user.name if user else '未知患者',
         'pre': pre,
+        'pre_display': display_pre_assessment(pre),
         'pre_time': _fmt_time(pre.created_at) if pre else '',
         'risk_badge': RISK_BADGE.get(pre.risk_level, 'badge-gray') if pre else '',
-        'review_choices': REVIEW_CHOICES,
-        # 提交成功后由详情页弹「已提交」弹窗，关闭即回工作台；结论与意见一并带入弹窗
+        'opinion_saved': has_doctor_comment(pre),
+        # 提交成功后由详情页弹“已保存”弹窗；意见内容一并带入弹窗
         'saved': request.GET.get('saved') == '1',
-        'saved_result': (pre.review_result or '') if request.GET.get('saved') == '1' else '',
-        'saved_result_badge': REVIEW_STATE_BADGE.get(
-            (pre.review_result or '') if request.GET.get('saved') == '1' else '', 'badge-green'),
-        'saved_comment': (pre.review_comment or '') if request.GET.get('saved') == '1' else '',
+        'saved_comment': (pre.review_comment or '') if (pre and request.GET.get('saved') == '1') else '',
     }
     return render(request, 'doctor/appointment_detail.html', context)
 
 
 # ---------------------------------------------------------------------
-# 复核结论提交
+# 保存接诊意见（沿用 review_comment 字段；不再写 review_result）
 # ---------------------------------------------------------------------
 @doctor_required
 def appointment_review(request, appointment_id):
-    """提交本人复核结论：已采纳 / 已修正 / 已否决，并写操作日志。
+    """保存医生本人接诊意见并写操作日志。
 
-    结论与参考意见都由医生本人填写，不调用 AI；已修正、已否决必须填参考意见，
-    保证留痕可回溯；重复提交覆盖上一次结论。
+    新口径没有采纳/修正/否决，也不强制选择任何复核状态；只保存意见文本。
+    为保留历史留痕，已有 review_result 不在此覆盖或清空；新记录该字段保持 NULL，
+    不会为了通过旧枚举约束而写入“已采纳”。保存意见不等于患者已就诊，不改 appointment.status。
     """
     doctor = _current_doctor(request)
     if not doctor:
@@ -660,30 +663,24 @@ def appointment_review(request, appointment_id):
 
     pre = PreAssessment.objects.filter(appointment_id=appt.appointment_id).first()
     if not pre:
-        messages.error(request, '该预约没有预问诊记录，无法复核。')
+        messages.error(request, '该预约暂无预问诊记录，无法保存接诊意见。')
         return redirect(detail_url)
 
-    result = request.POST.get('review_result', '').strip()
     comment = request.POST.get('review_comment', '').strip()
-
-    if result not in REVIEW_CHOICES:
-        messages.error(request, '请选择复核结论：已采纳 / 已修正 / 已否决。')
-        return redirect(detail_url)
-    if result in ('已修正', '已否决') and not comment:
-        messages.error(request, '选择「已修正」或「已否决」时必须填写参考意见，便于留痕。')
+    if not comment:
+        messages.error(request, '请填写接诊意见后再保存。')
         return redirect(detail_url)
     if len(comment) > 1000:
-        messages.error(request, '参考意见不要超过 1000 字。')
+        messages.error(request, '接诊意见不要超过 1000 字。')
         return redirect(detail_url)
 
     with transaction.atomic():
-        pre.review_result = result
-        pre.review_comment = comment or None
-        pre.save(update_fields=['review_result', 'review_comment'])
-    write_log(doctor.doctor_id, '医生', '复核AI摘要',
+        # 只更新意见列，显式不动 review_result，避免覆盖历史复核分类。
+        pre.review_comment = comment
+        pre.save(update_fields=['review_comment'])
+    write_log(doctor.doctor_id, '医生', '保存接诊意见',
               target_type='pre_assessment', target_id=pre.pre_id)
 
-    # 成功后不再用顶栏 messages 提示（会和内联横幅重复），改为详情页弹窗：关闭即回工作台
     return redirect(detail_url + '?saved=1')
 
 

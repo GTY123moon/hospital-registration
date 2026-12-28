@@ -6,92 +6,113 @@
 {% block tab %}预约{% endblock %}
 
 {% block main %}
-<div class="topbar">
-    <div>
-        <h2>{{ mode_text }}：{{ appt.order_no }}</h2>
-        <span class="user-info">{{ patient_name }} · {{ dept_name }} · {{ doctor_name }} · {{ visit_text }} {{ appt.period }}</span>
+<link rel="stylesheet" href="{% static 'css/profile-center.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'css/admin-ui.css' %}?v=2">
+
+<div class="uc-shell">
+
+    <div class="uc-hero">
+        <div>
+            <h2>{{ mode_text }}：{{ appt.order_no }}</h2>
+            <p>{{ patient_name }} · {{ dept_name }} · {{ doctor_name }} · {{ visit_text }} {{ appt.period|period_label }}</p>
+        </div>
+        <a class="uc-btn uc-btn-ghost" href="{% url 'adminpanel:appointment_detail' appt.appointment_id %}">返回预约单</a>
     </div>
-    <a class="btn-secondary" href="{% url 'adminpanel:appointment_detail' appt.appointment_id %}">返回预约单</a>
-</div>
 
-{% if blocked %}
-<div class="form-error">{{ blocked }}</div>
-{% endif %}
-
-{% if not operable %}
-<div class="form-error">当前状态为「{{ appt.status }}」，只有「预约 / 已取号」可以{{ mode_text }}，本页不提供提交。</div>
-{% endif %}
-
-<div class="card">
-    <h3>原预约单</h3>
-    <table class="kv-table">
-    <colgroup><col style="width:13%%"><col style="width:37%%"><col style="width:13%%"><col style="width:37%%"></colgroup>
-        <tbody>
-            <tr><th>预约单号</th><td colspan="3" class="kv-code">{{ appt.order_no }}</td></tr>
-            <tr><th>状态</th><td><span class="badge {{ status_badge }}">{{ appt.status }}</span></td><th>号源编号</th><td>#{{ appt.slot_id }}</td></tr>
-            <tr><th>科室 / 医生</th><td>{{ dept_name }} / {{ doctor_name }}</td><th>号别</th><td>{{ appt.reg_type }}</td></tr>
-            <tr><th>就诊日期 / 时段</th><td>{{ visit_text }} {{ appt.period }}</td><th>排队序号</th><td>{{ appt.queue_no|default:"—" }}</td></tr>
-            <tr><th>挂号费</th><td colspan="3">￥{{ appt.fee }}</td></tr>
-        </tbody>
-    </table>
-</div>
-
-{% if mode == 'cancel' %}
-<div class="card">
-    <h3>代患者取消预约</h3>
-    <p class="empty-tip">
-        取消后这张预约单作废，号源立即释放回号池，其他患者可以重新预约该时段；预约记录会保留，不会删除。
-    </p>
-    {% if operable %}<div class="form-error">该功能暂未开放：取消要和患者端走同一套号源处理，等接好后才能提交。</div>{% endif %}
-    <form method="post" action="">
-        {% csrf_token %}
-        <div class="form-actions">
-            <button class="btn-primary btn-disabled" type="button" disabled>暂未开放</button>
-            <a class="btn-secondary" href="{% url 'adminpanel:appointment_detail' appt.appointment_id %}">返回</a>
-        </div>
-    </form>
-</div>
-
-{% else %}
-<div class="card">
-    <h3>可选目标号源</h3>
-    <p class="empty-tip">只能改到同科室、还没约满的号源；下面的日期和剩余号量都是最新的。</p>
-    {% if target_slots %}
-    <table class="presc-table">
-        <thead><tr><th>号源编号</th><th>医生</th><th>出诊日期</th><th>时段</th><th>号别</th><th class="align-right">剩余</th><th class="align-right">挂号费</th></tr></thead>
-        <tbody>
-            {% for s in target_slots %}
-            <tr>
-                <td>#{{ s.slot_id }}</td>
-                <td>{{ s.doctor_name }}</td>
-                <td>{{ s.work_date|date:"Y-m-d" }}</td>
-                <td>{{ s.period }}</td>
-                <td>{{ s.reg_type }}</td>
-                <td class="align-right">{{ s.remaining_quota }}</td>
-                <td class="align-right">￥{{ s.fee }}</td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-    {% else %}
-    <p class="empty-tip">该科室当前没有可改约的目标号源（可能都已满号或日期已过），请先到号源管理补排班。</p>
+    {% if not operable %}
+    <div class="form-error">当前状态为「{{ appt.status }}」，只有「预约 / 已取号」状态可进入操作页；能否最终提交以挂号事务规则为准（如已取号、就诊当天等情形会被服务层拦截）。</div>
     {% endif %}
-</div>
 
-<div class="card">
-    <h3>代患者改约</h3>
-    <p class="empty-tip">
-        改约是把原单作废、按新号源重新出一张单：原时段号源释放，新时段扣一个号，挂号费按新号源重新计算。
-        任何一步失败都会整体回退，原预约继续有效。
-    </p>
-    {% if operable %}<div class="form-error">该功能暂未开放：改约要和患者端走同一套号源处理，等接好后才能提交。</div>{% endif %}
-    <form method="post" action="">
-        {% csrf_token %}
-        <div class="form-actions">
-            <button class="btn-primary btn-disabled" type="button" disabled>暂未开放</button>
-            <a class="btn-secondary" href="{% url 'adminpanel:appointment_detail' appt.appointment_id %}">返回</a>
+    <div class="uc-card">
+        <h3 class="uc-card-title">原预约单</h3>
+        <table class="kv-table">
+        <colgroup><col style="width:13%"><col style="width:37%"><col style="width:13%"><col style="width:37%"></colgroup>
+            <tbody>
+                <tr><th>预约单号</th><td colspan="3" class="kv-code">{{ appt.order_no }}</td></tr>
+                <tr><th>状态</th><td><span class="badge {{ status_badge }}">{{ appt.status }}</span></td><th>号源编号</th><td>#{{ appt.slot_id }}</td></tr>
+                <tr><th>科室 / 医生</th><td>{{ dept_name }} / {{ doctor_name }}</td><th>号别</th><td>{{ appt.reg_type }}</td></tr>
+                <tr><th>就诊日期 / 时段</th><td>{{ visit_text }} {{ appt.period|period_label }}</td><th>排队序号</th><td>{{ appt.queue_no|default:"—" }}</td></tr>
+                <tr><th>挂号费</th><td colspan="3">¥{{ appt.fee }}</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    {% if mode == 'cancel' %}
+    <div class="uc-card">
+        <h3 class="uc-card-title">代患者取消预约</h3>
+        <p class="uc-hint">
+            取消后这张预约单作废，号源立即释放回号池，其他患者可以重新预约该时段；预约记录会保留，不会删除。
+            取消与患者端走同一套事务与校验（仅未到就诊日的「预约」单可在线取消），并额外记录管理员操作日志。
+        </p>
+        <form method="post" action="" onsubmit="return confirm('确认代患者取消该预约？号源将立即回补。');">
+            {% csrf_token %}
+            <div class="uc-actions">
+                {% if operable %}
+                <button class="au-btn au-btn-danger" type="submit">确认取消预约</button>
+                {% else %}
+                <button class="au-btn au-btn-danger" type="button" disabled>当前状态不可取消</button>
+                {% endif %}
+                <a class="uc-btn uc-btn-ghost" href="{% url 'adminpanel:appointment_detail' appt.appointment_id %}">返回</a>
+            </div>
+        </form>
+    </div>
+
+    {% else %}
+    <div class="uc-card">
+        <h3 class="uc-card-title">选择目标号源</h3>
+        <p class="uc-tip">只能改到同科室、还没约满且未过期的号源；日期与剩余号量为实时数据。</p>
+        {% if target_slots %}
+        <div class="au-table-wrap">
+            <table class="au-table">
+                <thead>
+                <tr>
+                    <th style="width:42px"></th>
+                    <th>号源编号</th><th>医生</th><th>出诊日期</th><th>时段</th>
+                    <th>号别</th><th class="au-num">剩余</th><th class="au-num">挂号费</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for s in target_slots %}
+                <tr>
+                    <td><input type="radio" name="slot_id" value="{{ s.slot_id }}" form="changeForm" required></td>
+                    <td>#{{ s.slot_id }}</td>
+                    <td>{{ s.doctor_name }}</td>
+                    <td>{{ s.work_date|date:"Y-m-d" }}</td>
+                    <td>{{ s.period|period_label }}</td>
+                    <td>{{ s.reg_type }}</td>
+                    <td class="au-num">{{ s.remaining_quota }}</td>
+                    <td class="au-num au-fee">¥{{ s.fee }}</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
         </div>
-    </form>
+        {% else %}
+        <div class="au-empty">该科室当前没有可改约的目标号源（可能已满号或日期已过），请先到号源管理补排班。</div>
+        {% endif %}
+    </div>
+
+    <div class="uc-card">
+        <h3 class="uc-card-title">代患者改约</h3>
+        <p class="uc-hint">
+            改约在同一事务内取消原预约并按新号源重新出单：原时段号源释放、新时段扣减一个号，
+            任一步失败整体回滚。改约与患者端使用相同校验，并额外记录管理员操作日志。
+        </p>
+        <form id="changeForm" method="post" action="">
+            {% csrf_token %}
+            <div class="uc-actions">
+                {% if operable and target_slots %}
+                <button class="au-btn au-btn-primary" type="submit">确认改约</button>
+                {% else %}
+                <button class="au-btn au-btn-primary" type="button" disabled>
+                    {% if not operable %}当前状态不可改约{% else %}暂无目标号源{% endif %}
+                </button>
+                {% endif %}
+                <a class="uc-btn uc-btn-ghost" href="{% url 'adminpanel:appointment_detail' appt.appointment_id %}">返回</a>
+            </div>
+        </form>
+    </div>
+    {% endif %}
+
 </div>
-{% endif %}
 {% endblock %}

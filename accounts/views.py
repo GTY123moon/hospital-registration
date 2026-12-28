@@ -35,6 +35,7 @@ from core.ai_service import (
 from core.pre_assessment_service import (
     PreAssessmentError, submit_or_update, submit_chat, get_my_report, MISSING
 )
+from core.pre_assessment_format import doctor_has_acted
 
 
 # 职工角色（医生 / 管理员）内部密钥登录口径：工作账号沿用手机号，
@@ -297,7 +298,7 @@ def _build_appointments(patient):
     appointment_list = []
     for appointment in appointments:
         report = report_map.get(appointment.appointment_id)
-        reviewed = bool(report and report.review_result)
+        reviewed = doctor_has_acted(report)
         can_pre_assess = (
             appointment.status in WAITING_STATUS
             and appointment.visit_date > timezone.localdate()
@@ -800,13 +801,11 @@ def booking_submit_view(request, slot_id):
             }
         )
 
-    # 预约成功后引导填写 AI 预问诊：口径与“我的预约”按钮一致
-    already_reviewed = (
-        PreAssessment.objects.filter(appointment_id=appointment.appointment_id)
-        .exclude(review_result__isnull=True)
-        .exclude(review_result='')
-        .exists()
-    )
+    # 预约成功后引导填写 AI 预问诊：口径与“我的预约”按钮一致。
+    # 医生已保存接诊意见或存在历史复核结论时，不再引导患者覆盖报告。
+    existing_report = PreAssessment.objects.filter(
+        appointment_id=appointment.appointment_id).first()
+    already_reviewed = doctor_has_acted(existing_report)
     can_pre_assess = (
         appointment.status in WAITING_STATUS
         and appointment.visit_date > timezone.localdate()
@@ -1044,7 +1043,7 @@ def _pre_report_state(appointment, report):
     """汇总预约与报告的可编辑 / 复核状态，供页面与视图共用。"""
     closed = appointment.status in ('已取消', '已就诊', '爽约')
     expired = appointment.visit_date <= timezone.localdate()
-    reviewed = bool(report and report.review_result)
+    reviewed = doctor_has_acted(report)
     can_edit = (
         not closed and not expired and not reviewed
         and appointment.status in ('预约', '已取号')

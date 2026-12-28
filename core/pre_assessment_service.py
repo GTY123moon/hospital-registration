@@ -26,9 +26,11 @@ from core.ai_service import assess_risk, guide_history_text
 from core.recommendation_service import recommend as recommend_dept
 from core.models import SysUser, Appointment, PreAssessment
 from core.log_service import write_log
+from core.pre_assessment_format import doctor_has_acted
 
 
-# 医生复核结果枚举（与建表 CHECK 约束一致）；空 = 待复核
+# 旧版医生复核枚举（仅对应历史数据与建表 CHECK 约束）。
+# 新流程不再写入这些值：医生接诊意见保存在 review_comment，review_result 新记录保持 NULL。
 REVIEW_ACCEPTED = '已采纳'
 REVIEW_FIXED = '已修正'
 REVIEW_REJECTED = '已否决'
@@ -240,9 +242,9 @@ def _persist(patient_id: int, appointment_id: int, built: dict) -> PreAssessment
         appointment_id=appointment.appointment_id).first()
 
     if report is not None:
-        # 已被医生复核（已采纳 / 已修正 / 已否决）：患者不可覆盖复核结果
-        if report.review_result:
-            raise PreAssessmentError('报告已被医生复核，不能覆盖复核结果')
+        # 医生已保存接诊意见（或存在历史复核记录）：患者不可覆盖医生已看到的报告
+        if doctor_has_acted(report):
+            raise PreAssessmentError('医生已填写接诊意见，报告不能再覆盖')
         action = '修改预问诊'
         fields = built['fields']
         report.chief_complaint = fields['chief_complaint']
@@ -292,8 +294,8 @@ def submit_or_update(patient_id: int, appointment_id: int, raw: dict) -> PreAsse
 
     existing = PreAssessment.objects.filter(
         appointment_id=appointment.appointment_id).first()
-    if existing and existing.review_result:
-        raise PreAssessmentError('报告已被医生复核，不能覆盖复核结果')
+    if existing and doctor_has_acted(existing):
+        raise PreAssessmentError('医生已填写接诊意见，报告不能再覆盖')
 
     # 事务外完成 AI 结构化整理（含可能的远程调用）
     built = build_report(raw)

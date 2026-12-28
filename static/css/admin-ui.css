@@ -53,6 +53,18 @@
 .au-red   { --accent: #dc2626; }
 .au-cyan  { --accent: #0ea5b7; }
 .au-amber { --accent: #f59e0b; }
+.au-gray  { --accent: #94a3b8; }
+a.au-stat { display: block; cursor: pointer; transition: box-shadow .15s ease, transform .15s ease; }
+a.au-stat:hover { box-shadow: 0 6px 18px rgba(36,52,71,.08); transform: translateY(-1px); }
+
+/* 工具栏中可伸缩的关键词输入框与统计说明行 */
+.au-toolbar .au-field.au-field-grow { flex: 1 1 220px; }
+.au-toolbar .au-field-grow input[type="text"] { max-width: none; width: 100%; min-width: 180px; }
+.au-toolbar-meta {
+    margin-top: 13px; padding-top: 12px; border-top: 1px dashed #e2e8f0;
+    font-size: 13px; color: #475569; line-height: 1.7;
+}
+.au-toolbar-meta .au-sub { display: inline; font-size: 12px; }
 
 /* ---- 面板 / 工具栏 ---- */
 .au-panel {
