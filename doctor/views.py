@@ -18,6 +18,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render, reverse
 from django.utils import timezone
 
+from core.ai_config import health as ai_health
 from core.ai_provider import is_configured as ai_is_configured
 from core.ai_provider import provider_label
 from core.log_service import write_log
@@ -39,6 +40,11 @@ APPT_STATUS_BADGE = {
 }
 RISK_BADGE = {'高危': 'badge-red', '中低危': 'badge-gray'}
 REVIEW_CHOICES = ('已采纳', '已修正', '已否决')
+
+# 复核状态展示口径：已提交的三种结论统一加「已提交·」前缀，
+# 和「待复核」（有预问诊但没结论）、「无预问诊」（患者没提交）区分开。
+REVIEW_SHORT = {'已采纳': '采纳', '已修正': '修正', '已否决': '否决'}
+REVIEW_STATE_BADGE = {'已采纳': 'badge-green', '已修正': 'badge-orange', '已否决': 'badge-red'}
 
 
 # ---------------------------------------------------------------------
@@ -128,6 +134,19 @@ def _build_rows(appts, today):
         if pat:
             bits = [pat.gender or '', f'{pat.age} 岁' if pat.age is not None else '']
             gender_age = ' · '.join([b for b in bits if b])
+
+        # 复核状态：已提交（采纳/修正/否决）与待复核、无预问诊三种情形分开展示
+        review_result = (pre.review_result if pre else None) or None
+        if review_result:
+            review_state = '已提交·' + REVIEW_SHORT.get(review_result, review_result)
+            review_state_badge = REVIEW_STATE_BADGE.get(review_result, 'badge-green')
+        elif pre:
+            review_state = '待复核'
+            review_state_badge = 'badge-blue'
+        else:
+            review_state = '无预问诊'
+            review_state_badge = 'badge-gray'
+
         rows.append({
             'id': appt.appointment_id,
             'order_no': appt.order_no,
@@ -143,7 +162,9 @@ def _build_rows(appts, today):
             'chief': (pre.chief_complaint if pre else '') or '',
             'risk_level': pre.risk_level if pre else '',
             'risk_badge': RISK_BADGE.get(pre.risk_level, 'badge-gray') if pre else '',
-            'review_result': pre.review_result if pre else None,
+            'review_result': review_result,
+            'review_state': review_state,
+            'review_state_badge': review_state_badge,
             'has_pre': pre is not None,
             'is_today': appt.visit_date == today,
         })
@@ -196,6 +217,7 @@ def workbench(request):
     done_rows = [r for r in rows if r['status'] == '已就诊']
     waiting = today_rows + later_rows
 
+    ai_info = ai_health()
     context = {
         'nav': 'workbench',
         'doctor': _doctor_brief(doctor),
@@ -208,7 +230,8 @@ def workbench(request):
             'high_risk': len([r for r in waiting if r['risk_level'] == '高危']),
             'unreviewed': len([r for r in waiting if r['has_pre'] and not r['review_result']]),
         },
-        'ai_ready': ai_is_configured(),
+        'ai_ready': ai_info['configured'],
+        'ai_label': '%s · %s' % (ai_info['provider'], ai_info['model'] or '模型未指定'),
     }
     return render(request, 'doctor/workbench.html', context)
 
@@ -239,7 +262,10 @@ def appointment_detail(request, appointment_id):
         if not pre:
             ai_note = '该预约没有预问诊记录，没有可交给 AI 复核的内容。'
         elif not ai_is_configured():
-            ai_note = '本机未配置 AI Key，已降级为人工判断，摘要与风险分级仍按已有记录展示。'
+            info = ai_health()
+            ai_note = ('本机未配置 AI Key（%s · %s），已降级为人工判断，'
+                       '摘要与风险分级仍按已有记录展示。'
+                       % (info['provider'], info['model'] or '模型未指定'))
         else:
             ai_suggest = ai_client.review_suggestion(
                 patient_info=_patient_info(user, pat),
@@ -270,7 +296,12 @@ def appointment_detail(request, appointment_id):
         'ai_note': ai_note,
         'ai_ready': ai_is_configured(),
         'ai_provider': provider_label(),
+        # 提交成功后由详情页弹「已提交」弹窗，关闭即回工作台；结论与意见一并带入弹窗
         'saved': request.GET.get('saved') == '1',
+        'saved_result': (pre.review_result or '') if request.GET.get('saved') == '1' else '',
+        'saved_result_badge': REVIEW_STATE_BADGE.get(
+            (pre.review_result or '') if request.GET.get('saved') == '1' else '', 'badge-green'),
+        'saved_comment': (pre.review_comment or '') if request.GET.get('saved') == '1' else '',
     }
     return render(request, 'doctor/appointment_detail.html', context)
 
@@ -320,7 +351,7 @@ def appointment_review(request, appointment_id):
     write_log(doctor.doctor_id, '医生', '复核AI摘要',
               target_type='pre_assessment', target_id=pre.pre_id)
 
-    messages.success(request, '复核结论已保存：%s。' % result)
+    # 成功后不再用顶栏 messages 提示（会和内联横幅重复），改为详情页弹窗：关闭即回工作台
     return redirect(detail_url + '?saved=1')
 
 

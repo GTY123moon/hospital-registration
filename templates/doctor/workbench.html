@@ -15,7 +15,10 @@
             <div class="q-patient">{{ a.name }}<span class="queue-no">{{ a.queue_no|default:'—' }}</span></div>
             <div class="q-meta">{{ a.period }} · {{ a.reg_type }}{% if a.gender_age %} · {{ a.gender_age }}{% endif %}</div>
             <div class="q-chief">{{ a.chief|default:'未提交预问诊'|truncatechars:24 }}</div>
-            {% if a.risk_level %}<span class="badge {{ a.risk_badge }}">{{ a.risk_level }}</span>{% endif %}
+            <div class="q-badges">
+                {% if a.risk_level %}<span class="badge {{ a.risk_badge }}">{{ a.risk_level }}</span>{% endif %}
+                <span class="badge {{ a.review_state_badge }}">{{ a.review_state }}</span>
+            </div>
         </a>
         {% empty %}
         <p class="empty-tip">今日暂无待接诊患者。</p>
@@ -28,7 +31,10 @@
             <div class="q-patient">{{ a.name }}<span class="queue-no">{{ a.queue_no|default:'—' }}</span></div>
             <div class="q-meta">{{ a.visit_date }} {{ a.period }} · {{ a.reg_type }}</div>
             <div class="q-chief">{{ a.chief|default:'未提交预问诊'|truncatechars:24 }}</div>
-            {% if a.risk_level %}<span class="badge {{ a.risk_badge }}">{{ a.risk_level }}</span>{% endif %}
+            <div class="q-badges">
+                {% if a.risk_level %}<span class="badge {{ a.risk_badge }}">{{ a.risk_level }}</span>{% endif %}
+                <span class="badge {{ a.review_state_badge }}">{{ a.review_state }}</span>
+            </div>
         </a>
         {% endfor %}
         {% endif %}
@@ -52,7 +58,7 @@
                 <span>待复核摘要：{{ stats.unreviewed }}</span>
             </div>
             {% if not ai_ready %}
-            <p class="empty-tip">本机未配置 AI Key：预问诊摘要与风险分级照常展示，AI 复核建议按钮会提示降级，不影响提交复核结论。</p>
+            <p class="empty-tip">本机未配置 AI Key（{{ ai_label }}）：预问诊摘要与风险分级照常展示，AI 复核建议按钮会提示降级，不影响提交复核结论。配置好 Key 后执行 <code>python manage.py ai_check --ping</code> 可验证连通性。</p>
             {% endif %}
         </div>
 
@@ -65,8 +71,9 @@
                     {% if a.risk_level %}<span class="badge {{ a.risk_badge }}">{{ a.risk_level }}</span>{% endif %}
                 </div>
                 <div class="item-right">
+                    <span class="badge {{ a.review_state_badge }}">{{ a.review_state }}</span>
                     <span class="badge {{ a.status_badge }}">{{ a.status }}</span>
-                    <a class="btn-secondary btn-sm" href="{% url 'doctor:appointment_detail' a.id %}">查看 / 复核</a>
+                    <a class="btn-secondary btn-sm" href="{% url 'doctor:appointment_detail' a.id %}">{% if a.review_result %}查看 / 修改{% else %}查看 / 复核{% endif %}</a>
                 </div>
             </div>
             {% empty %}
@@ -81,8 +88,9 @@
             <div class="list-item">
                 <div>{{ a.name }} · {{ a.visit_date }} {{ a.period }} {{ a.reg_type }} · 序号 {{ a.queue_no|default:'—' }}</div>
                 <div class="item-right">
+                    <span class="badge {{ a.review_state_badge }}">{{ a.review_state }}</span>
                     <span class="badge {{ a.status_badge }}">{{ a.status }}</span>
-                    <a class="btn-secondary btn-sm" href="{% url 'doctor:appointment_detail' a.id %}">查看 / 复核</a>
+                    <a class="btn-secondary btn-sm" href="{% url 'doctor:appointment_detail' a.id %}">{% if a.review_result %}查看 / 修改{% else %}查看 / 复核{% endif %}</a>
                 </div>
             </div>
             {% endfor %}
@@ -97,7 +105,7 @@
                 <div>{{ a.name }} · {{ a.visit_date }} {{ a.period }} · 序号 {{ a.queue_no|default:'—' }}</div>
                 <div class="item-right">
                     <span class="badge {{ a.status_badge }}">{{ a.status }}</span>
-                    <span class="badge badge-gray">{{ a.review_result|default:'未复核' }}</span>
+                    <span class="badge {{ a.review_state_badge }}">{{ a.review_state }}</span>
                     <a class="btn-secondary btn-sm" href="{% url 'doctor:appointment_detail' a.id %}">查看</a>
                 </div>
             </div>
