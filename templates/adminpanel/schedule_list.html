@@ -10,8 +10,7 @@
     <div>
         <h2>号源管理</h2>
         <span class="user-info">
-            共 {{ total }} 条号源；当前筛选合计 总号源 {{ sum_total }} · 已约 {{ sum_booked }} · 剩余 {{ sum_remaining }}
-            {% if total > 300 %}（列表最多显示 300 条，请用筛选收窄）{% endif %}
+            当前筛选 {{ total }} 条；合计 总号源 {{ sum_total }} · 已约 {{ sum_booked }} · 剩余 {{ sum_remaining }}
         </span>
     </div>
     <div class="head-actions">
@@ -29,7 +28,13 @@
 {% if bad_date %}<div class="form-error">日期格式不正确，已忽略该日期条件。</div>{% endif %}
 
 <div class="card">
+    <div class="sub-tabs">
+        <a href="?{{ tab_future }}" class="{% if scope == 'future' %}active{% endif %}">今天及以后 <b>{{ count_future }}</b></a>
+        <a href="?{{ tab_past }}" class="{% if scope == 'past' %}active{% endif %}">已过期 <b>{{ count_past }}</b></a>
+        <a href="?{{ tab_all }}" class="{% if scope == 'all' %}active{% endif %}">全部</a>
+    </div>
     <form class="form-inline" method="get" action="">
+        <input type="hidden" name="scope" value="{{ scope }}">
         <select name="dept_id">
             <option value="">全部科室</option>
             {% for d in departments %}
@@ -38,8 +43,13 @@
         </select>
         <select name="doctor_id">
             <option value="">全部医师</option>
-            {% for doc in doctors %}
-            <option value="{{ doc.doctor_id }}" {% if filter.doctor_id == doc.doctor_id|stringformat:'s' %}selected{% endif %}>{{ doc.name }}（{{ doc.dept_name }}·{{ doc.reg_type }}）</option>
+            {% regroup doctors by dept_name as doctor_groups %}
+            {% for g in doctor_groups %}
+            <optgroup label="{{ g.grouper }}">
+                {% for doc in g.list %}
+                <option value="{{ doc.doctor_id }}" {% if filter.doctor_id == doc.doctor_id|stringformat:'s' %}selected{% endif %}>{{ doc.name }}（{{ doc.reg_type }}）</option>
+                {% endfor %}
+            </optgroup>
             {% endfor %}
         </select>
         <select name="period">
@@ -61,7 +71,7 @@
         </select>
         {% include 'adminpanel/_date_range.html' with name_from='date_from' name_to='date_to' value_from=filter.date_from value_to=filter.date_to empty_from='起始日期' empty_to='结束日期' %}
         <button class="btn-primary" type="submit">筛选</button>
-        <a class="btn-secondary" href="{% url 'adminpanel:schedule_list' %}">重置</a>
+        <a class="btn-secondary" href="{% url 'adminpanel:schedule_list' %}?scope={{ scope }}">重置</a>
     </form>
 
     {% if rows %}
@@ -111,6 +121,7 @@
             {% endfor %}
         </tbody>
     </table>
+    {% include 'adminpanel/_pager.html' %}
     {% else %}
     <p class="empty-tip">
         {% if has_filter %}没有符合筛选条件的号源，试试放宽日期或状态条件。{% else %}还没有配置任何号源，点右上角「新增排班」开始。{% endif %}
