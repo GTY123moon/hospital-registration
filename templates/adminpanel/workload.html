@@ -1,0 +1,123 @@
+{% extends 'adminpanel/base.html' %}
+{% load static %}
+
+{% block title %}履约与号源统计 · 管理员工作台{% endblock %}
+{% block menu_stats_active %}active{% endblock %}
+{% block crumb %}履约与号源统计{% endblock %}
+{% block tab %}统计{% endblock %}
+
+{% block main %}
+
+<div class="topbar">
+    <div>
+        <h2>履约与号源统计</h2>
+        <span class="user-info">按医生、科室、患者三个口径看挂号与就诊，据此调配坐诊时间和号源数量</span>
+    </div>
+    <div class="head-actions">
+        <a class="btn-secondary" href="{% url 'adminpanel:ai_records' %}?type=slot">号源推荐留痕</a>
+    </div>
+</div>
+
+<div class="card">
+    <div class="role-chips">
+        <span class="role-chip">预约单 {{ appt_total }}</span>
+        <span class="role-chip">号源时段 {{ slot_total }}</span>
+        <span class="role-chip">统计口径：已就诊 ÷（已就诊 + 爽约）</span>
+    </div>
+    <form class="form-inline" method="get" action="">
+        <input type="date" name="date_from" value="{{ date_from }}">
+        <input type="date" name="date_to" value="{{ date_to }}">
+        <button class="btn-primary" type="submit">筛选日期</button>
+        <a class="btn-secondary" href="{% url 'adminpanel:workload' %}">重置</a>
+    </form>
+</div>
+
+<div class="card">
+    <h3>医生挂号与履约（v_doctor_reg_stats）</h3>
+    {% if doctor_rows %}
+    <table class="presc-table">
+        <thead>
+            <tr><th>医生</th><th>科室</th><th>预约数</th><th>已取号</th><th>已就诊</th><th>已取消</th><th>爽约</th><th>履约率(%)</th><th>挂号费合计</th></tr>
+        </thead>
+        <tbody>
+            {% for r in doctor_rows %}
+            <tr>
+                <td>{{ r.doctor_name }}</td>
+                <td>{{ r.dept_name }}</td>
+                <td>{{ r.appt_cnt }}</td>
+                <td>{{ r.checked_cnt }}</td>
+                <td>{{ r.visit_cnt }}</td>
+                <td>{{ r.cancel_cnt }}</td>
+                <td>{{ r.no_show_cnt }}</td>
+                <td>{{ r.fulfill_rate|default:"—" }}</td>
+                <td>{{ r.fee_sum }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="empty-tip">暂无医生统计数据。</p>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h3>科室每日号源利用（v_dept_daily_stats）</h3>
+    {% if dept_rows %}
+    <table class="presc-table">
+        <thead>
+            <tr><th>日期</th><th>科室</th><th>时段数</th><th>号源总数</th><th>已约</th><th>剩余</th><th>使用率(%)</th></tr>
+        </thead>
+        <tbody>
+            {% for r in dept_rows %}
+            <tr>
+                <td>{{ r.work_date }}</td>
+                <td>{{ r.dept_name }}</td>
+                <td>{{ r.slot_cnt }}</td>
+                <td>{{ r.total_quota }}</td>
+                <td>{{ r.booked_qty }}</td>
+                <td>{{ r.remaining_quota }}</td>
+                <td>{{ r.use_rate }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="empty-tip">所选日期范围内没有号源记录。</p>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h3>患者就诊与爽约（v_patient_visit_stats，按爽约率降序取前 20）</h3>
+    {% if patient_rows %}
+    <table class="presc-table">
+        <thead>
+            <tr><th>患者</th><th>病历号</th><th>预约数</th><th>已就诊</th><th>爽约</th><th>已取消</th><th>爽约率(%)</th></tr>
+        </thead>
+        <tbody>
+            {% for r in patient_rows %}
+            <tr>
+                <td>{{ r.patient_name }}</td>
+                <td>{{ r.medical_no }}</td>
+                <td>{{ r.appt_cnt }}</td>
+                <td>{{ r.visit_cnt }}</td>
+                <td>{{ r.no_show_cnt }}</td>
+                <td>{{ r.cancel_cnt }}</td>
+                <td>{{ r.no_show_rate }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="empty-tip">暂无患者就诊统计。</p>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h3>调配建议的口径</h3>
+    <p class="empty-tip">
+        医生维度看履约率与爽约数：履约率偏低、爽约集中的医生时段，可缩短放号或前移提醒；
+        科室维度看使用率：使用率长期接近 100% 的科室可加号或增开时段，长期低于 50% 的可减号；
+        患者维度看爽约率：用于识别高风险患者，配合提醒策略而不是直接限制挂号。
+    </p>
+</div>
+{% endblock %}

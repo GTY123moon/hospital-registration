@@ -1,0 +1,127 @@
+{% extends 'adminpanel/base.html' %}
+{% load static %}
+
+{% block title %}科室知识图谱 · 管理员工作台{% endblock %}
+{% block menu_kg_active %}active{% endblock %}
+{% block crumb %}科室图谱{% endblock %}
+{% block tab %}图谱{% endblock %}
+
+{% block main %}
+
+<div class="topbar">
+    <div>
+        <h2>科室知识图谱</h2>
+        <span class="user-info">疾病 — 通用科室 — 本院科室的锚点路径，是科室智能排序消歧的依据</span>
+    </div>
+    <div class="head-actions">
+        <a class="btn-primary" href="{% url 'adminpanel:anchor_add' %}">新增锚点</a>
+        <a class="btn-secondary" href="{% url 'adminpanel:term_add' %}">新增症状词</a>
+    </div>
+</div>
+
+{% if ok == 'anchor_created' %}<div class="form-success">锚点已新增，并已写入操作日志。</div>{% endif %}
+{% if ok == 'anchor_saved' %}<div class="form-success">锚点已保存，并已写入操作日志。</div>{% endif %}
+{% if ok == 'anchor_toggled' %}<div class="form-success">锚点状态已更新，并已写入操作日志。</div>{% endif %}
+{% if ok == 'term_created' %}<div class="form-success">症状词已新增，并已写入操作日志。</div>{% endif %}
+{% if ok == 'term_saved' %}<div class="form-success">症状词已保存，并已写入操作日志。</div>{% endif %}
+{% if ok == 'term_toggled' %}<div class="form-success">症状词状态已更新，并已写入操作日志。</div>{% endif %}
+
+<div class="card">
+    <div class="role-chips">
+        <span class="role-chip active">锚点 {{ anchor_total }}</span>
+        <span class="role-chip">症状词 {{ term_total }}</span>
+        <span class="role-chip">覆盖科室 {{ covered_depts }} / {{ dept_total }}</span>
+        <span class="role-chip">启用中 {{ anchor_on }} 锚点 · {{ term_on }} 词条</span>
+    </div>
+
+    <form class="form-inline" method="get" action="">
+        <select name="status">
+            <option value="">全部状态</option>
+            <option value="1" {% if status == '1' %}selected{% endif %}>启用</option>
+            <option value="0" {% if status == '0' %}selected{% endif %}>停用</option>
+        </select>
+        <input type="text" name="q" value="{{ keyword }}" placeholder="疾病 / 通用科室 / 症状词 / 别名">
+        <button class="btn-primary" type="submit">筛选</button>
+        <a class="btn-secondary" href="{% url 'adminpanel:kg_list' %}">重置</a>
+    </form>
+</div>
+
+<div class="card">
+    <h3>疾病锚点（疾病 — 通用科室 — 本院科室）</h3>
+    {% if anchor_rows %}
+    <table class="presc-table">
+        <thead>
+            <tr><th>编号</th><th>疾病名称</th><th>通用科室</th><th>本院科室</th><th>关系类型</th><th>依据说明</th><th>状态</th><th>操作</th></tr>
+        </thead>
+        <tbody>
+            {% for a in anchor_rows %}
+            <tr>
+                <td>{{ a.anchor_id }}</td>
+                <td>{{ a.disease_name }}</td>
+                <td>{{ a.generic_dept }}</td>
+                <td>{{ a.dept_name }}</td>
+                <td>{{ a.relation_type }}</td>
+                <td>{{ a.evidence|default:"—" }}</td>
+                <td>{% if a.status == 1 %}<span class="badge badge-green">启用</span>{% else %}<span class="badge badge-gray">停用</span>{% endif %}</td>
+                <td>
+                    <a class="link-btn" href="{% url 'adminpanel:anchor_edit' a.anchor_id %}">编辑</a>
+                    <form method="post" action="{% url 'adminpanel:anchor_toggle' a.anchor_id %}" style="display:inline"
+                          onsubmit="return confirm('确定{% if a.status == 1 %}停用{% else %}启用{% endif %}锚点 {{ a.disease_name }} 吗？停用后该疾病不再参与推荐。');">
+                        {% csrf_token %}
+                        <button class="link-btn {% if a.status == 1 %}link-danger{% endif %}" type="submit">{% if a.status == 1 %}停用{% else %}启用{% endif %}</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="empty-tip">还没有锚点。先新增疾病锚点，再为它挂症状词。</p>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h3>症状词（标准写法与别名）</h3>
+    {% if term_rows %}
+    <table class="presc-table">
+        <thead>
+            <tr><th>编号</th><th>症状词</th><th>别名</th><th>词类型</th><th>所属锚点</th><th>本院科室</th><th>权重</th><th>状态</th><th>操作</th></tr>
+        </thead>
+        <tbody>
+            {% for t in term_rows %}
+            <tr>
+                <td>{{ t.term_id }}</td>
+                <td>{{ t.term_name }}</td>
+                <td>{{ t.alias|default:"—" }}</td>
+                <td>{{ t.term_type }}</td>
+                <td>{{ t.anchor_name }}</td>
+                <td>{{ t.dept_name }}</td>
+                <td>{{ t.weight }}</td>
+                <td>{% if t.status == 1 %}<span class="badge badge-green">启用</span>{% else %}<span class="badge badge-gray">停用</span>{% endif %}</td>
+                <td>
+                    <a class="link-btn" href="{% url 'adminpanel:term_edit' t.term_id %}">编辑</a>
+                    <form method="post" action="{% url 'adminpanel:term_toggle' t.term_id %}" style="display:inline"
+                          onsubmit="return confirm('确定{% if t.status == 1 %}停用{% else %}启用{% endif %}症状词 {{ t.term_name }} 吗？');">
+                        {% csrf_token %}
+                        <button class="link-btn {% if t.status == 1 %}link-danger{% endif %}" type="submit">{% if t.status == 1 %}停用{% else %}启用{% endif %}</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="empty-tip">还没有症状词。</p>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h3>维护口径</h3>
+    <p class="empty-tip">
+        锚点解决“同一种病有多种叫法”的问题：例如“胃肠科”先经别名归到通用科室“消化内科”，
+        再指向本院消化内科，而不是普外科。关系类型三选一：直接对应、近义合并、上级归属。
+        症状词挂在锚点下，别名用逗号分隔，权重 0.00–1.00 参与双通道融合加权。
+        停用只影响推荐是否使用该条数据，不删除记录；所有维护动作都写操作日志，可在日志审计中回溯。
+    </p>
+</div>
+{% endblock %}

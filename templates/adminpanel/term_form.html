@@ -1,0 +1,78 @@
+{% extends 'adminpanel/base.html' %}
+{% load static %}
+
+{% block title %}{% if target %}编辑症状词{% else %}新增症状词{% endif %} · 管理员工作台{% endblock %}
+{% block menu_kg_active %}active{% endblock %}
+{% block crumb %}科室图谱 / {% if target %}编辑症状词{% else %}新增症状词{% endif %}{% endblock %}
+{% block tab %}图谱{% endblock %}
+
+{% block main %}
+
+<div class="topbar">
+    <div>
+        <h2>{% if target %}编辑症状词 #{{ target.term_id }}{% else %}新增症状词{% endif %}</h2>
+        <span class="user-info">症状词指向锚点，别名供关键词通道召回，权重参与融合打分</span>
+    </div>
+    <div class="head-actions">
+        <a class="btn-secondary" href="{% url 'adminpanel:kg_list' %}">返回图谱</a>
+    </div>
+</div>
+
+<div class="card">
+    {% if errors %}
+    <div class="form-error">
+        {% for e in errors %}<div>{{ e }}</div>{% endfor %}
+    </div>
+    {% endif %}
+
+    <form method="post" action="">
+        {% csrf_token %}
+        <div class="form-grid">
+            <label>症状词
+                <input type="text" name="term_name" value="{{ form.term_name }}" placeholder="如：反酸、胃胀" maxlength="40">
+            </label>
+            <label>别名（英文逗号分隔）
+                <input type="text" name="alias" value="{{ form.alias }}" placeholder="如：烧心,反胃" maxlength="120">
+            </label>
+            <label>词类型
+                <select name="term_type">
+                    {% for t in term_types %}
+                    <option value="{{ t }}" {% if form.term_type == t %}selected{% endif %}>{{ t }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label>所属锚点
+                <select name="anchor_id">
+                    <option value="">请选择</option>
+                    {% for a in anchors %}
+                    <option value="{{ a.anchor_id }}" {% if form.anchor_id == a.anchor_id|stringformat:"s" %}selected{% endif %}>{{ a.disease_name }}（{{ a.generic_dept }}）</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label>权重（0.00–1.00）
+                <input type="text" name="weight" value="{{ form.weight }}" maxlength="5">
+            </label>
+            <label>状态
+                <select name="status">
+                    <option value="1" {% if form.status == '1' %}selected{% endif %}>启用</option>
+                    <option value="0" {% if form.status == '0' %}selected{% endif %}>停用</option>
+                </select>
+            </label>
+        </div>
+
+        <div class="form-actions">
+            <button class="btn-primary" type="submit">保存</button>
+            <a class="btn-secondary" href="{% url 'adminpanel:kg_list' %}">取消</a>
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <h3>填写说明</h3>
+    <p class="empty-tip">
+        词类型取“症状”“疾病”“部位”“人群限定”四类，便于区分主诉中的症状词与限定语；
+        权重越高，该词命中时对所属锚点的贡献越大，一般症状词取 0.8–1.00，泛指词取 0.5 以下。
+        停用只停推荐使用，不删记录，历史推荐留痕仍可回溯。
+    </p>
+</div>
+{% endblock %}

@@ -1,0 +1,72 @@
+{% extends 'adminpanel/base.html' %}
+{% load static %}
+
+{% block title %}预问诊详情 #{{ pre.pre_id }} · 管理员工作台{% endblock %}
+{% block menu_ai_active %}active{% endblock %}
+{% block crumb %}AI 审计 / 预问诊 #{{ pre.pre_id }}{% endblock %}
+{% block tab %}AI 审计{% endblock %}
+
+{% block main %}
+
+<div class="topbar">
+    <div>
+        <h2>预问诊报告 #{{ pre.pre_id }}</h2>
+        <span class="user-info">{{ patient_name }} · {{ dept_name }} · {{ doctor_name }} · {{ time_text }}</span>
+    </div>
+    <div class="head-actions">
+        <a class="btn-secondary" href="{% url 'adminpanel:ai_records' %}?type=pre">返回记录</a>
+    </div>
+</div>
+
+<div class="card">
+    <div class="role-chips">
+        <span class="role-chip {% if risk_high %}active{% endif %}">风险分级 {{ pre.risk_level|default:"—" }}</span>
+        <span class="role-chip">复核结果 {{ pre.review_result|default:"未复核" }}</span>
+        <span class="role-chip">预约单 {% if appointment %}#{{ appointment.appointment_id }}{% else %}—{% endif %}</span>
+    </div>
+
+    <table class="presc-table">
+        <tbody>
+            <tr><th style="width:130px">主诉</th><td>{{ pre.chief_complaint|default:"—" }}</td></tr>
+            <tr><th>现病史</th><td>{{ pre.present_illness|default:"—" }}</td></tr>
+            <tr><th>过敏史</th><td>{{ pre.allergy_history|default:"—" }}</td></tr>
+            <tr><th>既往史</th><td>{{ pre.past_history|default:"—" }}</td></tr>
+            <tr><th>匹配科室</th><td>{{ pre.matched_dept|default:"—" }}</td></tr>
+            <tr><th>AI 摘要</th><td>{{ pre.ai_summary|default:"—" }}</td></tr>
+            <tr><th>结构化报告</th><td>{{ pre.structured_report|default:"—"|linebreaksbr }}</td></tr>
+        </tbody>
+    </table>
+</div>
+
+<div class="card">
+    <h3>当时的科室推荐</h3>
+    {% if recs %}
+    <table class="presc-table">
+        <thead>
+            <tr><th>排名</th><th>推荐科室</th><th>得分</th><th>召回通道</th><th>推荐理由</th><th>是否采纳</th></tr>
+        </thead>
+        <tbody>
+            {% for r in recs %}
+            <tr>
+                <td>Top{{ r.rank_no }}</td>
+                <td>{{ r.dept_name }}</td>
+                <td>{{ r.score }}</td>
+                <td>{{ r.channel|default:"—" }}</td>
+                <td>{{ r.reason|default:"—" }}</td>
+                <td>{% if r.adopted == 1 %}<span class="badge badge-green">已采纳</span>{% else %}<span class="badge badge-gray">未采纳</span>{% endif %}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="empty-tip">该预问诊没有对应的科室推荐记录。</p>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h3>说明</h3>
+    <p class="empty-tip">
+        本页只读：预问诊内容由患者挂号后填写、AI 整理生成，管理员与医生只做核对，不在此修改病史原文。
+    </p>
+</div>
+{% endblock %}

@@ -72,3 +72,34 @@ class TemplateAndRouteTests(SimpleTestCase):
         for name in ('account_list', 'account_add', 'account_edit', 'account_toggle',
                      'log_list', 'log_detail'):
             self.assertIn(name, names)
+
+
+class KnowledgeGraphRuleTests(SimpleTestCase):
+    """图谱与 AI 留痕页面的取值口径。"""
+
+    def test_relation_types_match_table_constraint(self):
+        self.assertEqual(views.RELATION_TYPES,
+                         ['直接对应', '近义合并', '上级归属'])
+
+    def test_term_types_declared(self):
+        self.assertEqual(set(views.TERM_TYPES),
+                         {'症状', '疾病', '部位', '人群限定'})
+
+    def test_new_target_types_labelled(self):
+        for code in ('anchor', 'symptom', 'pre'):
+            self.assertIn(code, views.TARGET_TYPES)
+            self.assertIn(code, views.TARGET_CN)
+
+    def test_kg_and_ai_templates_exist(self):
+        template_dir = Path(settings.BASE_DIR) / 'templates' / 'adminpanel'
+        for name in ('kg_list.html', 'anchor_form.html', 'term_form.html',
+                     'ai_records.html', 'pre_detail.html', 'workload.html'):
+            self.assertTrue((template_dir / name).exists(), name)
+
+    def test_kg_and_ai_routes_registered(self):
+        from adminpanel.urls import urlpatterns
+        names = {p.name for p in urlpatterns}
+        for name in ('kg_list', 'anchor_add', 'anchor_edit', 'anchor_toggle',
+                     'term_add', 'term_edit', 'term_toggle',
+                     'ai_records', 'pre_detail', 'workload'):
+            self.assertIn(name, names)

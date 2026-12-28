@@ -1,0 +1,152 @@
+{% extends 'adminpanel/base.html' %}
+{% load static %}
+
+{% block title %}AI 输出审计 · 管理员工作台{% endblock %}
+{% block menu_ai_active %}active{% endblock %}
+{% block crumb %}AI 审计{% endblock %}
+{% block tab %}AI 审计{% endblock %}
+
+{% block main %}
+
+<div class="topbar">
+    <div>
+        <h2>AI 输出审计</h2>
+        <span class="user-info">科室排序、号源推荐与预问诊报告的留痕，用于核对推荐是否被采纳</span>
+    </div>
+</div>
+
+<div class="card">
+    <div class="role-chips">
+        <a class="role-chip {% if rec_type == 'dept' %}active{% endif %}" href="{% url 'adminpanel:ai_records' %}?type=dept">科室推荐 {{ dept_total }}</a>
+        <a class="role-chip {% if rec_type == 'slot' %}active{% endif %}" href="{% url 'adminpanel:ai_records' %}?type=slot">号源推荐 {{ slot_total }}</a>
+        <a class="role-chip {% if rec_type == 'pre' %}active{% endif %}" href="{% url 'adminpanel:ai_records' %}?type=pre">预问诊记录 {{ pre_total }}</a>
+    </div>
+
+    <form class="form-inline" method="get" action="">
+        <input type="hidden" name="type" value="{{ rec_type }}">
+        {% if rec_type == 'pre' %}
+        <select name="adopted">
+            <option value="">全部风险分级</option>
+            <option value="高危" {% if adopted == '高危' %}selected{% endif %}>高危</option>
+            <option value="中低危" {% if adopted == '中低危' %}selected{% endif %}>中低危</option>
+        </select>
+        {% else %}
+        <select name="dept">
+            <option value="">全部科室</option>
+            {% for d in departments %}
+            <option value="{{ d.dept_id }}" {% if dept_raw == d.dept_id|stringformat:"s" %}selected{% endif %}>{{ d.dept_name }}</option>
+            {% endfor %}
+        </select>
+        <select name="adopted">
+            <option value="">全部采纳状态</option>
+            <option value="1" {% if adopted == '1' %}selected{% endif %}>已采纳</option>
+            <option value="0" {% if adopted == '0' %}selected{% endif %}>未采纳</option>
+        </select>
+        {% endif %}
+        <input type="text" name="q" value="{{ keyword }}" placeholder="{% if rec_type == 'pre' %}主诉 / 摘要{% elif rec_type == 'slot' %}主诉 / 推荐理由{% else %}推荐理由{% endif %}">
+        <input type="date" name="date_from" value="{{ date_from }}">
+        <input type="date" name="date_to" value="{{ date_to }}">
+        <button class="btn-primary" type="submit">筛选</button>
+        <a class="btn-secondary" href="{% url 'adminpanel:ai_records' %}?type={{ rec_type }}">重置</a>
+    </form>
+</div>
+
+<div class="card">
+    {% if rec_type == 'dept' %}
+    <h3>科室推荐留痕（第 7 项：知识图谱科室智能排序）</h3>
+    {% if rows %}
+    <table class="presc-table">
+        <thead>
+            <tr><th>记录号</th><th>预问诊</th><th>排名</th><th>推荐科室</th><th>得分</th><th>召回通道</th><th>推荐理由</th><th>采纳</th><th>生成时间</th></tr>
+        </thead>
+        <tbody>
+            {% for r in rows %}
+            <tr>
+                <td>{{ r.rec_id }}</td>
+                <td>{% if r.pre %}<a class="link-btn" href="{% url 'adminpanel:pre_detail' r.pre_id %}">#{{ r.pre_id }}</a>{% else %}#{{ r.pre_id }}{% endif %}</td>
+                <td>Top{{ r.rank_no }}</td>
+                <td>{{ r.dept_name }}</td>
+                <td>{{ r.score }}</td>
+                <td>{{ r.channel|default:"—" }}</td>
+                <td>{{ r.reason|default:"—" }}</td>
+                <td>{% if r.adopted == 1 %}<span class="badge badge-green">已采纳</span>{% else %}<span class="badge badge-gray">未采纳</span>{% endif %}</td>
+                <td>{{ r.time_text }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="empty-tip">暂无科室推荐记录。</p>
+    {% endif %}
+
+    {% elif rec_type == 'slot' %}
+    <h3>号源推荐留痕（第 8 项：号源驱动的医生—时段推荐）</h3>
+    {% if rows %}
+    <table class="presc-table">
+        <thead>
+            <tr><th>记录号</th><th>科室</th><th>患者</th><th>推荐医生</th><th>号源时段</th><th>语义</th><th>充裕度</th><th>履约</th><th>总分</th><th>主诉</th><th>推荐理由</th><th>采纳</th><th>生成时间</th></tr>
+        </thead>
+        <tbody>
+            {% for r in rows %}
+            <tr>
+                <td>{{ r.rec_slot_id }}</td>
+                <td>{{ r.dept_name }}</td>
+                <td>{{ r.patient_name }}</td>
+                <td>{{ r.doctor_name }}</td>
+                <td>{{ r.slot_text }}</td>
+                <td>{{ r.score_semantic }}</td>
+                <td>{{ r.score_quota }}</td>
+                <td>{{ r.score_fulfillment }}</td>
+                <td>{{ r.score_total }}</td>
+                <td>{{ r.symptom_text|default:"—" }}</td>
+                <td>{{ r.reason|default:"—" }}</td>
+                <td>{% if r.adopted == 1 %}<span class="badge badge-green">已采纳</span>{% else %}<span class="badge badge-gray">未采纳</span>{% endif %}</td>
+                <td>{{ r.time_text }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="empty-tip">暂无号源推荐记录。</p>
+    {% endif %}
+
+    {% else %}
+    <h3>预问诊记录（第 10 项：AI 预问诊与结构化病史采集）</h3>
+    {% if rows %}
+    <table class="presc-table">
+        <thead>
+            <tr><th>编号</th><th>预约</th><th>患者</th><th>主诉</th><th>风险分级</th><th>摘要</th><th>复核结果</th><th>生成时间</th><th>操作</th></tr>
+        </thead>
+        <tbody>
+            {% for r in rows %}
+            <tr>
+                <td>{{ r.pre_id }}</td>
+                <td>#{{ r.appointment_id }}</td>
+                <td>{{ r.patient_name }}</td>
+                <td>{{ r.chief_complaint|default:"—" }}</td>
+                <td>{% if r.risk_level == '高危' %}<span class="badge badge-red">高危</span>{% else %}<span class="badge badge-gray">{{ r.risk_level|default:"—" }}</span>{% endif %}</td>
+                <td>{{ r.ai_summary|default:"—"|truncatechars:40 }}</td>
+                <td>{{ r.review_result|default:"未复核" }}</td>
+                <td>{{ r.time_text }}</td>
+                <td><a class="link-btn" href="{% url 'adminpanel:pre_detail' r.pre_id %}">详情</a></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="empty-tip">暂无预问诊记录。</p>
+    {% endif %}
+    {% endif %}
+
+    {% include 'adminpanel/_pager.html' %}
+</div>
+
+<div class="card">
+    <h3>审计口径</h3>
+    <p class="empty-tip">
+        科室推荐按 Top1–Top3 落库，采纳状态以患者最终挂号的科室为准；
+        号源推荐以“医生—日期—时段”为单元，采纳以是否生成对应预约单为准；
+        预问诊记录可点开详情，查看结构化病史与当时的科室推荐，便于核对医生工作站看到的内容是否一致。
+    </p>
+</div>
+{% endblock %}

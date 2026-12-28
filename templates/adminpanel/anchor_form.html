@@ -1,0 +1,78 @@
+{% extends 'adminpanel/base.html' %}
+{% load static %}
+
+{% block title %}{% if target %}编辑疾病锚点{% else %}新增疾病锚点{% endif %} · 管理员工作台{% endblock %}
+{% block menu_kg_active %}active{% endblock %}
+{% block crumb %}科室图谱 / {% if target %}编辑锚点{% else %}新增锚点{% endif %}{% endblock %}
+{% block tab %}图谱{% endblock %}
+
+{% block main %}
+
+<div class="topbar">
+    <div>
+        <h2>{% if target %}编辑疾病锚点 #{{ target.anchor_id }}{% else %}新增疾病锚点{% endif %}</h2>
+        <span class="user-info">疾病名称唯一；通用科室用于承接异构叫法，本院科室是最终可挂号的科室</span>
+    </div>
+    <div class="head-actions">
+        <a class="btn-secondary" href="{% url 'adminpanel:kg_list' %}">返回图谱</a>
+    </div>
+</div>
+
+<div class="card">
+    {% if errors %}
+    <div class="form-error">
+        {% for e in errors %}<div>{{ e }}</div>{% endfor %}
+    </div>
+    {% endif %}
+
+    <form method="post" action="">
+        {% csrf_token %}
+        <div class="form-grid">
+            <label>疾病名称
+                <input type="text" name="disease_name" value="{{ form.disease_name }}" placeholder="如：急性阑尾炎" maxlength="60">
+            </label>
+            <label>通用科室
+                <input type="text" name="generic_dept" value="{{ form.generic_dept }}" placeholder="如：消化内科、普外科，用于承接别名叫法" maxlength="60">
+            </label>
+            <label>本院科室
+                <select name="dept_id">
+                    <option value="">请选择</option>
+                    {% for d in departments %}
+                    <option value="{{ d.dept_id }}" {% if form.dept_id == d.dept_id|stringformat:"s" %}selected{% endif %}>{{ d.dept_name }}{% if d.alias %}（{{ d.alias }}）{% endif %}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label>关系类型
+                <select name="relation_type">
+                    {% for r in relation_types %}
+                    <option value="{{ r }}" {% if form.relation_type == r %}selected{% endif %}>{{ r }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label>状态
+                <select name="status">
+                    <option value="1" {% if form.status == '1' %}selected{% endif %}>启用</option>
+                    <option value="0" {% if form.status == '0' %}selected{% endif %}>停用</option>
+                </select>
+            </label>
+        </div>
+        <label class="form-wide">依据说明
+            <textarea name="evidence" rows="3" maxlength="200" placeholder="如：本院无普外科门诊，阑尾炎归消化内科收治">{{ form.evidence }}</textarea>
+        </label>
+
+        <div class="form-actions">
+            <button class="btn-primary" type="submit">保存</button>
+            <a class="btn-secondary" href="{% url 'adminpanel:kg_list' %}">取消</a>
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <h3>关系类型说明</h3>
+    <p class="empty-tip">
+        直接对应：通用科室名称与本院士科室一致，例如“胃炎—消化内科”；
+        近义合并：同一科室的另一种叫法，例如“胃肠科—消化内科”；
+        上级归属：疾病归属到上一级学科在本院设的科室，例如“脑梗死—神经内科”。
+    </p>
+</div>
+{% endblock %}

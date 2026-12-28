@@ -22,6 +22,21 @@
             <span class="rail-icon">👥</span>
             <span class="rail-label">账号</span>
         </a>
+        <a class="his-rail-item {% block menu_kg_active %}{% endblock %}"
+           href="{% url 'adminpanel:kg_list' %}">
+            <span class="rail-icon">🧩</span>
+            <span class="rail-label">图谱</span>
+        </a>
+        <a class="his-rail-item {% block menu_ai_active %}{% endblock %}"
+           href="{% url 'adminpanel:ai_records' %}">
+            <span class="rail-icon">🤖</span>
+            <span class="rail-label">AI 审计</span>
+        </a>
+        <a class="his-rail-item {% block menu_stats_active %}{% endblock %}"
+           href="{% url 'adminpanel:workload' %}">
+            <span class="rail-icon">📊</span>
+            <span class="rail-label">统计</span>
+        </a>
     </nav>
 
     <!-- 右侧列：顶栏 + 标签页 + 内容 -->
