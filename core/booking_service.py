@@ -127,3 +127,91 @@ def create_appointment(patient_id, slot_id):
     )
 
     return appointment
+
+
+@transaction.atomic
+def cancel_appointment(patient_id, appointment_id):
+    """患者取消本人预约，并同步恢复号源。
+
+    预约记录不删除、只回写状态为「已取消」，保留历史供统计与审计；
+    事务内任一环节失败整体回滚，避免重复恢复号源。
+    """
+
+    # 1. 校验患者身份
+    if not SysUser.objects.filter(
+        user_id=patient_id,
+        role_type=1,
+        status=1
+    ).exists():
+        raise BookingError('患者账号无效或已停用')
+
+    # 2. 查询患者本人的预约
+    record = Appointment.objects.filter(
+        appointment_id=appointment_id,
+        patient_id=patient_id
+    ).first()
+
+    if not record:
+        raise BookingError('预约记录不存在或无权操作')
+
+    # 3. 优先锁定号源，与创建预约保持一致的加锁顺序
+    slot = ScheduleSlot.objects.select_for_update().filter(
+        slot_id=record.slot_id
+    ).first()
+
+    if not slot:
+        raise BookingError('对应号源不存在')
+
+    # 4. 锁定预约记录
+    appointment = Appointment.objects.select_for_update().filter(
+        appointment_id=appointment_id,
+        patient_id=patient_id
+    ).first()
+
+    if not appointment:
+        raise BookingError('预约记录不存在')
+
+    if appointment.slot_id != slot.slot_id:
+        raise BookingError('预约信息已发生变化，请刷新后重试')
+
+    # 5. 校验预约状态和日期
+    if appointment.status != '预约':
+        raise BookingError('当前预约状态不允许取消')
+
+    if appointment.visit_date <= timezone.localdate():
+        raise BookingError('就诊当天或过期预约不能在线取消')
+
+    # 6. 校验号源数量
+    if (
+        slot.booked_qty <= 0
+        or slot.remaining_quota >= slot.total_quota
+        or slot.booked_qty + slot.remaining_quota != slot.total_quota
+    ):
+        raise BookingError('号源数量异常，请联系管理员')
+
+    # 7. 更新预约状态
+    appointment.status = '已取消'
+    appointment.cancel_time = timezone.now()
+    appointment.save(update_fields=[
+        'status',
+        'cancel_time'
+    ])
+
+    # 8. 恢复号源数量
+    slot.booked_qty -= 1
+    slot.remaining_quota += 1
+    slot.save(update_fields=[
+        'booked_qty',
+        'remaining_quota'
+    ])
+
+    # 9. 记录取消预约日志
+    write_log(
+        patient_id,
+        '患者',
+        '取消预约',
+        target_type='appointment',
+        target_id=appointment.appointment_id
+    )
+
+    return appointment

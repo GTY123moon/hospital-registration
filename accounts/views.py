@@ -8,6 +8,7 @@ from django.db import transaction
 from django.shortcuts import render, redirect
 from django.urls import reverse
 from django.utils import timezone
+from django.contrib import messages
 from django.views.decorators.http import require_POST
 
 from core.models import (
@@ -15,7 +16,7 @@ from core.models import (
     Department, ScheduleSlot, Appointment
 )
 from core.log_service import write_log
-from core.booking_service import create_appointment, BookingError
+from core.booking_service import create_appointment, cancel_appointment, BookingError
 
 
 # 职工角色（医生 / 管理员）内部密钥登录口径：工作账号沿用手机号，
@@ -239,24 +240,66 @@ def register_view(request):
 # ---------------------------------------------------------------------------
 
 def dashboard_view(request):
+    """患者工作台：个人信息及本人预约记录。"""
     patient = _current_patient(request)
     if not patient:
         return redirect('accounts:login')
 
-    user = SysUser.objects.filter(user_id=patient.patient_id).first()
+    user = SysUser.objects.filter(
+        user_id=patient.patient_id
+    ).first()
+
+    # 查询当前患者的全部预约记录
+    appointments = Appointment.objects.filter(
+        patient_id=patient.patient_id
+    ).select_related(
+        'dept', 'doctor'
+    ).order_by('-created_at', '-appointment_id')
+
+    appointment_list = []
+    for appointment in appointments:
+        appointment_list.append({
+            'appointment_id': appointment.appointment_id,
+            'order_no': appointment.order_no,
+            'doctor_name': _user_name(appointment.doctor_id),
+            'dept_name': appointment.dept.dept_name,
+            'visit_date': appointment.visit_date,
+            'period': appointment.period,
+            'reg_type': appointment.reg_type,
+            'queue_no': appointment.queue_no,
+            'fee': appointment.fee,
+            'status': appointment.status,
+            'cancel_time': appointment.cancel_time,
+            'created_at': appointment.created_at,
+            # 只有未来日期且处于预约状态才可以取消
+            'can_cancel': (
+                appointment.status == '预约'
+                and appointment.visit_date > timezone.localdate()
+            ),
+        })
+
     context = {
         'patient': {
             'name': _user_name(patient.patient_id),
             'phone': user.phone if user else '',
             'medical_no': patient.medical_no,
             'gender': patient.gender or '未填写',
-            'age': patient.age if patient.age is not None else '未填写',
+            'age': (
+                patient.age
+                if patient.age is not None
+                else '未填写'
+            ),
             'allergy': patient.allergy or '无记录',
             'address': patient.address or '未填写',
             'history': patient.medical_history or '无记录',
         },
+        'appointments': appointment_list,
     }
-    return render(request, 'accounts/dashboard.html', context)
+    return render(
+        request,
+        'accounts/dashboard.html',
+        context
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -459,3 +502,29 @@ def booking_submit_view(request, slot_id):
             'doctor_name': _user_name(appointment.doctor_id),
         }
     )
+
+
+# ---------------------------------------------------------------------------
+# 取消预约
+# ---------------------------------------------------------------------------
+
+@require_POST
+def cancel_appointment_view(request, appointment_id):
+    """提交患者取消预约申请。"""
+    patient = _current_patient(request)
+    if not patient:
+        return redirect('accounts:login')
+
+    try:
+        cancel_appointment(
+            patient_id=patient.patient_id,
+            appointment_id=appointment_id
+        )
+        messages.success(
+            request,
+            '预约已取消，号源已恢复。'
+        )
+    except BookingError as exc:
+        messages.error(request, str(exc))
+
+    return redirect('accounts:dashboard')
