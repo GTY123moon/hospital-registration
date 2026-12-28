@@ -28,14 +28,23 @@ STAFF_ROLES = {
 
 
 def _current_patient(request):
-    """从会话取当前登录患者；未登录、档案不存在或账号异常返回 None。"""
+    """获取当前有效的患者身份。
+
+    除校验患者档案外，还复查 sys_user 的角色与启用状态：
+    账号被停用或会话角色异常时，一律视为未登录，避免旧会话继续挂号。
+    """
     pid = request.session.get('patient_id')
     if not isinstance(pid, int):
         return None
-    try:
-        return Patient.objects.get(patient_id=pid)
-    except Patient.DoesNotExist:
+    if request.session.get('role_type') != 1:
         return None
+    if not SysUser.objects.filter(
+        user_id=pid,
+        role_type=1,
+        status=1
+    ).exists():
+        return None
+    return Patient.objects.filter(patient_id=pid).first()
 
 
 def _format_time(dt):
