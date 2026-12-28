@@ -5,7 +5,7 @@ AI 风险分级服务（core）。
 - 远程：走 core.ai_provider 的通用 OpenAI 兼容接口（火山方舟 / 硅基流动 /
   阿里百炼等均可）；API Key 与模型走环境变量或不进 Git 的 local_settings.py。
   未配置 Key / 模型，或接口超时、报错时，自动降级到本地关键词规则，保证课设离线可跑。
-- AI 仅做预问诊风险分级与病情摘要，不替代医生诊断；结果在 ai_pre_assessment 表留痕，
+- AI 仅做预约前风险分级与病情摘要，不替代医生诊断；结果在 pre_assessment 表留痕，
   由医生复核。
 """
 
@@ -61,18 +61,6 @@ def _normalize_level(value) -> str | None:
     return None
 
 
-def _as_bool(value) -> bool:
-    """把模型返回的布尔值归一化；字符串 "false"/"0" 不能被当成 True。"""
-    if isinstance(value, bool):
-        return value
-    if value is None:
-        return False
-    if isinstance(value, (int, float)):
-        return value != 0
-    v = str(value).strip().lower()
-    return v in ('true', '1', 'yes', 'y', '是')
-
-
 def _remote_assess(symptom: str, timeout: int = 18) -> dict | None:
     """调用远程大模型；未配置凭据或失败时返回 None。"""
     system_prompt = (
@@ -116,91 +104,3 @@ def assess_risk(symptom: str) -> dict:
     if remote:
         return {**remote, 'source': provider_label()}
     return {**_local_assess(symptom), 'source': '本地规则降级'}
-
-
-# ---------------------------------------------------------------------
-# 多轮引导式问诊：AI 主动按维度追问，信息收集充分后再汇总分级
-# ---------------------------------------------------------------------
-
-# 兜底追问维度：主题、识别关键词、问题（逐轮即时追问，远程模型仅用于收尾摘要分级）
-GUIDE_TOPICS = [
-    ('部位', ['哪里', '部位', '位置', '哪个', '哪儿', '肺', '头', '腹', '胃', '肚子',
-             '胸口', '胸', '腰', '背', '肩', '颈', '腿', '膝', '腕', '手', '关节', '四肢',
-             '喉', '咽', '咽喉', '鼻', '牙', '眼', '耳', '皮肤', '心', '便', '口腔', '舌'],
-     '哪里不舒服？能说一下具体位置吗？'),
-    ('时长', ['多久', '几天', '小时', '持续', '起病', '时间', '发作', '开始', '昨夜', '今天', '昨天'],
-     '这种情况持续多久了？是突然发作，还是时好时坏？'),
-    ('性质', ['钝痛', '刺痛', '胀痛', '绞痛', '灼痛', '性质', '感觉', '疼', '痛', '麻', '胀',
-             '酸', '痒', '晕', '咳', '喘', '痰', '恶心', '乏力', '麻木', '腹泻', '呕吐'],
-     '是钝痛、刺痛、胀痛，还是灼痛？'),
-    ('诱因饮食', ['吃', '饮食', '诱因', '劳累', '饭', '食物', '饮酒', '喝酒', '受凉', '运动', '熬夜', '加班'],
-     '发病前后吃过什么？有没有劳累、受凉这类诱发因素？'),
-    ('外伤', ['外伤', '伤', '磕碰', '撞到', '运动', '扭', '摔', '碰', '砸', '拉伤'],
-     '近期有没有磕碰、外伤或剧烈运动？'),
-    ('作息既往', ['作息', '睡眠', '病史', '既往', '过敏', '药', '熬夜', '慢性病', '高血压', '糖尿病'],
-     '最近作息怎么样？既往有没有相关疾病、用药或药物过敏？'),
-]
-
-
-def guide_history_text(qa: list[dict]) -> str:
-    """把问答历史拼成可读文本；qa=[{'role':'患者'/'AI','text':...}, ...]。"""
-    lines = []
-    for item in qa:
-        role = '患者' if item.get('role') == '患者' else 'AI'
-        lines.append(f"{role}：{item.get('text', '')}")
-    return '\n'.join(lines)
-
-
-def _local_guide_next(qa: list[dict]) -> dict:
-    """本地兜底：按固定维度清单顺序推进，跳过患者已答、AI 已问过的维度。
-
-    - 患者答案命中该维度关键词 → 视为已答，跳过；
-    - AI 历史里已经问过该题 → 视为已问，跳过，避免卡在首题反复重复；
-    - 都没有剩余维度时收尾。
-    """
-    patient_text = ' '.join(i.get('text', '') for i in qa if i.get('role') == '患者')
-    ai_text = ' '.join(i.get('text', '') for i in qa if i.get('role') == 'AI')
-    for _topic, keywords, question in GUIDE_TOPICS:
-        if any(k in patient_text for k in keywords):
-            continue  # 该维度患者已答
-        if question in ai_text:
-            continue  # 该题 AI 已问过，不再重复
-        return {'question': question, 'done': False, 'source': '本地清单兜底'}
-    return {'question': '', 'done': True, 'source': '本地清单兜底'}
-
-
-def _remote_guide_next(qa: list[dict], timeout: int = 10) -> dict | None:
-    """远程模型动态判断下一问；失败/解析异常返回 None。"""
-    system_prompt = (
-        '你是在线问诊预问诊助手，通过多轮对话逐步收集病情。'
-        '已关注维度：症状部位、持续时间、疼痛/不适性质、诱因与饮食、外伤史、作息与既往史/过敏史。'
-        '先通读问答历史，患者已经回答清楚的维度不要重复追问；只针对仍缺失的最关键一项继续提问。'
-        '根据问答历史判断是否还有关键信息缺失，仅输出 JSON：'
-        '{"question": "下一个要问的一句话问题（口语化）", "done": true或false, "missing": ["仍缺失维度"]}。'
-        '信息已足够时 done=true、question 留空；否则 done=false，question 只问最关键的一项。'
-    )
-    content = chat_completion(
-        messages=[
-            {'role': 'system', 'content': system_prompt},
-            {'role': 'user', 'content': guide_history_text(qa) or '（尚无回答）'},
-        ],
-        temperature=0.3, timeout=timeout)
-    parsed = _parse_model_json(content)
-    if not parsed:
-        return None
-    done = _as_bool(parsed.get('done'))
-    question = str(parsed.get('question') or '').strip()
-    if not done and not question:
-        return None
-    return {'question': question, 'done': done, 'source': provider_label()}
-
-
-def next_guide_question(qa: list[dict]) -> dict:
-    """逐轮下一问：优先远程模型动态追问，未配置/超时/解析异常时降级本地清单。
-
-    返回：question / done / source
-    """
-    remote = _remote_guide_next(qa)
-    if remote:
-        return remote
-    return _local_guide_next(qa)

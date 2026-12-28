@@ -10,7 +10,7 @@ AI 链路连通性自测（可复用；不读取、不打印真实 Key）。
   - 环境变量：AI_BASE_URL / AI_API_KEY / AI_MODEL
   - medical_platform/local_settings.py（已被 .gitignore 排除，不进仓库）
 
-未配置 Key，或接口超时 / 报错 / 返回结构异常时，三条业务链路会自动降级到本地规则，
+未配置 Key，或接口超时 / 报错 / 返回结构异常时，业务链路会自动降级到本地规则，
 流程仍可离线跑通；本脚本逐条标注当前走的是「远程大模型」还是「本地规则降级」。
 """
 
@@ -71,24 +71,10 @@ def main() -> None:
             print("    远程未返回（未配置 / 超时 / 异常），视图层已回退人工复核")
     except Exception as exc:  # noqa: BLE001
         print("    异常：%r" % exc)
-    print("-" * 60)
-
-    # 3) 医生端：处方草稿 AI 初审（通过 / 风险提示）
-    print("[3] 医生端 · 处方草稿预审")
-    try:
-        p = ai_client.prescription_review(
-            "男，28岁，无过敏史", "上呼吸道感染",
-            "感冒灵颗粒 1盒 冲服", "本地规则：未见禁忌")
-        if p:
-            print("    远程结论：%s · %s" % (p.get("result"), p.get("comment")))
-        else:
-            print("    远程未返回（未配置 / 超时 / 异常），结果页标记「超时降级」")
-    except Exception as exc:  # noqa: BLE001
-        print("    异常：%r" % exc)
     print("=" * 60)
 
     if not ai_provider.is_configured():
-        print("提示：当前未配齐 Key，三条链路均为本地规则降级。")
+        print("提示：当前未配齐 Key，两条链路均为本地规则降级。")
         print("填好 AI_API_KEY 后重跑本脚本，对应条目应显示远程平台来源。")
     else:
         print("配置已就绪；若远程条目仍返回 None，请核对接口地址、模型 ID 与网络。")

@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% load static %}
 
-{% block title %}登录 · 智慧医疗在线问诊与处方流转平台{% endblock %}
+{% block title %}登录 · 门诊预约挂号系统{% endblock %}
 
 {% block content %}
 <link rel="stylesheet" href="{% static 'css/accounts.css' %}?v=3">
@@ -15,14 +15,14 @@
          data-swirl="0" data-trail="1.4" data-lean="0" data-intro="true"></div>
     <div class="login-side">
         <div class="login-side-panel">
-        <div class="login-logo">智慧医疗在线问诊与处方流转平台</div>
-        <div class="login-slogan">在线问诊 · 电子处方 · 药师审核 · 处方流转，诊疗全流程留痕可追溯。</div>
+        <div class="login-logo">门诊预约挂号系统</div>
+        <div class="login-slogan">科室出诊 · 号源预约 · 就诊留痕，挂号全流程可追溯。</div>
         {% include 'accounts/_login_art.html' %}
         </div>
     </div>
     <div class="login-card login-card-narrow">
         <h1>患者端登录</h1>
-        <p class="sub">手机号 / 账号登录，发起线上问诊、查看处方</p>
+        <p class="sub">手机号 / 账号登录，预约号源、查看我的预约</p>
 
         {% if error %}
         <div class="form-error">{{ error }}</div>
@@ -45,7 +45,7 @@
             &nbsp;·&nbsp;
             <a href="{% url 'accounts:role_select' %}">返回身份选择</a>
         </div>
-        <p class="login-tip">演示账号：10000000　密码：demo123456</p>
+        <p class="login-tip">演示账号：10000001　密码：demo123456</p>
     </div>
 </div>
 <script type="module" src="{% static 'js/micro_slats_bg.js' %}"></script>

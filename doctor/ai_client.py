@@ -1,13 +1,12 @@
 """医生端 AI 辅助客户端（通用 OpenAI 兼容接口，可切换方舟 / 硅基流动 / 百炼等）。
 
 设计原则：
-- 只做「AI 摘要复核建议」和「处方合理性预审」，最终结论始终由医生出具，
-  AI 结果不会自动写入 final_diagnosis；
+- 只做「AI 病历摘要复核建议」，最终结论始终由医生人工出具，AI 结果不自动落库；
 - 凭据与模型由 core.ai_provider 统一读取（环境变量优先，其次不进 Git 的
   medical_platform/local_settings.py），切换平台只改配置，不改这里的业务逻辑；
 - 未配置或调用失败一律返回 None，由调用方降级到本地规则，保证离线也能跑；
-- 与 core.ai_service 的分工：那里负责患者端预问诊风险分级，这里负责医生端的
-  复核与开方辅助，两者共用同一套接入层，但不互相依赖。
+- 与 core.ai_service 的分工：那里负责患者端预问诊风险分级与摘要，这里负责医生端
+  复核建议，两者共用同一套接入层，但不互相依赖。
 """
 
 import json
@@ -96,38 +95,4 @@ def review_suggestion(patient_info, record_content, ai_summary, risk_level, matc
         'reason': str(parsed.get('reason') or '')[:120],
         'refined_summary': str(parsed.get('refined_summary') or '')[:200],
         'suggested_level': _normalize_level(parsed.get('suggested_level')) or risk_level,
-    }
-
-
-def prescription_review(patient_info, diagnosis, items_text, local_notes):
-    """处方合理性预审：返回 dict(result, comment) 或 None。
-
-    result 取值与种子口径一致：通过 / 风险提示。
-    """
-    system_prompt = (
-        '你是医院药房的审方药师助手。根据患者过敏史、诊断与处方明细做合理性预审：'
-        '检查剂量、重复用药、配伍禁忌、与过敏史冲突、超说明书记录用量等。'
-        '只输出 JSON，字段：result（只能是 通过 或 风险提示）、'
-        'comment（120 字以内中文结论，风险提示时写清具体药品与原因）。'
-        '不要改写处方，不要输出处方外的建议用药。'
-    )
-    user_prompt = (
-        '患者信息：%s\n临床诊断：%s\n处方明细：%s\n系统规则初筛：%s'
-        % (patient_info, diagnosis or '未填写', items_text, local_notes or '无')
-    )
-    parsed = _chat_json(system_prompt, user_prompt)
-    if not parsed:
-        return None
-
-    result = str(parsed.get('result') or '').strip()
-    if result not in ('通过', '风险提示'):
-        if any(k in result for k in ('风险', '提示', '不通过', '警告')):
-            result = '风险提示'
-        elif any(k in result for k in ('通过', '合理', '无问题')):
-            result = '通过'
-        else:
-            return None
-    return {
-        'result': result,
-        'comment': str(parsed.get('comment') or '')[:200],
     }

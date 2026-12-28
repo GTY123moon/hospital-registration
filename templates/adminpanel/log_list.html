@@ -14,9 +14,7 @@
                 <h2>操作日志</h2>
                 <span class="user-info">当前筛选结果 {{ total }} 条（按日志号倒序，最多显示 300 条）</span>
             </div>
-            <div class="head-actions">
-                <a class="btn-secondary" href="{% url 'adminpanel:referral_list' %}">转诊日志</a>
-            </div>
+            <div class="head-actions"></div>
         </div>
 
         <div class="card">
@@ -33,7 +31,7 @@
                     <option value="{{ t.code }}" {% if target_type == t.code %}selected{% endif %}>{{ t.label }}</option>
                     {% endfor %}
                 </select>
-                <input type="text" name="action" value="{{ action }}" placeholder="动作关键词，如 开方 / 审核">
+                <input type="text" name="action" value="{{ action }}" placeholder="动作关键词，如 登录 / 开通账号 / 预约">
                 {% include 'adminpanel/_date_field.html' %}
                 <select name="sort">
                     <option value="" {% if sort != 'time_asc' %}selected{% endif %}>时间倒序（最新在前）</option>
@@ -64,7 +62,7 @@
                 </tbody>
             </table>
             {% else %}
-            <p class="empty-tip">没有符合条件的日志。先在药品目录 / 排班页做一次操作，再回来刷新。</p>
+            <p class="empty-tip">没有符合条件的日志。先在账号管理或患者端做一次操作，再回来刷新。</p>
             {% endif %}
         </div>
 

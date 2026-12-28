@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% load static %}
 
-{% block title %}选择身份 · 智慧医疗在线问诊与处方流转平台{% endblock %}
+{% block title %}选择身份 · 门诊预约挂号系统{% endblock %}
 
 {% block content %}
 <link rel="stylesheet" href="{% static 'css/accounts.css' %}?v=3">
@@ -15,8 +15,8 @@
          data-swirl="0" data-trail="1.4" data-lean="0" data-intro="true"></div>
     <div class="login-side">
         <div class="login-side-panel">
-        <div class="login-logo">智慧医疗在线问诊与处方流转平台</div>
-        <div class="login-slogan">在线问诊 · 电子处方 · 药师审核 · 处方流转，诊疗全流程留痕可追溯。</div>
+        <div class="login-logo">门诊预约挂号系统</div>
+        <div class="login-slogan">科室出诊 · 号源预约 · 就诊留痕，挂号全流程可追溯。</div>
         {% include 'accounts/_login_art.html' %}
         </div>
     </div>
@@ -30,7 +30,7 @@
                 <div class="entry-icon">患</div>
                 <div class="entry-body">
                     <div class="entry-title">患者</div>
-                    <div class="entry-desc">手机号登录，在线问诊、查看处方</div>
+                    <div class="entry-desc">手机号登录，预约号源、查看我的预约</div>
                 </div>
             </a>
 
@@ -38,7 +38,7 @@
                 <div class="entry-icon">职</div>
                 <div class="entry-body">
                     <div class="entry-title">职工</div>
-                    <div class="entry-desc">医生 / 药师 / 管理员，内部密钥登录</div>
+                    <div class="entry-desc">医生 / 管理员，内部密钥登录</div>
                 </div>
             </a>
         </div>

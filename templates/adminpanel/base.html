@@ -12,25 +12,10 @@
             <span class="rail-icon">🏠</span>
             <span class="rail-label">概览</span>
         </a>
-        <a class="his-rail-item {% block menu_drugs_active %}{% endblock %}"
-           href="{% url 'adminpanel:drug_list' %}">
-            <span class="rail-icon">💊</span>
-            <span class="rail-label">药品</span>
-        </a>
-        <a class="his-rail-item {% block menu_duties_active %}{% endblock %}"
-           href="{% url 'adminpanel:duty_list' %}">
-            <span class="rail-icon">📅</span>
-            <span class="rail-label">排班</span>
-        </a>
         <a class="his-rail-item {% block menu_logs_active %}{% endblock %}"
            href="{% url 'adminpanel:log_list' %}">
             <span class="rail-icon">📋</span>
             <span class="rail-label">日志</span>
-        </a>
-        <a class="his-rail-item {% block menu_referrals_active %}{% endblock %}"
-           href="{% url 'adminpanel:referral_list' %}">
-            <span class="rail-icon">🔄</span>
-            <span class="rail-label">转诊</span>
         </a>
         <a class="his-rail-item {% block menu_accounts_active %}{% endblock %}"
            href="{% url 'adminpanel:account_list' %}">

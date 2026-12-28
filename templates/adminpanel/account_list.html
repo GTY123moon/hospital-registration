@@ -12,7 +12,7 @@
         <div class="topbar">
             <div>
                 <h2>账号管理</h2>
-                <span class="user-info">医生 / 药师账号由后台统一开通，不支持自助注册</span>
+                <span class="user-info">医生账号由后台统一开通，不支持自助注册</span>
             </div>
             <div class="head-actions">
                 <a class="btn-primary" href="{% url 'adminpanel:account_add' %}">开通账号</a>
@@ -24,11 +24,6 @@
 
         <div class="card">
             <form class="form-inline" method="get" action="">
-                <select name="role">
-                    <option value="">全部角色</option>
-                    <option value="2" {% if role == '2' %}selected{% endif %}>医生</option>
-                    <option value="3" {% if role == '3' %}selected{% endif %}>药师</option>
-                </select>
                 <select name="status">
                     <option value="">全部状态</option>
                     <option value="1" {% if status == '1' %}selected{% endif %}>启用</option>
@@ -42,7 +37,7 @@
             {% if rows %}
             <table class="presc-table">
                 <thead>
-                    <tr><th>用户ID</th><th>姓名</th><th>手机号</th><th>角色</th><th>科室 / 药师类型</th><th>状态</th><th>操作</th></tr>
+                    <tr><th>用户ID</th><th>姓名</th><th>手机号</th><th>科室 / 职称</th><th>状态</th><th>操作</th></tr>
                 </thead>
                 <tbody>
                     {% for u in rows %}
@@ -50,7 +45,6 @@
                         <td>{{ u.user_id }}</td>
                         <td>{{ u.name }}</td>
                         <td>{{ u.phone }}</td>
-                        <td>{{ u.role_cn }}</td>
                         <td>{{ u.extra }}</td>
                         <td>
                             {% if u.status == 1 %}<span class="badge badge-green">启用</span>
@@ -70,5 +64,5 @@
 
         <div class="card">
             <h3>说明</h3>
-            <p class="empty-tip">账号状态对应 sys_user.status：0=停用，1=启用。停用后该职工无法通过内部密钥登录；档案表 doctor / pharmacist 与 sys_user 共用主键，开通时一次性写入。</p>
+            <p class="empty-tip">账号状态对应 sys_user.status：0=停用，1=启用。停用后该医生无法通过内部密钥登录；档案表 doctor 与 sys_user 共用主键，开通时一次性写入。</p>
         </div>{% endblock %}

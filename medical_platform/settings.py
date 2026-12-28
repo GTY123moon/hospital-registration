@@ -47,10 +47,9 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     # 业务表 ORM 映射集中层（managed=False，只映射已有表）
     'core',
-    # 本项目业务 app（按角色拆分）
+    # 本项目业务 app（按角色拆分：患者 / 医师 / 管理员）
     'accounts',
     'doctor',
-    'pharmacist',
     'adminpanel',
 ]
 
@@ -77,7 +76,6 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
-                'accounts.context_processors.pending_receives',
             ],
         },
     },
@@ -153,7 +151,7 @@ STATICFILES_DIRS = [BASE_DIR / 'static']
 # 生产环境 collectstatic 收集目录（Nginx 直接托管该目录）；本地开发不影响
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
-# 用户上传的聊天图片等媒体文件（不进 Git，media/ 已在 .gitignore）
+# 用户上传的媒体文件（不进 Git，media/ 已在 .gitignore）
 MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 

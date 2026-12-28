@@ -38,7 +38,6 @@ class MobileAdaptationTests(TestCase):
             'accounts.css': ['@media (max-width: 768px)', 'grid-template-columns: 1fr'],
             'his-layout.css': ['@media (max-width: 768px)', '@media (max-width: 480px)'],
             'doctor.css': ['@media (max-width: 768px)'],
-            'chat_image_preview.css': ['@media (max-width: 640px)'],
         }
         for name, needles in expected.items():
             css = self._read('static', 'css', name)

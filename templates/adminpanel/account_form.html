@@ -8,9 +8,8 @@
 
 {% block main %}
 
-
         <div class="topbar">
-            <h2>开通职工账号</h2>
+            <h2>开通医生账号</h2>
             <a class="btn-secondary" href="{% url 'adminpanel:account_list' %}">返回账号列表</a>
         </div>
 
@@ -25,22 +24,15 @@
                 {% csrf_token %}
                 <div class="form-row">
                     <div class="form-group">
-                        <label>角色</label>
-                        <select name="role">
-                            <option value="2" {% if form.role == '2' %}selected{% endif %}>医生</option>
-                            <option value="3" {% if form.role == '3' %}selected{% endif %}>药师</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
                         <label>姓名</label>
                         <input type="text" name="name" value="{{ form.name }}" placeholder="真实姓名" required>
                     </div>
-                </div>
-                <div class="form-row">
                     <div class="form-group">
                         <label>工作账号（登录账号）</label>
-                        <input type="text" name="phone" value="{{ form.phone }}" placeholder="8 位数字，医生 2 开头 / 药师 3 开头" required maxlength="8">
+                        <input type="text" name="phone" value="{{ form.phone }}" placeholder="8 位数字，2 开头" required maxlength="8">
                     </div>
+                </div>
+                <div class="form-row">
                     <div class="form-group">
                         <label>内部密钥（登录密码）</label>
                         <input type="password" name="password" value="" placeholder="至少 6 位" required>
@@ -53,49 +45,26 @@
                             <option value="女" {% if form.gender == '女' %}selected{% endif %}>女</option>
                         </select>
                     </div>
+                    <div class="form-group">
+                        <label>所属科室</label>
+                        <select name="dept_id" required>
+                            <option value="">请选择科室</option>
+                            {% for d in departments %}
+                            <option value="{{ d.dept_id }}" {% if form.dept_id == d.dept_id|stringformat:'s' %}selected{% endif %}>{{ d.dept_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
                 </div>
-
-                {# 医生 / 药师字段分组：随“角色”下拉切换显示，药师表无科室字段，只填药师类型 #}
-                <div id="doctorFields">
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label>所属科室</label>
-                            <input type="text" name="department" value="{{ form.department }}" placeholder="如 内科">
-                        </div>
-                        <div class="form-group">
-                            <label>职称</label>
-                            <input type="text" name="title" value="{{ form.title }}" placeholder="如 主治医师">
-                        </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>职称</label>
+                        <input type="text" name="title" value="{{ form.title }}" placeholder="如 主治医师">
                     </div>
                     <div class="form-group">
                         <label>擅长</label>
                         <input type="text" name="skill" value="{{ form.skill }}" placeholder="如 高血压、糖尿病随访">
                     </div>
                 </div>
-
-                <div id="pharmacistFields" class="form-group">
-                    <label>药师类型</label>
-                    <input type="text" name="pharmacist_type" value="{{ form.pharmacist_type }}" placeholder="如 主任药师 / 主管药师 / 药师">
-                </div>
-
-                <script>
-                (function () {
-                    var roleSel = document.querySelector('select[name="role"]');
-                    var doctorBox = document.getElementById('doctorFields');
-                    var pharmBox = document.getElementById('pharmacistFields');
-                    var deptInput = doctorBox.querySelector('input[name="department"]');
-                    function sync() {
-                        var isDoctor = roleSel.value === '2';
-                        doctorBox.style.display = isDoctor ? '' : 'none';
-                        pharmBox.style.display = isDoctor ? 'none' : '';
-                        // 只有可见的科室才参与必填校验，避免选“药师”时被科室挡住提交
-                        deptInput.required = isDoctor;
-                    }
-                    roleSel.addEventListener('change', sync);
-                    sync();
-                })();
-                </script>
-
 
                 <div class="form-actions">
                     <button class="btn-primary" type="submit">开通并建立档案</button>
@@ -106,5 +75,5 @@
 
         <div class="card">
             <h3>开通后如何使用</h3>
-            <p class="empty-tip">职工在身份选择页点"医生 / 药师"，输入这里的手机号和内部密钥即可登录对应工作台；停用后立即无法登录。医生账号开通后，还需到"值班排班"为其配置班次，才会进入患者端可选医生与夜间接诊池。</p>
+            <p class="empty-tip">医生在身份选择页点"医生"，输入这里的工作账号和内部密钥即可登录医生工作台；停用后立即无法登录。</p>
         </div>{% endblock %}
