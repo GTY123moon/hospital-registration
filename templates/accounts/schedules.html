@@ -7,7 +7,7 @@
 {% block tab %}医生号源{% endblock %}
 
 {% block main %}
-<link rel="stylesheet" href="{% static 'css/registration.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'css/registration.css' %}?v=2">
 
 <div class="reg-page">
   <div class="reg-workspace">
@@ -30,67 +30,144 @@
       </nav>
     </aside>
 
-    <!-- 右：科室信息 + 医生号源 -->
-    <section>
+    <!-- 右：日期条 + 医生号源 + 须知 -->
+    <section class="reg-main">
       <div class="reg-head">
         <div>
           <h2>{{ department.dept_name }}</h2>
-          <p>{{ department.description|default:"请选择医生与就诊时段，号源信息实时更新。" }}</p>
+          <p>{{ department.description|default:"请选择就诊日期与医生时段，号源信息实时更新。" }}</p>
         </div>
-        <div class="reg-head-meta">可约号源 <b>{{ schedules|length }}</b> 个</div>
+        <div class="reg-head-side">
+          <div class="reg-head-meta">可约号源 <b>{{ total_bookable }}</b> 个</div>
+          <a class="reg-ai-mini" href="{% url 'accounts:ai_recommend' %}">不确定科室？AI 推荐</a>
+        </div>
       </div>
 
+      <!-- 日期横条 -->
+      <div class="reg-datebar">
+        {% for t in date_tabs %}
+        <a class="reg-date-tab {% if t.active %}active{% endif %}"
+           href="{% url 'accounts:schedules' department.dept_id %}?date={{ t.key }}">
+          <b>{{ t.weekday }}</b>
+          <span>{{ t.md }}</span>
+        </a>
+        {% endfor %}
+      </div>
+
+      {% if mode == 'day' and selected_date %}
+      <div class="reg-day-title">
+        <strong>{{ selected_date|date:"Y-m-d" }}</strong>
+        <span>{{ selected_weekday }}</span>
+        <em>号源实时更新，约满或停诊时段不可预约</em>
+      </div>
+      {% endif %}
+
       {% for g in doctor_groups %}
-      <div class="reg-doctor">
+      <article class="reg-doctor">
         <div class="reg-doctor-head">
           <span class="reg-avatar">{{ g.doctor_name|slice:":1" }}</span>
           <div class="reg-doc-main">
             <div class="reg-doc-name">
               {{ g.doctor_name }}
-              <span class="reg-doc-title">{{ g.title|default:"医师" }}</span>
-              {% if g.is_expert or g.slots.0.reg_type == "专家" %}
-              <span class="reg-tag reg-tag-expert">专家</span>
+              <span class="reg-doc-title">{{ g.title }}</span>
+              {% if g.is_expert %}
+              <span class="reg-tag reg-tag-expert">专家门诊</span>
               {% else %}
               <span class="reg-tag reg-tag-normal">普通门诊</span>
               {% endif %}
             </div>
             <div class="reg-skill">擅长：{{ g.skill|default:"暂无详细介绍" }}</div>
           </div>
+          <div class="reg-doc-right">
+            {% if g.fee_min %}<div class="reg-doc-fee">诊察费 <b>¥{{ g.fee_min }}</b> 起</div>{% endif %}
+            <span class="reg-badge reg-badge-{{ g.badge_cls }}">{{ g.badge_text }}</span>
+          </div>
         </div>
 
+        {% if mode == 'all' %}
+        <!-- 全部日期：展示该医生近期出诊日期 -->
+        <div class="reg-dates-line">
+          <span class="reg-dates-label">出诊日期</span>
+          <div class="reg-chips">
+            {% for c in g.date_chips %}
+            <a class="reg-day-chip {% if not c.available %}is-off{% endif %}"
+               href="{% url 'accounts:schedules' department.dept_id %}?date={{ c.date }}">
+              <span class="chip-date">{{ c.md }} {{ c.weekday }}</span>
+              <span class="chip-state">
+                {% if c.available %}余 {{ c.count }} 号{% else %}约满/停诊{% endif %}
+              </span>
+            </a>
+            {% endfor %}
+          </div>
+        </div>
+        {% else %}
+        <!-- 指定日期：时段行 -->
         <div class="reg-slots">
           <div class="reg-slot-th">
-            <span>就诊日期</span>
-            <span>时段</span>
+            <span>就诊时段</span>
             <span>门诊类型</span>
             <span>挂号费</span>
             <span>剩余号源</span>
-            <span style="text-align:right;">操作</span>
+            <span class="col-action">操作</span>
           </div>
-          {% for s in g.slots %}
+          {% for s in g.day_slots %}
           <div class="reg-slot-row">
-            <span class="reg-date-main">
-              {{ s.work_date|date:"Y-m-d" }}<span class="reg-date-week">{{ s.weekday }}</span>
-            </span>
-            <span>{{ s.period }}</span>
+            <span class="reg-period">{{ s.period }}</span>
             <span class="{% if s.reg_type == '专家' %}reg-type-expert{% endif %}">{{ s.reg_type }}门诊</span>
             <span class="reg-fee">¥{{ s.fee }}</span>
-            <span class="{% if s.remaining_quota <= 5 %}reg-quota-low{% else %}reg-quota-ok{% endif %}">
-              剩 {{ s.remaining_quota }} 号
+            <span class="reg-quota {% if s.state == 'bookable' %}{% if s.remaining_quota <= 5 %}is-low{% else %}is-ok{% endif %}{% else %}is-zero{% endif %}">
+              {% if s.state == 'stopped' %}已停诊
+              {% elif s.state == 'full' %}剩余 0 号
+              {% else %}剩余 {{ s.remaining_quota }} 号{% endif %}
             </span>
-            <span style="text-align:right;">
-              <a class="reg-btn" href="{% url 'accounts:booking' s.slot_id %}">预约</a>
+            <span class="col-action">
+              {% if s.state == 'bookable' %}
+              <a class="reg-pill-btn" href="{% url 'accounts:booking' s.slot_id %}">预约</a>
+              {% else %}
+              <span class="reg-pill-btn is-disabled">{{ s.state_text }}</span>
+              {% endif %}
             </span>
           </div>
           {% endfor %}
         </div>
-      </div>
+        {% endif %}
+      </article>
       {% empty %}
       <div class="reg-empty">
-        <h3>该科室暂无可预约号源</h3>
-        <p>请选择左侧其他科室，或稍后再来查看排班更新。</p>
+        <h3>
+          {% if mode == 'day' %}该医生在所选日期暂无排班{% else %}该科室暂无可预约号源{% endif %}
+        </h3>
+        <p>可切换上方其他日期，或选择左侧其他科室；排班更新后会第一时间展示。</p>
       </div>
       {% endfor %}
+
+      <!-- 预约须知 + 就诊流程 -->
+      <div class="reg-info-grid">
+        <section class="reg-info-card">
+          <h3><i class="reg-bar"></i>预约须知</h3>
+          <ol>
+            <li>预约需使用患者本人实名信息，挂号成功后请按就诊日期提前到院取号。</li>
+            <li>取消或改约须在就诊日前于“我的预约”中操作；就诊当天及过期预约无法在线取消或改约。</li>
+            <li>号源数量、挂号费与门诊类型以本页实时展示及医院现场公示为准，当前费用现场缴纳。</li>
+            <li>如医生临时停诊，已预约号源将按医院规则处理，请注意站内通知或联系门诊服务台。</li>
+          </ol>
+        </section>
+        <section class="reg-info-card">
+          <h3><i class="reg-bar"></i>就诊流程</h3>
+          <div class="reg-flow">
+            <span class="reg-flow-step">1. 选科室与日期</span>
+            <span class="reg-flow-arrow">›</span>
+            <span class="reg-flow-step">2. 选医生时段</span>
+            <span class="reg-flow-arrow">›</span>
+            <span class="reg-flow-step">3. 确认挂号</span>
+            <span class="reg-flow-arrow">›</span>
+            <span class="reg-flow-step">4. 到院取号就诊</span>
+          </div>
+          <a class="reg-ai-link" href="{% url 'accounts:ai_recommend' %}">
+            不确定挂哪个科？描述症状，让 AI 帮你推荐 ›
+          </a>
+        </section>
+      </div>
     </section>
 
   </div>

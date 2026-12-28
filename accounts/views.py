@@ -5,6 +5,7 @@
 """
 
 import json
+from datetime import datetime
 
 from django.db import transaction
 from django.db.models import F
@@ -499,7 +500,12 @@ def departments_view(request):
 
 
 def schedules_view(request, dept_id):
-    """查询指定科室的可预约号源。"""
+    """科室号源工作台：日期横条 + 医生卡片 + 时段预约。
+
+    与早期“只列有余号号源”不同，这里把未来的约满、停诊排班也查出来，
+    由前端展示“约满/停号”禁用态；真正提交时 booking_service 仍会再次校验。
+    支持 ?date=YYYY-MM-DD 切换日期，?date=all 查看全部出诊日期。
+    """
     patient = _current_patient(request)
     if not patient:
         return redirect('accounts:login')
@@ -512,50 +518,164 @@ def schedules_view(request, dept_id):
     if not department:
         return redirect('accounts:departments')
 
-    active_doctors = SysUser.objects.filter(
+    active_doctors = list(SysUser.objects.filter(
         role_type=2,
         status=1
-    ).values_list('user_id', flat=True)
+    ).values_list('user_id', flat=True))
 
-    slots = ScheduleSlot.objects.filter(
+    weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
+    today = timezone.localdate()
+
+    slots = list(ScheduleSlot.objects.filter(
         dept_id=dept_id,
         doctor__dept_id=dept_id,
         doctor_id__in=active_doctors,
-        status=1,
-        remaining_quota__gt=0,
-        work_date__gt=timezone.localdate()
+        work_date__gt=today
     ).select_related(
         'doctor', 'dept'
-    ).order_by('work_date', 'period', 'slot_id')
+    ).order_by('work_date', 'slot_id'))
 
-    weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
-    schedule_list = []
-    doctor_group_map = {}
+    def period_order(period):
+        return {'上午': 0, '下午': 1}.get(period, 2)
+
+    def slot_state(slot):
+        """返回 (状态键, 按钮文案)：停诊优先于约满。"""
+        if slot.status != 1:
+            return 'stopped', '停号'
+        if slot.remaining_quota <= 0:
+            return 'full', '约满'
+        return 'bookable', '预约'
+
+    # 日期横条：所有存在排班的日期；可约日期用于无参数时默认选中。
+    date_objs = sorted({s.work_date for s in slots})
+    bookable_dates = sorted({
+        s.work_date for s in slots
+        if s.status == 1 and s.remaining_quota > 0
+    })
+
+    raw_date = request.GET.get('date', '').strip()
+    if raw_date == 'all':
+        mode = 'all'
+        selected_date = None
+    else:
+        parsed = None
+        if raw_date:
+            try:
+                parsed = datetime.strptime(raw_date, '%Y-%m-%d').date()
+            except ValueError:
+                parsed = None
+        if parsed in date_objs:
+            selected_date = parsed
+        elif bookable_dates:
+            selected_date = bookable_dates[0]
+        elif date_objs:
+            selected_date = date_objs[0]
+        else:
+            selected_date = None
+        mode = 'day' if selected_date else 'all'
+
+    date_tabs = [{
+        'key': 'all',
+        'weekday': '全部',
+        'md': '日期',
+        'active': mode == 'all',
+    }]
+    for d in date_objs:
+        date_tabs.append({
+            'key': d.isoformat(),
+            'weekday': weekdays[d.weekday()],
+            'md': d.strftime('%m-%d'),
+            'active': mode == 'day' and selected_date == d,
+        })
+
+    group_map = {}
     for slot in slots:
+        state, state_text = slot_state(slot)
         item = {
             'slot_id': slot.slot_id,
-            'doctor_name': _user_name(slot.doctor_id),
-            'title': slot.doctor.title,
-            'skill': slot.doctor.skill,
-            'is_expert': bool(getattr(slot.doctor, 'is_expert', 0)),
             'work_date': slot.work_date,
             'weekday': weekdays[slot.work_date.weekday()],
             'period': slot.period,
             'reg_type': slot.reg_type,
-            'remaining_quota': slot.remaining_quota,
             'fee': slot.fee,
+            'remaining_quota': slot.remaining_quota,
+            'state': state,
+            'state_text': state_text,
         }
-        schedule_list.append(item)
-
-        group = doctor_group_map.setdefault(slot.doctor_id, {
+        group = group_map.setdefault(slot.doctor_id, {
             'doctor_id': slot.doctor_id,
-            'doctor_name': item['doctor_name'],
-            'title': item['title'],
-            'skill': item['skill'],
-            'is_expert': item['is_expert'],
-            'slots': [],
+            'doctor_name': _user_name(slot.doctor_id),
+            'title': slot.doctor.title or '医师',
+            'skill': slot.doctor.skill or '',
+            'is_expert': bool(getattr(slot.doctor, 'is_expert', 0))
+            or slot.reg_type == '专家',
+            'by_date': {},
+            'all': [],
         })
-        group['slots'].append(item)
+        group['all'].append(item)
+        group['by_date'].setdefault(slot.work_date, []).append(item)
+
+    doctor_groups = []
+    for doctor_id, group in group_map.items():
+        for day_items in group['by_date'].values():
+            day_items.sort(key=lambda x: period_order(x['period']))
+
+        if mode == 'day' and selected_date:
+            day_slots = group['by_date'].get(selected_date, [])
+            if not day_slots:
+                # 该医生在选中日期没有排班，不在当日列表中出现空卡。
+                continue
+            scope = day_slots
+        else:
+            day_slots = []
+            scope = group['all']
+
+        date_chips = []
+        for d in date_objs:
+            day_items = group['by_date'].get(d)
+            if not day_items:
+                continue
+            available_count = sum(
+                1 for x in day_items if x['state'] == 'bookable'
+            )
+            date_chips.append({
+                'date': d.isoformat(),
+                'md': d.strftime('%m-%d'),
+                'weekday': weekdays[d.weekday()],
+                'available': available_count > 0,
+                'count': available_count,
+            })
+
+        if any(x['state'] == 'bookable' for x in scope):
+            badge_cls, badge_text = 'ok', '有号'
+        elif all(x['state'] == 'stopped' for x in scope):
+            badge_cls, badge_text = 'stop', '停诊'
+        else:
+            badge_cls, badge_text = 'full', '约满'
+
+        fees = [x['fee'] for x in scope if x['fee'] is not None]
+        doctor_groups.append({
+            'doctor_id': doctor_id,
+            'doctor_name': group['doctor_name'],
+            'title': group['title'],
+            'skill': group['skill'],
+            'is_expert': group['is_expert'],
+            'date_chips': date_chips,
+            'day_slots': day_slots,
+            'badge_cls': badge_cls,
+            'badge_text': badge_text,
+            'fee_min': min(fees) if fees else None,
+        })
+
+    # 有可约号的医生排在前面，组内按医生 ID 稳定排序。
+    doctor_groups.sort(key=lambda g: (
+        0 if g['badge_cls'] == 'ok' else 1, g['doctor_id']
+    ))
+
+    total_bookable = sum(
+        1 for s in slots
+        if s.status == 1 and s.remaining_quota > 0
+    )
 
     departments = Department.objects.filter(
         status=1
@@ -564,8 +684,14 @@ def schedules_view(request, dept_id):
     return render(request, 'accounts/schedules.html', {
         'department': department,
         'departments': departments,
-        'schedules': schedule_list,
-        'doctor_groups': list(doctor_group_map.values()),
+        'date_tabs': date_tabs,
+        'mode': mode,
+        'selected_date': selected_date,
+        'selected_weekday': (
+            weekdays[selected_date.weekday()] if selected_date else ''
+        ),
+        'doctor_groups': doctor_groups,
+        'total_bookable': total_bookable,
     })
 
 

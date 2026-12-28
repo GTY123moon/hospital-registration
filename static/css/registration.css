@@ -240,8 +240,8 @@
 
 /* ---- 确认单：宽屏两列描述 ---- */
 .his-body > .reg-confirm {
-    max-width: 920px !important;
-    margin: 8px auto 0 !important;
+    max-width: 1080px !important;
+    margin: 8px 0 0 !important;
     background: #fff;
     border: 1px solid var(--border, #e6e9ef);
     border-radius: 10px;
@@ -306,4 +306,198 @@
         padding: 14px 18px;
     }
     .reg-slot-row .reg-btn { justify-self: start; }
+}
+
+/* ==========================================================================
+   v2：参考主流挂号 App 的 Web 宽屏排版
+   日期横条 + 医生卡徽标 + 出诊日期 chips + 胶囊预约按钮 + 预约须知
+   ========================================================================== */
+
+.reg-main { min-width: 0; }
+.reg-head-side {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 9px;
+}
+.reg-ai-mini {
+    font-size: 13px;
+    color: var(--reg-blue);
+    text-decoration: none;
+    border: 1px solid #cfe4f2;
+    background: #f4fafd;
+    padding: 6px 14px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+.reg-ai-mini:hover { background: #e7f3f8; }
+
+/* 日期横条 */
+.reg-datebar {
+    display: flex;
+    gap: 10px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    background: #fff;
+    border: 1px solid var(--border, #e6e9ef);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 14px;
+}
+.reg-date-tab {
+    flex: 0 0 auto;
+    min-width: 70px;
+    text-align: center;
+    padding: 8px 12px;
+    border-radius: 9px;
+    background: #f4f6fa;
+    color: #4a5568;
+    text-decoration: none;
+    transition: background .15s, color .15s;
+}
+.reg-date-tab b { display: block; font-size: 14px; font-weight: 700; }
+.reg-date-tab span { display: block; font-size: 12px; color: #94a3b8; margin-top: 3px; }
+.reg-date-tab:hover { background: #eaf2fb; }
+.reg-date-tab.active { background: var(--reg-blue); color: #fff; }
+.reg-date-tab.active span { color: rgba(255, 255, 255, .82); }
+
+.reg-day-title {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin: 16px 4px 2px;
+    flex-wrap: wrap;
+}
+.reg-day-title strong { font-size: 21px; color: #1f2937; }
+.reg-day-title > span { font-size: 15px; color: #4a5568; font-weight: 600; }
+.reg-day-title em { font-style: normal; font-size: 12px; color: #94a3b8; margin-left: 6px; }
+
+/* 医生卡右侧费用与状态 */
+.reg-doc-main { flex: 1; }
+.reg-doc-right {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 9px;
+}
+.reg-doc-fee { font-size: 13px; color: #8a93a6; white-space: nowrap; }
+.reg-doc-fee b { color: #d4691f; font-size: 16px; }
+.reg-badge {
+    font-size: 12px;
+    line-height: 1;
+    padding: 6px 13px;
+    border-radius: 999px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.reg-badge-ok { background: #e8f3ff; color: #2f7de1; border: 1px solid #cfe2ff; }
+.reg-badge-full { background: #f1f5f9; color: #94a3b8; border: 1px solid #e2e8f0; }
+.reg-badge-stop { background: #fdecec; color: #d05a5a; border: 1px solid #f7d4d4; }
+
+/* 全部日期模式：出诊日期 chips */
+.reg-dates-line {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+    padding: 15px 22px 19px;
+    border-top: 1px solid #f1f5f9;
+}
+.reg-dates-label { flex: none; font-size: 13px; color: #8a93a6; line-height: 32px; }
+.reg-chips { display: flex; flex-wrap: wrap; gap: 10px; }
+.reg-day-chip {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 7px 15px;
+    border-radius: 9px;
+    background: #f4f8fd;
+    border: 1px solid #e0ecf8;
+    text-decoration: none;
+    transition: border-color .15s, box-shadow .15s;
+}
+.reg-day-chip .chip-date { font-size: 13px; font-weight: 600; color: #2f7de1; }
+.reg-day-chip .chip-state { font-size: 11px; color: #7aa7d6; }
+.reg-day-chip:hover {
+    border-color: var(--reg-blue);
+    box-shadow: 0 4px 12px rgba(22, 133, 184, .12);
+}
+.reg-day-chip.is-off { background: #f6f7f9; border-color: #eceff3; }
+.reg-day-chip.is-off .chip-date { color: #aab2c0; }
+.reg-day-chip.is-off .chip-state { color: #b6bdc9; }
+
+/* 指定日期模式：5 列时段行 + 胶囊按钮 */
+.reg-slots { border-top: 1px solid #eef2f6; }
+.reg-slot-th,
+.reg-slot-row {
+    grid-template-columns: 1.1fr 1fr 1fr 1.3fr auto;
+}
+.reg-period { font-weight: 600; color: #1f2937; }
+.reg-quota { font-weight: 600; }
+.reg-quota.is-ok { color: #16805d; }
+.reg-quota.is-low { color: #e08a1e; }
+.reg-quota.is-zero { color: #aab2c0; font-weight: 500; }
+.col-action { text-align: right; }
+.reg-pill-btn {
+    display: inline-block;
+    min-width: 86px;
+    text-align: center;
+    padding: 9px 26px;
+    border-radius: 999px;
+    background: var(--reg-blue);
+    color: #fff !important;
+    font-size: 14px;
+    text-decoration: none;
+    transition: background .15s;
+}
+.reg-pill-btn:hover { background: var(--primary-dark, #126f99); }
+.reg-pill-btn.is-disabled {
+    background: #e4e9f2;
+    color: #a3adc0;
+    cursor: not-allowed;
+}
+
+/* 底部须知与流程 */
+.reg-info-grid {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 14px;
+    margin-top: 14px;
+}
+.reg-info-card {
+    background: #fff;
+    border: 1px solid var(--border, #e6e9ef);
+    border-radius: 10px;
+    padding: 18px 22px;
+}
+.reg-info-card h3 {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin: 0 0 12px;
+    font-size: 16px;
+    color: #1f2937;
+}
+.reg-bar { width: 4px; height: 16px; border-radius: 2px; background: var(--reg-blue); }
+.reg-info-card ol { margin: 0; padding-left: 20px; color: #5b6678; font-size: 13px; line-height: 2.05; }
+.reg-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
+.reg-flow-step {
+    background: #f4f8fd;
+    border: 1px solid #e0ecf8;
+    color: #35607a;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 13px;
+}
+.reg-flow-arrow { color: #9fb6c6; }
+.reg-ai-link { font-size: 13px; font-weight: 600; color: var(--reg-blue); text-decoration: none; }
+.reg-ai-link:hover { text-decoration: underline; }
+
+@media (max-width: 1100px) {
+    .reg-info-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 720px) {
+    .reg-doc-right { align-items: flex-start; }
+    .reg-dates-line { flex-direction: column; gap: 8px; }
+    .reg-pill-btn { padding: 8px 18px; min-width: 72px; }
 }
