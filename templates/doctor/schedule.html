@@ -1,0 +1,99 @@
+{% extends 'doctor/base.html' %}
+{% load static %}
+
+{% block title %}我的排班 · 医生工作台{% endblock %}
+{% block menu_schedule_active %}active{% endblock %}
+{% block crumb %}我的排班{% endblock %}
+{% block tab %}我的排班{% endblock %}
+
+{% block main %}
+<div class="doc-page">
+
+    <div class="doc-page-head">
+        <h2>我的排班</h2>
+        <span class="doc-head-sub">排班与号源由门诊管理员统一维护，医生端仅查看</span>
+    </div>
+
+    <!-- 号源统计 -->
+    <div class="doc-stat-grid doc-stat-grid-4">
+        <div class="doc-stat-card stat-blue">
+            <div class="ds-num">{{ stats.slot_count }}</div><div class="ds-label">出诊场次</div>
+        </div>
+        <div class="doc-stat-card stat-cyan">
+            <div class="ds-num">{{ stats.total_quota }}</div><div class="ds-label">总号源</div>
+        </div>
+        <div class="doc-stat-card stat-orange">
+            <div class="ds-num">{{ stats.booked }}</div><div class="ds-label">已预约</div>
+        </div>
+        <div class="doc-stat-card stat-green">
+            <div class="ds-num">{{ stats.remaining }}</div><div class="ds-label">剩余号源</div>
+        </div>
+    </div>
+
+    <!-- 时间范围快捷切换 -->
+    <div class="doc-tabs">
+        {% for value, label in ranges %}
+        <a class="doc-tab {% if range_value == value and not custom_range %}active{% endif %}"
+           href="{% url 'doctor:schedule' %}?range={{ value }}">{{ label }}</a>
+        {% endfor %}
+    </div>
+
+    <!-- 筛选条 -->
+    <form class="doc-filter" method="get" action="{% url 'doctor:schedule' %}">
+        <input type="hidden" name="range" value="{{ range_value }}">
+        <label class="df-date">起 <input type="date" name="start_date" value="{{ start_date }}" class="df-input"></label>
+        <label class="df-date">止 <input type="date" name="end_date" value="{{ end_date }}" class="df-input"></label>
+        <select name="period" class="df-input">
+            {% for value, label in period_choices %}
+            <option value="{{ value }}" {% if period_value == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <select name="state" class="df-input">
+            {% for value, label in state_choices %}
+            <option value="{{ value }}" {% if state_value == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="doc-btn doc-btn-primary">筛选</button>
+        <a class="doc-btn doc-btn-ghost" href="{% url 'doctor:schedule' %}">重置</a>
+    </form>
+
+    <div class="doc-card doc-card-flush">
+        {% if rows %}
+        <div class="doc-table-wrap">
+            <table class="doc-table">
+                <thead>
+                <tr>
+                    <th>日期</th><th>星期</th><th>时段</th><th>门诊类型</th>
+                    <th>总号源</th><th>已预约</th><th>剩余</th><th>挂号费</th><th>状态</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for s in rows %}
+                <tr>
+                    <td class="td-strong">{{ s.work_date|date:"Y-m-d" }}{% if s.is_today %}<span class="doc-mini-tag">今天</span>{% endif %}</td>
+                    <td>{{ s.weekday }}</td>
+                    <td>{{ s.period|period_label }}</td>
+                    <td>{{ s.reg_type }}</td>
+                    <td>{{ s.total }}</td>
+                    <td>{{ s.booked }}</td>
+                    <td><b class="{% if s.remaining <= 0 %}td-danger{% elif s.remaining <= 3 %}td-warn{% else %}td-ok{% endif %}">{{ s.remaining }}</b></td>
+                    <td>¥{{ s.fee }}</td>
+                    <td><span class="badge {{ s.state_badge }}">{{ s.state }}</span></td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="doc-empty">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
+                 stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>
+            </svg>
+            <p>所选时间范围内没有排班记录</p>
+        </div>
+        {% endif %}
+    </div>
+
+</div>
+{% endblock %}

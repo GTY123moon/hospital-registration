@@ -4,77 +4,80 @@
 {% block title %}个人中心 · 医生工作台{% endblock %}
 {% block menu_profile_active %}active{% endblock %}
 {% block crumb %}个人中心{% endblock %}
-{% block tab %}我的{% endblock %}
+{% block tab %}个人中心{% endblock %}
 
 {% block main %}
-<div class="topbar">
-    <div>
+<div class="doc-page doc-form-page">
+
+    <div class="doc-page-head">
         <h2>个人中心</h2>
-        <span class="user-info">{{ doctor.title }}</span>
+        <span class="doc-head-sub">{{ doctor.title }}</span>
     </div>
+
+    {% if saved %}
+    <div class="doc-alert doc-alert-ok">资料已保存。</div>
+    {% endif %}
+
+    {% if errors %}
+    <div class="doc-alert doc-alert-err">
+        {% for e in errors %}<div>{{ e }}</div>{% endfor %}
+    </div>
+    {% endif %}
+
+    <form method="post" action="{% url 'doctor:profile' %}">
+        {% csrf_token %}
+
+        <div class="doc-card">
+            <div class="doc-card-head"><h3>基础信息</h3></div>
+            <div class="doc-form-grid">
+                <div class="doc-form-group">
+                    <label>姓名</label>
+                    <input class="doc-input" type="text" name="name" placeholder="请输入真实姓名"
+                           value="{{ form.name|default:'' }}" required>
+                </div>
+                <div class="doc-form-group">
+                    <label>工作手机号（登录账号）</label>
+                    <input class="doc-input" type="text" name="phone" placeholder="8 位工作手机号"
+                           value="{{ form.phone|default:'' }}" required>
+                </div>
+                <div class="doc-form-group">
+                    <label>性别</label>
+                    <select class="doc-input" name="gender">
+                        <option value="男" {% if form.gender == '男' %}selected{% endif %}>男</option>
+                        <option value="女" {% if form.gender == '女' %}selected{% endif %}>女</option>
+                        <option value="其他" {% if form.gender == '其他' %}selected{% endif %}>其他</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <div class="doc-card">
+            <div class="doc-card-head"><h3>执业档案</h3></div>
+            <p class="doc-head-sub doc-readonly-line">
+                所属科室：{{ dept_name }}（由管理员维护，医生本人不可修改） · 号别：{{ expert_text }}
+            </p>
+            <div class="doc-form-grid">
+                <div class="doc-form-group">
+                    <label>职称</label>
+                    <select class="doc-input" name="title">
+                        <option value="主任医师" {% if form.title == '主任医师' %}selected{% endif %}>主任医师</option>
+                        <option value="副主任医师" {% if form.title == '副主任医师' %}selected{% endif %}>副主任医师</option>
+                        <option value="主治医师" {% if form.title == '主治医师' %}selected{% endif %}>主治医师</option>
+                        <option value="住院医师" {% if form.title == '住院医师' %}selected{% endif %}>住院医师</option>
+                    </select>
+                </div>
+            </div>
+            <div class="doc-form-group">
+                <label>擅长简介</label>
+                <textarea class="doc-textarea" name="skill" rows="4"
+                          placeholder="擅长的诊疗方向与常见病症">{{ form.skill|default:'' }}</textarea>
+            </div>
+            <div class="doc-form-actions">
+                <button class="doc-btn doc-btn-primary" type="submit">保存资料</button>
+                <a class="doc-btn doc-btn-ghost" href="{% url 'doctor:dashboard' %}">返回工作台</a>
+            </div>
+        </div>
+    </form>
+
 </div>
-
-{% if saved %}
-<div class="form-success">资料已保存。</div>
-{% endif %}
-
-{% if errors %}
-<div class="form-error">
-    {% for e in errors %}<div>{{ e }}</div>{% endfor %}
-</div>
-{% endif %}
-
-<form method="post" action="{% url 'doctor:profile' %}">
-    {% csrf_token %}
-    <div class="card">
-        <h3>基础信息</h3>
-        <div class="form-row">
-            <div class="form-group">
-                <label>姓名</label>
-                <input type="text" name="name" placeholder="请输入真实姓名"
-                       value="{{ form.name|default:'' }}" required>
-            </div>
-            <div class="form-group">
-                <label>工作手机号（登录账号）</label>
-                <input type="text" name="phone" placeholder="8 位工作手机号"
-                       value="{{ form.phone|default:'' }}" required>
-            </div>
-        </div>
-        <div class="form-row">
-            <div class="form-group">
-                <label>性别</label>
-                <select name="gender">
-                    <option value="男" {% if form.gender == '男' %}selected{% endif %}>男</option>
-                    <option value="女" {% if form.gender == '女' %}selected{% endif %}>女</option>
-                    <option value="其他" {% if form.gender == '其他' %}selected{% endif %}>其他</option>
-                </select>
-            </div>
-        </div>
-    </div>
-
-    <div class="card">
-        <h3>执业档案</h3>
-        <p class="user-info">所属科室：{{ dept_name }}（由管理员维护，医生本人不改）· 号别：{{ expert_text }}</p>
-        <div class="form-row">
-            <div class="form-group">
-                <label>职称</label>
-                <select name="title">
-                    <option value="主任医师" {% if form.title == '主任医师' %}selected{% endif %}>主任医师</option>
-                    <option value="副主任医师" {% if form.title == '副主任医师' %}selected{% endif %}>副主任医师</option>
-                    <option value="主治医师" {% if form.title == '主治医师' %}selected{% endif %}>主治医师</option>
-                    <option value="住院医师" {% if form.title == '住院医师' %}selected{% endif %}>住院医师</option>
-                </select>
-            </div>
-        </div>
-        <div class="form-group">
-            <label>擅长简介</label>
-            <textarea class="form-textarea" name="skill" rows="3"
-                      placeholder="擅长的诊疗方向与常见病症">{{ form.skill|default:'' }}</textarea>
-        </div>
-        <div class="form-actions">
-            <button class="btn-primary" type="submit">保存资料</button>
-            <a class="btn-secondary" href="{% url 'doctor:dashboard' %}">返回工作台</a>
-        </div>
-    </div>
-</form>
 {% endblock %}

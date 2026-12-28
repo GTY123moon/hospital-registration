@@ -7,7 +7,7 @@
 {% block tab %}选择科室{% endblock %}
 
 {% block main %}
-<link rel="stylesheet" href="{% static 'css/registration.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'css/registration.css' %}?v=4">
 
 <div class="reg-page">
   <div class="reg-head" style="margin-bottom:14px;">
@@ -22,7 +22,7 @@
     <input type="text" id="dept-search" placeholder="搜索科室名称或诊疗范围" autocomplete="off">
   </div>
 
-  <div class="reg-dept-list" id="dept-grid" style="margin-top:14px;">
+  <div class="dept-rows-wrap" id="dept-grid" style="margin-top:14px;">
     {% for dept in departments %}
     <a class="reg-dept-row dept-row"
        data-name="{{ dept.dept_name }}"

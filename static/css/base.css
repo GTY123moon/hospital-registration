@@ -13,7 +13,7 @@
     --border: #e6e9ef;           /* 卡片/输入框边线 */
     --text: #1f2937;             /* 主文字 */
     --text-2: #4a5568;           /* 次文字 */
-    --text-muted: #8a93a6;        /* 辅助文字 */
+    --text-muted: #64748b;        /* 辅助文字（加深以提升可读性） */
     --radius: 12px;
     --radius-sm: 8px;
     --shadow: 0 1px 3px rgba(16, 24, 40, 0.06);

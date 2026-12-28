@@ -1,0 +1,123 @@
+{% extends 'doctor/base.html' %}
+{% load static %}
+
+{% block title %}预约患者 · 医生工作台{% endblock %}
+{% block menu_patients_active %}active{% endblock %}
+{% block crumb %}预约患者{% endblock %}
+{% block tab %}预约患者{% endblock %}
+
+{% block main %}
+<div class="doc-page">
+
+    <div class="doc-page-head">
+        <h2>预约患者</h2>
+        <span class="doc-head-sub">仅显示分配给本人的预约记录</span>
+    </div>
+
+    <!-- 分类标签 -->
+    <div class="doc-tabs">
+        {% for key, label, count in tabs %}
+        <a class="doc-tab {% if tab == key %}active{% endif %}"
+           href="{% url 'doctor:patients' %}?tab={{ key }}">
+            {{ label }}
+            <span class="doc-tab-count">{{ count }}</span>
+        </a>
+        {% endfor %}
+    </div>
+
+    <!-- 筛选条 -->
+    <form class="doc-filter" method="get" action="{% url 'doctor:patients' %}">
+        <input type="hidden" name="tab" value="{{ tab }}">
+        <input type="text" name="q" value="{{ filters.q|default:'' }}" placeholder="患者姓名" class="df-input">
+        <input type="date" name="date" value="{{ filters.date|default:'' }}" class="df-input">
+        <select name="period" class="df-input">
+            {% for value, label in period_choices %}
+            <option value="{{ value }}" {% if filters.period == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <select name="status" class="df-input">
+            {% for value, label in status_choices %}
+            <option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <select name="pre" class="df-input">
+            {% for value, label in pre_choices %}
+            <option value="{{ value }}" {% if filters.pre == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="doc-btn doc-btn-primary">筛选</button>
+        <a class="doc-btn doc-btn-ghost" href="{% url 'doctor:patients' %}?tab={{ tab }}">重置</a>
+    </form>
+
+    <!-- 患者表格 -->
+    <div class="doc-card doc-card-flush">
+        {% if rows %}
+        <div class="doc-table-wrap">
+            <table class="doc-table">
+                <thead>
+                <tr>
+                    <th>患者姓名</th>
+                    <th>就诊日期</th>
+                    <th>时段</th>
+                    <th>序号</th>
+                    <th>门诊类型</th>
+                    <th>预问诊</th>
+                    <th>预约状态</th>
+                    <th class="ta-right">操作</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for a in rows %}
+                <tr>
+                    <td class="td-strong">
+                        {{ a.name }}
+                        {% if a.gender_age %}<span class="td-sub">{{ a.gender_age }}</span>{% endif %}
+                    </td>
+                    <td>{{ a.visit_date|date:"Y-m-d" }}</td>
+                    <td>{{ a.period|period_label }}</td>
+                    <td>{{ a.queue_no|default:'—' }}</td>
+                    <td>{{ a.reg_type }}</td>
+                    <td><span class="badge {{ a.review_state_badge }}">{{ a.review_state }}</span></td>
+                    <td><span class="badge {{ a.status_badge }}">{{ a.status }}</span></td>
+                    <td class="ta-right">
+                        <a class="doc-btn doc-btn-sm"
+                           href="{% url 'doctor:appointment_detail' a.id %}?next={{ request.get_full_path|urlencode }}">
+                            {% if a.review_result %}查看 / 修改{% else %}查看 / 复核{% endif %}
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if page_obj.paginator.num_pages > 1 %}
+        <div class="doc-pager">
+            {% if page_obj.has_previous %}
+            <a class="pager-btn" href="{{ prefix }}page={{ page_obj.previous_page_number }}">上一页</a>
+            {% else %}
+            <span class="pager-btn disabled">上一页</span>
+            {% endif %}
+            <span class="pager-info">第 {{ page_obj.number }} / {{ page_obj.paginator.num_pages }} 页 · 共 {{ page_obj.paginator.count }} 条</span>
+            {% if page_obj.has_next %}
+            <a class="pager-btn" href="{{ prefix }}page={{ page_obj.next_page_number }}">下一页</a>
+            {% else %}
+            <span class="pager-btn disabled">下一页</span>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        {% else %}
+        <div class="doc-empty">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
+                 stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <path d="M14 2v6h6M9 13h6M9 17h4"/>
+            </svg>
+            <p>当前分类下暂无符合条件的患者</p>
+        </div>
+        {% endif %}
+    </div>
+
+</div>
+{% endblock %}

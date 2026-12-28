@@ -59,6 +59,12 @@
     line-height: 1;
 }
 
+.his-rail-item .rail-svg {
+    width: 22px;
+    height: 22px;
+    display: block;
+}
+
 .his-rail-item .rail-label {
     font-size: 11px;
     letter-spacing: 0.5px;

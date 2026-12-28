@@ -1,0 +1,103 @@
+{% extends 'doctor/base.html' %}
+{% load static %}
+
+{% block title %}预问诊复核 · 医生工作台{% endblock %}
+{% block menu_reviews_active %}active{% endblock %}
+{% block crumb %}预问诊复核{% endblock %}
+{% block tab %}预问诊复核{% endblock %}
+
+{% block main %}
+<div class="doc-page">
+
+    <div class="doc-page-head">
+        <h2>预问诊复核</h2>
+        <span class="doc-head-sub">AI 结构化摘要仅供接诊参考，不构成临床诊断；结论由医生本人出具</span>
+    </div>
+
+    <div class="doc-tabs">
+        {% for key, label, count in tabs %}
+        <a class="doc-tab {% if tab == key %}active{% endif %}"
+           href="{% url 'doctor:reviews' %}?tab={{ key }}">
+            {{ label }}
+            <span class="doc-tab-count">{{ count }}</span>
+        </a>
+        {% endfor %}
+    </div>
+
+    <form class="doc-filter" method="get" action="{% url 'doctor:reviews' %}">
+        <input type="hidden" name="tab" value="{{ tab }}">
+        <input type="text" name="q" value="{{ keyword|default:'' }}" placeholder="按患者姓名搜索" class="df-input">
+        <button type="submit" class="doc-btn doc-btn-primary">搜索</button>
+        <a class="doc-btn doc-btn-ghost" href="{% url 'doctor:reviews' %}?tab={{ tab }}">重置</a>
+    </form>
+
+    <div class="doc-card doc-card-flush">
+        {% if rows %}
+        <div class="doc-table-wrap">
+            <table class="doc-table">
+                <thead>
+                <tr>
+                    <th>患者</th>
+                    <th>就诊日期 / 时段</th>
+                    <th>主诉简述</th>
+                    <th>风险等级</th>
+                    <th>提交时间</th>
+                    <th>复核状态</th>
+                    <th class="ta-right">操作</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for a in rows %}
+                <tr>
+                    <td class="td-strong">{{ a.name }}</td>
+                    <td>{{ a.visit_date|date:"Y-m-d" }} {{ a.period|period_label }}</td>
+                    <td class="td-chief">{{ a.chief|default:'—' }}</td>
+                    <td>
+                        {% if a.risk_level %}
+                        <span class="badge {{ a.risk_badge }}">{{ a.risk_level }}</span>
+                        {% else %}—{% endif %}
+                    </td>
+                    <td class="td-muted">{{ a.submitted_at|default:'—' }}</td>
+                    <td><span class="badge {{ a.review_state_badge }}">{{ a.review_state }}</span></td>
+                    <td class="ta-right">
+                        <a class="doc-btn doc-btn-sm"
+                           href="{% url 'doctor:appointment_detail' a.id %}?from=reviews&next={{ request.get_full_path|urlencode }}">
+                            {% if a.review_result %}查看 / 修改{% else %}复核{% endif %}
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if page_obj.paginator.num_pages > 1 %}
+        <div class="doc-pager">
+            {% if page_obj.has_previous %}
+            <a class="pager-btn" href="{{ prefix }}page={{ page_obj.previous_page_number }}">上一页</a>
+            {% else %}
+            <span class="pager-btn disabled">上一页</span>
+            {% endif %}
+            <span class="pager-info">第 {{ page_obj.number }} / {{ page_obj.paginator.num_pages }} 页 · 共 {{ page_obj.paginator.count }} 条</span>
+            {% if page_obj.has_next %}
+            <a class="pager-btn" href="{{ prefix }}page={{ page_obj.next_page_number }}">下一页</a>
+            {% else %}
+            <span class="pager-btn disabled">下一页</span>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        {% else %}
+        <div class="doc-empty">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
+                 stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <path d="M14 2v6h6M9 15l2 2 4-4"/>
+            </svg>
+            <p>当前分类下暂无预问诊记录</p>
+        </div>
+        {% endif %}
+    </div>
+
+</div>
+{% endblock %}

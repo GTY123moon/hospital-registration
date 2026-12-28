@@ -189,8 +189,8 @@
 .reg-empty h3 { color: var(--text-2, #4a5568); margin: 0 0 8px; }
 
 /* ---- 科室选择卡片网格 ---- */
-/* 科室选择：一行一个的横向列表 */
-.reg-dept-list {
+/* 科室选择：一行一个的横向列表（独立类名，避免与号源页左栏 .reg-dept-list 的限高滚动冲突） */
+.dept-rows-wrap {
     display: flex;
     flex-direction: column;
     gap: 12px;

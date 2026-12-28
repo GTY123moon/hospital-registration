@@ -2,29 +2,44 @@
 {% load static %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'css/accounts.css' %}?v=4">
+<link rel="stylesheet" href="{% static 'css/accounts.css' %}?v=5">
 
 <div class="his-shell">
-    <!-- 最左：图标竖栏（四项一级菜单） -->
+    <!-- 最左：线性图标竖栏（四项一级菜单） -->
     <nav class="his-rail">
         <a class="his-rail-item {% block menu_dashboard_active %}{% endblock %}"
            href="{% url 'accounts:dashboard' %}">
-            <span class="rail-icon">🏠</span>
+            <svg class="rail-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>
+            </svg>
             <span class="rail-label">首页</span>
         </a>
         <a class="his-rail-item {% block menu_booking_active %}{% endblock %}"
            href="{% url 'accounts:booking_entry' %}">
-            <span class="rail-icon">📅</span>
+            <svg class="rail-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2"/>
+                <path d="M16 2v4M8 2v4M3 10h18"/>
+            </svg>
             <span class="rail-label">预约挂号</span>
         </a>
         <a class="his-rail-item {% block menu_appointments_active %}{% endblock %}"
            href="{% url 'accounts:appointments' %}">
-            <span class="rail-icon">📋</span>
+            <svg class="rail-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <path d="M14 2v6h6M9 13h6M9 17h4"/>
+            </svg>
             <span class="rail-label">我的预约</span>
         </a>
         <a class="his-rail-item {% block menu_profile_active %}{% endblock %}"
            href="{% url 'accounts:profile' %}">
-            <span class="rail-icon">👤</span>
+            <svg class="rail-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                <circle cx="12" cy="7" r="4"/>
+            </svg>
             <span class="rail-label">个人中心</span>
         </a>
     </nav>

@@ -4,133 +4,166 @@
 {% block title %}医生工作台 · 门诊预约挂号系统{% endblock %}
 {% block menu_workbench_active %}active{% endblock %}
 {% block crumb %}医生工作台{% endblock %}
-{% block tab %}接诊台{% endblock %}
+{% block tab %}工作台{% endblock %}
 
 {% block main %}
-<div class="workbench-layout">
-    <aside class="patient-panel">
-        <div class="queue-group-title">今日待接诊 <span class="queue-count">{{ stats.today_pending }}</span></div>
-        {% for a in today_rows %}
-        <a class="queue-item" href="{% url 'doctor:appointment_detail' a.id %}">
-            <div class="q-patient">{{ a.name }}</div>
-            <div class="q-meta">{{ a.period }} · {{ a.reg_type }}{% if a.gender_age %} · {{ a.gender_age }}{% endif %}</div>
-            <div class="q-chief">{{ a.chief|default:'未提交预问诊'|truncatechars:24 }}</div>
-            <div class="q-badges">
-                {% if a.risk_level %}<span class="badge {{ a.risk_badge }}">{{ a.risk_level }}</span>{% endif %}
-                <span class="badge {{ a.review_state_badge }}">{{ a.review_state }}</span>
-            </div>
+<div class="doc-page">
+
+    <!-- 第一部分：医生基本信息 -->
+    <div class="doc-welcome">
+        <div class="doc-welcome-text">
+            <h2>您好，{{ doctor.name }} 医生</h2>
+            <p>{{ doctor.title }}{% if doctor.skill %} · 擅长：{{ doctor.skill }}{% endif %}</p>
+        </div>
+        <span class="badge {{ doctor.status_badge }} doc-status-pill">{{ doctor.status_text }}</span>
+    </div>
+
+    <!-- 第二部分：统计概览（可点击跳转） -->
+    <div class="doc-stat-grid">
+        <a class="doc-stat-card stat-blue" href="{% url 'doctor:patients' %}?tab=today">
+            <div class="ds-num">{{ stats.today_pending }}</div>
+            <div class="ds-label">今日待接诊</div>
         </a>
-        {% empty %}
-        <p class="empty-tip">今日暂无待接诊患者。</p>
-        {% endfor %}
-
-        {% if later_rows %}
-        <div class="queue-group-title">后续预约 <span class="queue-count">{{ later_rows|length }}</span></div>
-        {% for a in later_rows %}
-        <a class="queue-item" href="{% url 'doctor:appointment_detail' a.id %}">
-            <div class="q-patient">{{ a.name }}</div>
-            <div class="q-meta">{{ a.visit_date }} {{ a.period }} · {{ a.reg_type }}</div>
-            <div class="q-chief">{{ a.chief|default:'未提交预问诊'|truncatechars:24 }}</div>
-            <div class="q-badges">
-                {% if a.risk_level %}<span class="badge {{ a.risk_badge }}">{{ a.risk_level }}</span>{% endif %}
-                <span class="badge {{ a.review_state_badge }}">{{ a.review_state }}</span>
-            </div>
+        <a class="doc-stat-card stat-cyan" href="{% url 'doctor:patients' %}?tab=later">
+            <div class="ds-num">{{ stats.later_count }}</div>
+            <div class="ds-label">后续预约</div>
         </a>
-        {% endfor %}
-        {% endif %}
-    </aside>
+        <a class="doc-stat-card stat-orange" href="{% url 'doctor:reviews' %}?tab=pending">
+            <div class="ds-num">{{ stats.unreviewed }}</div>
+            <div class="ds-label">待复核摘要</div>
+        </a>
+        <a class="doc-stat-card stat-red" href="{% url 'doctor:reviews' %}?tab=pending">
+            <div class="ds-num">{{ stats.high_risk }}</div>
+            <div class="ds-label">高危提示</div>
+        </a>
+    </div>
 
-    <section class="workbench-main">
-        <div class="topbar">
-            <div>
-                <h2>您好，{{ doctor.name }}</h2>
-                <span class="user-info">{{ doctor.title }}{% if doctor.skill %} · 擅长：{{ doctor.skill }}{% endif %}</span>
-            </div>
+    <!-- 第三部分：今日接诊 -->
+    <div class="doc-card">
+        <div class="doc-card-head">
+            <h3>今日接诊</h3>
+            <a class="doc-more" href="{% url 'doctor:patients' %}?tab=today">全部预约患者 ›</a>
         </div>
-
-        <div class="card">
-            <h3>工作概览</h3>
-            <div class="info-row">
-                <span>在线状态：<span class="badge {{ doctor.status_badge }}">{{ doctor.status_text }}</span></span>
-                <span>今日待接诊：{{ stats.today_pending }}</span>
-                <span>全部待接诊：{{ stats.all_pending }}</span>
-                <span>高危患者：{{ stats.high_risk }}</span>
-                <span>待复核摘要：{{ stats.unreviewed }}</span>
-            </div>
+        {% if today_rows %}
+        <div class="doc-table-wrap">
+            <table class="doc-table">
+                <thead>
+                <tr>
+                    <th>患者</th><th>序号</th><th>时段</th><th>类型</th>
+                    <th>预问诊</th><th>状态</th><th class="ta-right">操作</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for a in today_rows %}
+                <tr>
+                    <td class="td-strong">{{ a.name }}{% if a.gender_age %}<span class="td-sub">{{ a.gender_age }}</span>{% endif %}</td>
+                    <td>{{ a.queue_no|default:'—' }}</td>
+                    <td>{{ a.period|period_label }}</td>
+                    <td>{{ a.reg_type }}</td>
+                    <td><span class="badge {{ a.review_state_badge }}">{{ a.review_state }}</span></td>
+                    <td><span class="badge {{ a.status_badge }}">{{ a.status }}</span></td>
+                    <td class="ta-right">
+                        <a class="doc-btn doc-btn-sm" href="{% url 'doctor:appointment_detail' a.id %}?next={% url 'doctor:patients' %}%3Ftab%3Dtoday">
+                            {% if a.review_result %}查看 / 修改{% else %}接诊 / 复核{% endif %}
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
         </div>
-
-        <div class="card">
-            <h3>我的出诊安排
-                {% if schedule_stats.today_slots %}<span class="badge badge-blue">今日 {{ schedule_stats.today_slots }} 个时段</span>{% endif %}
-                {% if schedule_stats.slots %}<span class="badge badge-gray">未来 30 天剩余 {{ schedule_stats.remaining }} 个号</span>{% endif %}
-            </h3>
-            {% for s in schedule_rows %}
-            <div class="schedule-item{% if s.is_today %} is-today{% endif %}">
-                <div class="sch-date">
-                    <span class="sch-day">{{ s.date_text }}</span>
-                    <span class="sch-week">{{ s.weekday }}</span>
-                    {% if s.is_today %}<span class="badge badge-blue">今天</span>{% endif %}
-                </div>
-                <div class="sch-period">{{ s.period }} · {{ s.reg_type }}</div>
-                <div class="sch-quota">剩余 <b>{{ s.remaining }}</b> / {{ s.total }}</div>
-                <div class="sch-fee">挂号费 {{ s.fee }} 元</div>
-                <span class="badge {{ s.state_badge }}">{{ s.state }}</span>
-            </div>
-            {% empty %}
-            <p class="empty-tip">暂无未来出诊安排。管理员在排班中安排出诊日期与时段后，患者才能在科室号源页约到你。</p>
-            {% endfor %}
-        </div>
-
-        <div class="card">
-            <h3>今日预约患者</h3>
-            {% for a in today_rows %}
-            <div class="list-item">
-                <div>
-                    {{ a.name }}{% if a.gender_age %} · {{ a.gender_age }}{% endif %} · 序号 {{ a.queue_no|default:'—' }} · {{ a.period }} {{ a.reg_type }}
-                    {% if a.risk_level %}<span class="badge {{ a.risk_badge }}">{{ a.risk_level }}</span>{% endif %}
-                </div>
-                <div class="item-right">
-                    <span class="badge {{ a.review_state_badge }}">{{ a.review_state }}</span>
-                    <span class="badge {{ a.status_badge }}">{{ a.status }}</span>
-                    <a class="btn-secondary btn-sm" href="{% url 'doctor:appointment_detail' a.id %}">{% if a.review_result %}查看 / 修改{% else %}查看 / 复核{% endif %}</a>
-                </div>
-            </div>
-            {% empty %}
-            <p class="empty-tip">今日暂无预约患者。</p>
-            {% endfor %}
-        </div>
-
-        {% if later_rows %}
-        <div class="card">
-            <h3>后续预约</h3>
-            {% for a in later_rows %}
-            <div class="list-item">
-                <div>{{ a.name }} · {{ a.visit_date }} {{ a.period }} {{ a.reg_type }} · 序号 {{ a.queue_no|default:'—' }}</div>
-                <div class="item-right">
-                    <span class="badge {{ a.review_state_badge }}">{{ a.review_state }}</span>
-                    <span class="badge {{ a.status_badge }}">{{ a.status }}</span>
-                    <a class="btn-secondary btn-sm" href="{% url 'doctor:appointment_detail' a.id %}">{% if a.review_result %}查看 / 修改{% else %}查看 / 复核{% endif %}</a>
-                </div>
-            </div>
-            {% endfor %}
+        {% else %}
+        <div class="doc-empty">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
+                 stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>
+            </svg>
+            <p>今日暂无待接诊患者</p>
         </div>
         {% endif %}
+    </div>
 
-        {% if done_rows %}
-        <div class="card">
-            <h3>最近已就诊</h3>
-            {% for a in done_rows %}
-            <div class="list-item">
-                <div>{{ a.name }} · {{ a.visit_date }} {{ a.period }} · 序号 {{ a.queue_no|default:'—' }}</div>
-                <div class="item-right">
-                    <span class="badge {{ a.status_badge }}">{{ a.status }}</span>
-                    <span class="badge {{ a.review_state_badge }}">{{ a.review_state }}</span>
-                    <a class="btn-secondary btn-sm" href="{% url 'doctor:appointment_detail' a.id %}">查看</a>
-                </div>
+    <!-- 第四部分：待办事项 -->
+    <div class="doc-two-col">
+        <div class="doc-card">
+            <div class="doc-card-head">
+                <h3>待复核摘要</h3>
+                <a class="doc-more" href="{% url 'doctor:reviews' %}?tab=pending">去复核 ›</a>
             </div>
-            {% endfor %}
+            {% if review_todos %}
+            <ul class="doc-todo-list">
+                {% for a in review_todos %}
+                <li>
+                    <a href="{% url 'doctor:appointment_detail' a.id %}?from=reviews">
+                        <span class="todo-main">
+                            <b>{{ a.name }}</b>
+                            <span class="todo-text">{{ a.chief|default:'患者已提交预问诊，等待出具结论'|truncatechars:30 }}</span>
+                        </span>
+                        <span class="todo-meta">{{ a.visit_date|date:"m-d" }} {{ a.period|period_label }}</span>
+                    </a>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="doc-empty-inline">暂无待复核的病情摘要。</p>
+            {% endif %}
         </div>
+
+        <div class="doc-card">
+            <div class="doc-card-head">
+                <h3>风险关注</h3>
+                <a class="doc-more" href="{% url 'doctor:reviews' %}?tab=pending">查看 ›</a>
+            </div>
+            {% if risk_todos %}
+            <ul class="doc-todo-list">
+                {% for a in risk_todos %}
+                <li class="todo-risk">
+                    <a href="{% url 'doctor:appointment_detail' a.id %}?from=reviews">
+                        <span class="todo-main">
+                            <b>{{ a.name }}</b>
+                            <span class="todo-text">{{ a.chief|default:'预问诊提示高危表现'|truncatechars:30 }}</span>
+                        </span>
+                        <span class="badge {{ a.risk_badge }}">{{ a.risk_level }}</span>
+                    </a>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="doc-empty-inline">当前待接诊队列无高危提示。高危仅为预问诊风险标记，不代表确诊。</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- 第五部分：近期出诊（最多 3 条） -->
+    <div class="doc-card">
+        <div class="doc-card-head">
+            <h3>近期出诊安排</h3>
+            <a class="doc-more" href="{% url 'doctor:schedule' %}">查看全部排班 ›</a>
+        </div>
+        {% if recent_schedule %}
+        <div class="doc-table-wrap">
+            <table class="doc-table">
+                <thead>
+                <tr><th>日期</th><th>时段</th><th>类型</th><th>剩余号源</th><th>挂号费</th><th>状态</th></tr>
+                </thead>
+                <tbody>
+                {% for s in recent_schedule %}
+                <tr>
+                    <td class="td-strong">{{ s.date_text }} {{ s.weekday }}{% if s.is_today %}<span class="doc-mini-tag">今天</span>{% endif %}</td>
+                    <td>{{ s.period|period_label }}</td>
+                    <td>{{ s.reg_type }}</td>
+                    <td>剩余 <b>{{ s.remaining }}</b> / {{ s.total }}</td>
+                    <td>¥{{ s.fee }}</td>
+                    <td><span class="badge {{ s.state_badge }}">{{ s.state }}</span></td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="doc-empty-inline">近期暂无出诊安排，排班由管理员维护。</p>
         {% endif %}
-    </section>
+    </div>
+
 </div>
 {% endblock %}

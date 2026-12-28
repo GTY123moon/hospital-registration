@@ -15,7 +15,13 @@ urlpatterns = [
     path('register/', register.register, name='register'),
     # 工作台（登录后由 accounts:staff_login 重定向到此）
     path('', views.workbench, name='dashboard'),
-    # 接诊详情：患者档案 + 预问诊摘要 + AI 复核建议
+    # 预约患者：今日/后续/历史/取消/爽约，筛选 + 分页
+    path('patients/', views.patients, name='patients'),
+    # 预问诊复核列表：待复核/已采纳/已修正/已否决
+    path('reviews/', views.review_list, name='reviews'),
+    # 我的排班：本人出诊场次与号源
+    path('schedule/', views.schedule, name='schedule'),
+    # 接诊详情：患者档案 + 预问诊摘要 + 医生本人复核结论
     path('appointments/<int:appointment_id>/', views.appointment_detail,
          name='appointment_detail'),
     # 复核结论提交：已采纳 / 已修正 / 已否决

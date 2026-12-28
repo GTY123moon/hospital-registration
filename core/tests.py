@@ -508,6 +508,9 @@ class PreAssessmentDbTests(TransactionTestCase):
         with connection.cursor() as cur:
             cur.execute('SET FOREIGN_KEY_CHECKS = 0')
             for stmt in stmts:
+                # 与其他事务型测试类共用测试库，避免重复建表
+                stmt = re.sub(r'^CREATE TABLE', 'CREATE TABLE IF NOT EXISTS',
+                              stmt, count=1)
                 cur.execute(stmt)
             cur.execute('SET FOREIGN_KEY_CHECKS = 1')
 

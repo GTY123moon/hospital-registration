@@ -7,6 +7,11 @@
 {% block tab %}我的{% endblock %}
 
 {% block main %}
+<style>
+    /* 个人中心表单限制最大宽度，避免宽屏下输入框被无限拉伸；
+       需覆盖 his-layout 对 .his-body 直接子元素的 max-width:none */
+    .profile-form-max { max-width: 920px !important; }
+</style>
 <div class="topbar">
     <div>
         <h2>个人中心</h2>
@@ -24,7 +29,7 @@
 </div>
 {% endif %}
 
-<form method="post" action="{% url 'accounts:profile' %}">
+<form class="profile-form-max" method="post" action="{% url 'accounts:profile' %}">
     {% csrf_token %}
     <div class="card">
         <h3>基础信息</h3>

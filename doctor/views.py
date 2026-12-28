@@ -11,11 +11,13 @@
     profile             个人出诊资料维护
 """
 
-from datetime import timedelta
+from datetime import date, timedelta
 from functools import wraps
 
 from django.contrib import messages
+from django.core.paginator import Paginator
 from django.db import transaction
+from django.db.models import Count, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render, reverse
 from django.utils import timezone
 
@@ -211,55 +213,378 @@ def _schedule_rows(doctor_id, today, days=30, limit=20):
 
 
 # ---------------------------------------------------------------------
-# 工作台
+# 列表页公共：分类、筛选、分页
+# ---------------------------------------------------------------------
+PATIENT_TABS = [
+    ('today', '今日预约'),
+    ('later', '后续预约'),
+    ('done', '已就诊'),
+    ('canceled', '已取消'),
+    ('noshow', '已爽约'),
+    ('all', '全部记录'),
+]
+REVIEW_TABS = [
+    ('pending', '待复核'),
+    ('已采纳', '已采纳'),
+    ('已修正', '已修正'),
+    ('已否决', '已否决'),
+    ('all', '全部'),
+]
+SCHEDULE_RANGES = [('7', '未来 7 天'), ('14', '未来 14 天'), ('30', '未来 30 天')]
+PAGE_SIZE = 10
+
+
+def _page_prefix(get_params):
+    """生成分页链接前缀，保留除 page 外的全部筛选条件。"""
+    params = get_params.copy()
+    params.pop('page', None)
+    encoded = params.urlencode()
+    return ('?' + encoded + '&') if encoded else '?'
+
+
+def _period_filter(period):
+    """时段筛选：兼容历史「上午/下午」枚举与新的具体时段（如 08:00-08:30）。"""
+    if period == 'am':
+        return Q(period='上午') | Q(period__regex=r'^(0[89]|1[01]):')
+    if period == 'pm':
+        return Q(period='下午') | Q(period__regex=r'^(1[2-7]):')
+    return Q()
+
+
+def _parse_date(value):
+    value = (value or '').strip()
+    if not value:
+        return None
+    try:
+        y, m, d = [int(x) for x in value.split('-')]
+        return date(y, m, d)
+    except (ValueError, TypeError):
+        return None
+
+
+def _patient_base_qs(doctor):
+    return Appointment.objects.filter(
+        doctor_id=doctor.doctor_id
+    ).select_related('dept')
+
+
+def _apply_patient_filters(qs, get_params, today):
+    """按分类 tab + 搜索/日期/时段/预问诊/状态筛选预约集。"""
+    tab = get_params.get('tab', 'today')
+    if tab not in dict(PATIENT_TABS):
+        tab = 'today'
+
+    explicit_status = get_params.get('status', '').strip()
+    if explicit_status in APPT_STATUS_BADGE:
+        qs = qs.filter(status=explicit_status)
+    elif tab == 'today':
+        qs = qs.filter(status__in=PENDING_STATUS, visit_date=today)
+    elif tab == 'later':
+        qs = qs.filter(status__in=PENDING_STATUS, visit_date__gt=today)
+    elif tab == 'done':
+        qs = qs.filter(status='已就诊')
+    elif tab == 'canceled':
+        qs = qs.filter(status='已取消')
+    elif tab == 'noshow':
+        qs = qs.filter(status='爽约')
+
+    keyword = get_params.get('q', '').strip()
+    if keyword:
+        patient_ids = list(
+            SysUser.objects.filter(name__icontains=keyword)
+            .values_list('user_id', flat=True)
+        )
+        qs = qs.filter(patient_id__in=patient_ids)
+
+    visit_date = _parse_date(get_params.get('date'))
+    if visit_date:
+        qs = qs.filter(visit_date=visit_date)
+
+    qs = qs.filter(_period_filter(get_params.get('period', '').strip()))
+
+    pre_filter = get_params.get('pre', '').strip()
+    if pre_filter == 'none':
+        qs = qs.filter(preassessment__isnull=True)
+    elif pre_filter == 'pending':
+        qs = qs.filter(preassessment__isnull=False).filter(
+            Q(preassessment__review_result__isnull=True)
+            | Q(preassessment__review_result='')
+        )
+    elif pre_filter == 'reviewed':
+        qs = qs.filter(preassessment__review_result__in=REVIEW_CHOICES)
+
+    return qs, tab
+
+
+def _tab_counts(doctor, today):
+    """预约患者各分类数量（按医生全量统计，不随筛选条件变化）。"""
+    base = _patient_base_qs(doctor)
+    return {
+        'today': base.filter(status__in=PENDING_STATUS, visit_date=today).count(),
+        'later': base.filter(status__in=PENDING_STATUS, visit_date__gt=today).count(),
+        'done': base.filter(status='已就诊').count(),
+        'canceled': base.filter(status='已取消').count(),
+        'noshow': base.filter(status='爽约').count(),
+        'all': base.count(),
+    }
+
+
+# ---------------------------------------------------------------------
+# 工作台（只放摘要、今日任务与近期排班，不堆全部业务数据）
 # ---------------------------------------------------------------------
 @doctor_required
 def workbench(request):
-    """医生工作台：本人待接诊（今日 + 后续）与最近已就诊。
-
-    只显示本医生的预约单；已取消、爽约不进列表，避免干扰接诊队列。
-    """
     doctor = _current_doctor(request)
     if not doctor:
         return redirect('accounts:staff_login', role='doctor')
 
     today = timezone.localdate()
-    base = (Appointment.objects.filter(doctor_id=doctor.doctor_id)
-            .exclude(status__in=('已取消', '爽约')))
-    pending = list(base.filter(status__in=PENDING_STATUS)
-                   .order_by('visit_date', 'period', 'queue_no'))
-    done = list(base.filter(status='已就诊').order_by('-visit_date', 'period')[:8])
+    active_base = _patient_base_qs(doctor).exclude(status__in=('已取消', '爽约'))
+    pending_appts = list(
+        active_base.filter(status__in=PENDING_STATUS)
+        .order_by('visit_date', 'period', 'queue_no')
+    )
 
-    rows = _build_rows(pending + done, today)
-    today_rows = [r for r in rows if r['status'] in PENDING_STATUS and r['is_today']]
-    later_rows = [r for r in rows if r['status'] in PENDING_STATUS and not r['is_today']]
-    done_rows = [r for r in rows if r['status'] == '已就诊']
-    waiting = today_rows + later_rows
+    rows = _build_rows(pending_appts, today)
+    today_rows = [r for r in rows if r['is_today']]
+    later_rows = [r for r in rows if not r['is_today']]
 
-    # 本人出诊安排：未来 30 天内的号源时段，含停诊与约满，便于提前发现排班问题
-    schedule_rows = _schedule_rows(doctor.doctor_id, today)
-    schedule_stats = {
-        'slots': len(schedule_rows),
-        'today_slots': len([s for s in schedule_rows if s['is_today']]),
-        'remaining': sum(s['remaining'] for s in schedule_rows if s['state'] != '停诊'),
-    }
+    review_todos = [r for r in rows if r['has_pre'] and not r['review_result']][:5]
+    risk_todos = [r for r in rows if r['risk_level'] == '高危'][:5]
+
+    recent_schedule = _schedule_rows(doctor.doctor_id, today, days=14, limit=3)
 
     context = {
         'nav': 'workbench',
+        'active_menu': 'workbench',
         'doctor': _doctor_brief(doctor),
         'today_rows': today_rows,
-        'later_rows': later_rows,
-        'done_rows': done_rows,
-        'schedule_rows': schedule_rows,
-        'schedule_stats': schedule_stats,
+        'later_count': len(later_rows),
+        'review_todos': review_todos,
+        'risk_todos': risk_todos,
+        'recent_schedule': recent_schedule,
         'stats': {
             'today_pending': len(today_rows),
-            'all_pending': len(waiting),
-            'high_risk': len([r for r in waiting if r['risk_level'] == '高危']),
-            'unreviewed': len([r for r in waiting if r['has_pre'] and not r['review_result']]),
+            'later_count': len(later_rows),
+            'unreviewed': len([r for r in rows if r['has_pre'] and not r['review_result']]),
+            'high_risk': len([r for r in rows if r['risk_level'] == '高危']),
         },
     }
     return render(request, 'doctor/workbench.html', context)
+
+
+# ---------------------------------------------------------------------
+# 预约患者（分类标签 + 筛选 + 分页表格）
+# ---------------------------------------------------------------------
+@doctor_required
+def patients(request):
+    doctor = _current_doctor(request)
+    if not doctor:
+        return redirect('accounts:staff_login', role='doctor')
+
+    today = timezone.localdate()
+    qs, tab = _apply_patient_filters(_patient_base_qs(doctor), request.GET, today)
+
+    if tab in ('today', 'later') and not request.GET.get('status'):
+        qs = qs.order_by('visit_date', 'period', 'queue_no')
+    else:
+        qs = qs.order_by('-visit_date', '-appointment_id')
+
+    page_obj = Paginator(qs, PAGE_SIZE).get_page(request.GET.get('page'))
+    rows = _build_rows(list(page_obj.object_list), today)
+    counts = _tab_counts(doctor, today)
+
+    context = {
+        'nav': 'patients',
+        'active_menu': 'patients',
+        'doctor': _doctor_brief(doctor),
+        'rows': rows,
+        'page_obj': page_obj,
+        'tab': tab,
+        'tabs': [(key, label, counts[key]) for key, label in PATIENT_TABS],
+        'counts': counts,
+        'prefix': _page_prefix(request.GET),
+        'status_choices': [('', '全部状态')] + list(APPT_STATUS_BADGE.items()),
+        'period_choices': [('', '全部时段'), ('am', '上午'), ('pm', '下午')],
+        'pre_choices': [('', '预问诊不限'), ('none', '未提交'),
+                        ('pending', '待复核'), ('reviewed', '已复核')],
+        'filters': request.GET,
+    }
+    return render(request, 'doctor/patients.html', context)
+
+
+# ---------------------------------------------------------------------
+# 预问诊复核列表
+# ---------------------------------------------------------------------
+@doctor_required
+def review_list(request):
+    doctor = _current_doctor(request)
+    if not doctor:
+        return redirect('accounts:staff_login', role='doctor')
+
+    today = timezone.localdate()
+    tab = request.GET.get('tab', 'pending')
+    if tab not in dict(REVIEW_TABS):
+        tab = 'pending'
+
+    qs = Appointment.objects.filter(
+        doctor_id=doctor.doctor_id,
+        preassessment__isnull=False,
+    ).select_related('dept', 'preassessment')
+
+    if tab == 'pending':
+        qs = qs.filter(
+            Q(preassessment__review_result__isnull=True)
+            | Q(preassessment__review_result='')
+        )
+    elif tab in REVIEW_CHOICES:
+        qs = qs.filter(preassessment__review_result=tab)
+
+    keyword = request.GET.get('q', '').strip()
+    if keyword:
+        patient_ids = list(
+            SysUser.objects.filter(name__icontains=keyword)
+            .values_list('user_id', flat=True)
+        )
+        qs = qs.filter(patient_id__in=patient_ids)
+
+    qs = qs.order_by('-preassessment__created_at')
+    page_obj = Paginator(qs, PAGE_SIZE).get_page(request.GET.get('page'))
+    appts = list(page_obj.object_list)
+    rows = _build_rows(appts, today)
+
+    pre_map = {
+        p.appointment_id: p
+        for p in PreAssessment.objects.filter(
+            appointment_id__in=[r['id'] for r in rows]
+        )
+    }
+    for row in rows:
+        pre = pre_map.get(row['id'])
+        row['submitted_at'] = _fmt_time(pre.created_at) if pre else ''
+        summary = (pre.ai_summary if pre else '') or ''
+        row['ai_summary_short'] = summary[:60]
+
+    base = Appointment.objects.filter(
+        doctor_id=doctor.doctor_id, preassessment__isnull=False)
+    counts = {
+        'pending': base.filter(
+            Q(preassessment__review_result__isnull=True)
+            | Q(preassessment__review_result='')
+        ).count(),
+        '已采纳': base.filter(preassessment__review_result='已采纳').count(),
+        '已修正': base.filter(preassessment__review_result='已修正').count(),
+        '已否决': base.filter(preassessment__review_result='已否决').count(),
+        'all': base.count(),
+    }
+
+    context = {
+        'nav': 'reviews',
+        'active_menu': 'reviews',
+        'doctor': _doctor_brief(doctor),
+        'rows': rows,
+        'page_obj': page_obj,
+        'tab': tab,
+        'tabs': [(key, label, counts[key]) for key, label in REVIEW_TABS],
+        'counts': counts,
+        'prefix': _page_prefix(request.GET),
+        'keyword': keyword,
+    }
+    return render(request, 'doctor/reviews.html', context)
+
+
+# ---------------------------------------------------------------------
+# 我的排班（只读：排班由管理员维护）
+# ---------------------------------------------------------------------
+@doctor_required
+def schedule(request):
+    doctor = _current_doctor(request)
+    if not doctor:
+        return redirect('accounts:staff_login', role='doctor')
+
+    today = timezone.localdate()
+    start = _parse_date(request.GET.get('start_date')) or today
+    end = _parse_date(request.GET.get('end_date'))
+    if end is None:
+        days = request.GET.get('range', '30')
+        days = int(days) if days in ('7', '14', '30') else 30
+        end = start + timedelta(days=days - 1)
+    if end < start:
+        end = start
+
+    period = request.GET.get('period', '').strip()
+    state = request.GET.get('state', '').strip()
+
+    slots_qs = ScheduleSlot.objects.filter(
+        doctor_id=doctor.doctor_id,
+        work_date__gte=start,
+        work_date__lte=end,
+    )
+
+    agg = slots_qs.aggregate(
+        slot_count=Count('slot_id'),
+        total_quota=Sum('total_quota'),
+        booked=Sum('booked_qty'),
+        remaining=Sum('remaining_quota'),
+    )
+
+    filtered = slots_qs.filter(_period_filter(period))
+    if state == 'available':
+        filtered = filtered.filter(status=1, remaining_quota__gt=0)
+    elif state == 'full':
+        filtered = filtered.filter(status=1, remaining_quota__lte=0)
+    elif state == 'stopped':
+        filtered = filtered.filter(status__ne=1)
+
+    filtered = filtered.order_by('work_date', 'period')
+
+    rows = []
+    for slot in filtered:
+        if slot.status != 1:
+            state_text, badge = '停诊', SLOT_STATE_BADGE['停诊']
+        elif slot.remaining_quota <= 0:
+            state_text, badge = '已约满', SLOT_STATE_BADGE['已约满']
+        else:
+            state_text, badge = '可预约', SLOT_STATE_BADGE['可预约']
+        rows.append({
+            'slot_id': slot.slot_id,
+            'work_date': slot.work_date,
+            'date_text': '%d月%d日' % (slot.work_date.month, slot.work_date.day),
+            'weekday': WEEKDAY_CN[slot.work_date.weekday()],
+            'period': slot.period,
+            'reg_type': slot.reg_type,
+            'total': slot.total_quota,
+            'booked': slot.booked_qty,
+            'remaining': slot.remaining_quota,
+            'fee': slot.fee,
+            'state': state_text,
+            'state_badge': badge,
+            'is_today': slot.work_date == today,
+        })
+
+    context = {
+        'nav': 'schedule',
+        'active_menu': 'schedule',
+        'doctor': _doctor_brief(doctor),
+        'rows': rows,
+        'start_date': start.strftime('%Y-%m-%d'),
+        'end_date': end.strftime('%Y-%m-%d'),
+        'range_value': request.GET.get('range', '30'),
+        'custom_range': bool(request.GET.get('start_date') or request.GET.get('end_date')),
+        'period_value': period,
+        'state_value': state,
+        'ranges': SCHEDULE_RANGES,
+        'period_choices': [('', '全部时段'), ('am', '上午'), ('pm', '下午')],
+        'state_choices': [('', '全部状态'), ('available', '可预约'),
+                          ('full', '已约满'), ('stopped', '停诊')],
+        'stats': {
+            'slot_count': agg['slot_count'] or 0,
+            'total_quota': agg['total_quota'] or 0,
+            'booked': agg['booked'] or 0,
+            'remaining': agg['remaining'] or 0,
+        },
+    }
+    return render(request, 'doctor/schedule.html', context)
 
 
 # ---------------------------------------------------------------------
@@ -282,8 +607,15 @@ def appointment_detail(request, appointment_id):
     pat = Patient.objects.filter(patient_id=appt.patient_id).first()
     user = SysUser.objects.filter(user_id=appt.patient_id).first()
 
+    next_url = request.GET.get('next', '').strip()
+    if not (next_url.startswith('/doctor/') and '//' not in next_url):
+        next_url = reverse('doctor:patients')
+    active_menu = 'reviews' if request.GET.get('from') == 'reviews' else 'patients'
+
     context = {
-        'nav': 'workbench',
+        'nav': active_menu,
+        'active_menu': active_menu,
+        'next_url': next_url,
         'doctor': _doctor_brief(doctor),
         'appt': appt,
         'appt_badge': APPT_STATUS_BADGE.get(appt.status, 'badge-gray'),
