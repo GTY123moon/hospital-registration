@@ -24,12 +24,14 @@
 
 <div class="card">
     <h3>原预约单</h3>
-    <table class="presc-table">
+    <table class="kv-table">
+    <colgroup><col style="width:13%%"><col style="width:37%%"><col style="width:13%%"><col style="width:37%%"></colgroup>
         <tbody>
-            <tr><th>预约单号</th><td>{{ appt.order_no }}</td><th>状态</th><td><span class="badge {{ status_badge }}">{{ appt.status }}</span></td></tr>
-            <tr><th>科室 / 医生</th><td>{{ dept_name }} / {{ doctor_name }}</td><th>就诊日期 / 时段</th><td>{{ visit_text }} {{ appt.period }}</td></tr>
-            <tr><th>号别</th><td>{{ appt.reg_type }}</td><th>排队序号</th><td>{{ appt.queue_no|default:"—" }}</td></tr>
-            <tr><th>挂号费</th><td>￥{{ appt.fee }}</td><th>号源编号</th><td>#{{ appt.slot_id }}</td></tr>
+            <tr><th>预约单号</th><td colspan="3" class="kv-code">{{ appt.order_no }}</td></tr>
+            <tr><th>状态</th><td><span class="badge {{ status_badge }}">{{ appt.status }}</span></td><th>号源编号</th><td>#{{ appt.slot_id }}</td></tr>
+            <tr><th>科室 / 医生</th><td>{{ dept_name }} / {{ doctor_name }}</td><th>号别</th><td>{{ appt.reg_type }}</td></tr>
+            <tr><th>就诊日期 / 时段</th><td>{{ visit_text }} {{ appt.period }}</td><th>排队序号</th><td>{{ appt.queue_no|default:"—" }}</td></tr>
+            <tr><th>挂号费</th><td colspan="3">￥{{ appt.fee }}</td></tr>
         </tbody>
     </table>
 </div>
@@ -52,7 +54,8 @@
 
 {% else %}
 <div class="card">
-    <h3>可选目标号源（同科室、可约、有余量、未过期）</h3>
+    <h3>可选目标号源</h3>
+    <p class="empty-tip">只能改到同科室、还没约满的号源；下面的日期和剩余号量都是最新的。</p>
     {% if target_slots %}
     <table class="presc-table">
         <thead><tr><th>号源编号</th><th>医生</th><th>出诊日期</th><th>时段</th><th>号别</th><th class="align-right">剩余</th><th class="align-right">挂号费</th></tr></thead>

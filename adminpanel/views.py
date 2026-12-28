@@ -18,15 +18,16 @@ from core.models import (
     Admin, Appointment, Department, Doctor, OperationLog, Patient,
     ScheduleSlot, SysUser,
 )
+from .paging import paginate  # 列表分页（与号源/预约单列表同一套，30 条一页）
 
 ROLE_ADMIN, ROLE_PATIENT, ROLE_DOCTOR = 0, 1, 2
 ROLE_CN = {ROLE_ADMIN: '管理员', ROLE_PATIENT: '患者', ROLE_DOCTOR: '医生'}
 
 OPERATOR_TYPES = ['患者', '医生', '管理员']
-TARGET_TYPES = ['sys_user', 'patient', 'doctor', 'appointment', 'dept']
+TARGET_TYPES = ['sys_user', 'patient', 'doctor', 'appointment', 'slot', 'dept']
 TARGET_CN = {
     'sys_user': '账号', 'patient': '患者档案', 'doctor': '医生档案',
-    'appointment': '预约单', 'dept': '科室',
+    'appointment': '预约单', 'slot': '号源', 'dept': '科室',
 }
 
 
@@ -149,7 +150,9 @@ def log_list(request):
         day_start, day_end = _day_range(date_value)
         logs = logs.filter(created_at__gte=day_start, created_at__lt=day_end)
 
-    rows = list(logs[:300])
+    page_obj = paginate(request, logs)
+
+    rows = list(page_obj.object_list)
     names = _names({l.operator_id for l in rows})
     for l in rows:
         l.operator_name = names.get(l.operator_id, '未知')
@@ -159,7 +162,8 @@ def log_list(request):
     ctx = _common(request, 'logs')
     ctx.update({
         'rows': rows,
-        'total': logs.count(),
+        'page_obj': page_obj,
+        'total': page_obj.paginator.count,
         'operator_type': operator_type,
         'target_type': target_type,
         'action': action,

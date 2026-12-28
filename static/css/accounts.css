@@ -900,6 +900,62 @@ button.link-btn {
     color: var(--text);
 }
 
+/* ===== 详情页「字段—值」表：浅灰标签格 + 细网格，字段成对并排 ===== */
+.kv-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: fixed;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.kv-table th,
+.kv-table td {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    font-size: 14px;
+    text-align: left;
+    vertical-align: middle;
+    line-height: 1.65;
+}
+
+.kv-table th {
+    background: #f7f9fb;
+    color: #5b6673;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.kv-table td {
+    color: #1f2a37;
+    word-break: break-word;
+}
+
+.kv-table tr:last-child th,
+.kv-table tr:last-child td {
+    border-bottom: none;
+}
+
+.kv-table tr > *:last-child {
+    border-right: none;
+}
+
+.kv-table td.kv-code {
+    word-break: break-all;
+    font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+    font-size: 13px;
+    color: #33404f;
+}
+
+.kv-table + .empty-tip {
+    margin-top: 12px;
+}
+
 .align-right {
     text-align: right;
 }
@@ -1852,4 +1908,33 @@ button.link-btn {
 .page-gap {
     color: var(--text-muted);
     padding: 0 2px;
+}
+
+/* ===== 列表筛选行（.form-inline）里的按钮：与输入框同高、比其他主按钮小一档 ===== */
+/* 原来的 btn-primary 有 120px 最小宽 + 20px 内边距，放在筛选行里显得又高又胖；
+   重置是白底白边，挨着筛选几乎看不见，这里给它浅灰底和实边。 */
+.filter-form .btn-primary,
+.filter-form .btn-secondary {
+    min-width: 0;
+    padding: 0 20px;
+    height: 36px;
+    font-size: 14px;
+    letter-spacing: 0;
+}
+
+.filter-form .btn-primary {
+    font-weight: 500;
+}
+
+.filter-form .btn-secondary {
+    background: #eef1f5;
+    color: var(--text);
+    border: 1px solid #d3dbe5;
+    font-weight: 500;
+}
+
+.filter-form .btn-secondary:hover {
+    background: #e3e9f1;
+    border-color: #b8c6d8;
+    color: var(--primary);
 }

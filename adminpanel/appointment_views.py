@@ -62,6 +62,11 @@ def appointment_list(request):
     date_to_raw = request.GET.get('date_to', '').strip()
     date_from = parse_date(date_from_raw) if date_from_raw else None
     date_to = parse_date(date_to_raw) if date_to_raw else None
+    # 起止日期填反时按先后顺序纠正，避免筛出一张空表让人以为没数据
+    date_swapped = False
+    if date_from and date_to and date_to < date_from:
+        date_from, date_to = date_to, date_from
+        date_swapped = True
 
     qs = Appointment.objects.select_related('patient', 'doctor', 'dept', 'slot')
 
@@ -131,6 +136,7 @@ def appointment_list(request):
         'has_filter': any([q, dept_id, doctor_id, status, date_from_raw, date_to_raw]),
         'bad_date': bool((date_from_raw and not date_from)
                          or (date_to_raw and not date_to)),
+        'date_swapped': date_swapped,
     })
     return render(request, 'adminpanel/appointment_list.html', ctx)
 

@@ -40,9 +40,10 @@
             </div>
         </header>
 
-        <div class="his-tabs">
-            <span class="his-tab active"><span class="tab-dot"></span>{% block tab %}工作台{% endblock %}</span>
-        </div>
+        {% comment %}
+        原先这里有一条单标签横条（号源 / 预约 / 日志 / 账号），和大标题重复，已去掉；
+        页面归属由面包屑和标题表达即可。
+        {% endcomment %}
 
         <main class="his-body">
             {% if messages %}
