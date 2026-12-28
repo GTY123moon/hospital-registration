@@ -45,4 +45,12 @@ INSERT INTO `doctor` (`doctor_id`, `dept_id`, `title`, `skill`, `work_status`, `
 (4, 1, '主任医师', '消化内科常见病、胃肠疾病', 1, '男', 1),
 (5, 3, '副主任医师', '脑血管疾病、头痛头晕', 1, '女', 0);
 
+-- 6. 排班号源表（日期按执行当天动态生成：明天 / 后天；booked_qty=0，剩余=总量）
+INSERT INTO `schedule_slot` (`doctor_id`, `dept_id`, `work_date`, `period`, `reg_type`,
+                             `total_quota`, `booked_qty`, `remaining_quota`, `fee`, `status`, `created_at`) VALUES
+(4, 1, DATE_ADD(CURDATE(), INTERVAL 1 DAY), '上午', '专家', 20, 0, 20, 50.00, 1, NOW()),
+(4, 1, DATE_ADD(CURDATE(), INTERVAL 1 DAY), '下午', '专家', 15, 0, 15, 50.00, 1, NOW()),
+(5, 3, DATE_ADD(CURDATE(), INTERVAL 1 DAY), '上午', '普通', 30, 0, 30, 30.00, 1, NOW()),
+(5, 3, DATE_ADD(CURDATE(), INTERVAL 2 DAY), '下午', '普通', 20, 0, 20, 30.00, 1, NOW());
+
 SET FOREIGN_KEY_CHECKS = 1;
