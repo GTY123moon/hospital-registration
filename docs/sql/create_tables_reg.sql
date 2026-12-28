@@ -159,9 +159,12 @@ CREATE TABLE `appointment` (
     `status` enum('预约','已取号','已就诊','已取消','爽约') NOT NULL DEFAULT '预约' COMMENT '预约状态',
     `cancel_time` datetime DEFAULT NULL COMMENT '取消时间',
     `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '挂号时间',
+    `active_slot_id` bigint GENERATED ALWAYS AS (
+        CASE WHEN `status` = '已取消' THEN NULL ELSE `slot_id` END
+    ) VIRTUAL COMMENT '有效预约对应的号源；已取消置空，供唯一约束使用',
     PRIMARY KEY (`appointment_id`),
     UNIQUE KEY `uk_appt_order` (`order_no`),
-    UNIQUE KEY `uk_appt_patient_slot` (`patient_id`,`slot_id`),
+    UNIQUE KEY `uk_appt_patient_active_slot` (`patient_id`,`active_slot_id`),
     KEY `idx_appt_visit` (`visit_date`,`status`),
     KEY `idx_appt_patient` (`patient_id`),
     KEY `idx_appt_doctor` (`doctor_id`),

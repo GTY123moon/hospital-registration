@@ -27,4 +27,6 @@ urlpatterns = [
     path('booking/<int:slot_id>/submit/', views.booking_submit_view, name='booking_submit'),
     # 取消预约
     path('appointments/<int:appointment_id>/cancel/', views.cancel_appointment_view, name='cancel_appointment'),
+    # 修改预约（改约）
+    path('appointments/<int:appointment_id>/reschedule/', views.reschedule_view, name='reschedule'),
 ]

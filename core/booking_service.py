@@ -77,10 +77,12 @@ def create_appointment(patient_id, slot_id):
     if slot.doctor.dept_id != slot.dept_id:
         raise BookingError('医生与排班科室不一致')
 
-    # 4. 防止重复预约
-    if Appointment.objects.filter(
+    # 4. 防止重复预约（已取消的历史记录不占用号源，可重新预约同一号源）
+    if Appointment.objects.select_for_update().filter(
         patient_id=patient_id,
         slot_id=slot_id
+    ).exclude(
+        status='已取消'
     ).exists():
         raise BookingError('您已有该时段的预约记录')
 
@@ -215,3 +217,87 @@ def cancel_appointment(patient_id, appointment_id):
     )
 
     return appointment
+
+
+@transaction.atomic
+def reschedule_appointment(patient_id, appointment_id, new_slot_id):
+    """修改预约：取消原预约，创建新预约。
+
+    复用已测过的 cancel_appointment 与 create_appointment；外层事务保证
+    新预约创建失败时，旧预约的取消与号源恢复一并回滚，原预约仍然有效。
+    """
+
+    # 1. 校验患者身份
+    if not SysUser.objects.filter(
+        user_id=patient_id,
+        role_type=1,
+        status=1
+    ).exists():
+        raise BookingError('患者账号无效或已停用')
+
+    # 2. 查询原预约
+    old_record = Appointment.objects.filter(
+        appointment_id=appointment_id,
+        patient_id=patient_id
+    ).first()
+
+    if not old_record:
+        raise BookingError('原预约不存在或无权操作')
+
+    old_slot_id = old_record.slot_id
+    if old_slot_id == new_slot_id:
+        raise BookingError('请选择不同的预约号源')
+
+    # 3. 按固定顺序锁定新旧号源
+    slot_ids = sorted([old_slot_id, new_slot_id])
+    slots = list(
+        ScheduleSlot.objects.select_for_update().filter(
+            slot_id__in=slot_ids
+        ).order_by('slot_id')
+    )
+
+    if len(slots) != 2:
+        raise BookingError('原号源或新号源不存在')
+
+    # 4. 锁定原预约，重新校验
+    old_appointment = (
+        Appointment.objects.select_for_update().filter(
+            appointment_id=appointment_id,
+            patient_id=patient_id
+        ).first()
+    )
+
+    if not old_appointment:
+        raise BookingError('原预约不存在')
+
+    if old_appointment.slot_id != old_slot_id:
+        raise BookingError('预约信息已变化，请刷新后重试')
+
+    if old_appointment.status != '预约':
+        raise BookingError('当前预约状态不允许改约')
+
+    if old_appointment.visit_date <= timezone.localdate():
+        raise BookingError('就诊当天或过期预约不能改约')
+
+    # 5. 取消旧预约，恢复原号源
+    cancel_appointment(
+        patient_id=patient_id,
+        appointment_id=appointment_id
+    )
+
+    # 6. 创建新预约，扣减新号源
+    new_appointment = create_appointment(
+        patient_id=patient_id,
+        slot_id=new_slot_id
+    )
+
+    # 7. 写入改约日志
+    write_log(
+        patient_id,
+        '患者',
+        '修改预约',
+        target_type='appointment',
+        target_id=new_appointment.appointment_id
+    )
+
+    return new_appointment

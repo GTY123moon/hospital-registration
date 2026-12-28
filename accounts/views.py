@@ -5,18 +5,21 @@
 """
 
 from django.db import transaction
+from django.db.models import F
 from django.shortcuts import render, redirect
 from django.urls import reverse
 from django.utils import timezone
 from django.contrib import messages
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_POST, require_http_methods
 
 from core.models import (
     SysUser, Patient, Doctor, Admin,
     Department, ScheduleSlot, Appointment
 )
 from core.log_service import write_log
-from core.booking_service import create_appointment, cancel_appointment, BookingError
+from core.booking_service import (
+    create_appointment, cancel_appointment, reschedule_appointment, BookingError
+)
 
 
 # 职工角色（医生 / 管理员）内部密钥登录口径：工作账号沿用手机号，
@@ -528,3 +531,118 @@ def cancel_appointment_view(request, appointment_id):
         messages.error(request, str(exc))
 
     return redirect('accounts:dashboard')
+
+
+# ---------------------------------------------------------------------------
+# 修改预约（改约）
+# ---------------------------------------------------------------------------
+
+@require_http_methods(['GET', 'POST'])
+def reschedule_view(request, appointment_id):
+    """患者修改预约。"""
+    patient = _current_patient(request)
+    if not patient:
+        return redirect('accounts:login')
+
+    appointment = Appointment.objects.filter(
+        appointment_id=appointment_id,
+        patient_id=patient.patient_id
+    ).select_related(
+        'dept', 'doctor'
+    ).first()
+
+    if not appointment:
+        messages.error(request, '预约不存在或无权操作')
+        return redirect('accounts:dashboard')
+
+    if (
+        appointment.status != '预约'
+        or appointment.visit_date <= timezone.localdate()
+    ):
+        messages.error(request, '当前预约不允许修改')
+        return redirect('accounts:dashboard')
+
+    # POST：提交改约
+    if request.method == 'POST':
+        try:
+            new_slot_id = int(
+                request.POST.get('new_slot_id', '')
+            )
+            if not 0 < new_slot_id <= 9223372036854775807:
+                raise ValueError
+        except (ValueError, TypeError):
+            messages.error(request, '请选择有效的新号源')
+            return redirect(
+                'accounts:reschedule',
+                appointment_id=appointment_id
+            )
+
+        try:
+            new_appointment = reschedule_appointment(
+                patient_id=patient.patient_id,
+                appointment_id=appointment_id,
+                new_slot_id=new_slot_id
+            )
+            messages.success(
+                request,
+                '改约成功，新挂号单号：' + new_appointment.order_no
+            )
+        except BookingError as exc:
+            messages.error(
+                request,
+                '改约失败：' + str(exc)
+            )
+
+        return redirect('accounts:dashboard')
+
+    # GET：查询可以改约的新号源
+    active_doctors = SysUser.objects.filter(
+        role_type=2,
+        status=1
+    ).values_list('user_id', flat=True)
+
+    occupied_slots = Appointment.objects.filter(
+        patient_id=patient.patient_id
+    ).exclude(
+        status='已取消'
+    ).values_list('slot_id', flat=True)
+
+    slots = ScheduleSlot.objects.filter(
+        status=1,
+        dept__status=1,
+        doctor_id__in=active_doctors,
+        doctor__dept_id=F('dept_id'),
+        remaining_quota__gt=0,
+        work_date__gt=timezone.localdate()
+    ).exclude(
+        slot_id__in=occupied_slots
+    ).select_related(
+        'doctor', 'dept'
+    ).order_by(
+        'work_date', 'dept_id', 'period', 'slot_id'
+    )
+
+    slot_list = []
+    for slot in slots:
+        slot_list.append({
+            'slot_id': slot.slot_id,
+            'doctor_name': _user_name(slot.doctor_id),
+            'dept_name': slot.dept.dept_name,
+            'work_date': slot.work_date,
+            'period': slot.period,
+            'reg_type': slot.reg_type,
+            'remaining_quota': slot.remaining_quota,
+            'fee': slot.fee,
+        })
+
+    return render(
+        request,
+        'accounts/reschedule.html',
+        {
+            'appointment': appointment,
+            'doctor_name': _user_name(
+                appointment.doctor_id
+            ),
+            'slots': slot_list,
+        }
+    )

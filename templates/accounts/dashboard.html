@@ -95,6 +95,20 @@
         background: #fef2f2;
     }
 
+    .reschedule-btn {
+        display: inline-block;
+        background: #1685b8;
+        color: white;
+        padding: 8px 18px;
+        border-radius: 6px;
+        text-decoration: none;
+        margin-right: 12px;
+    }
+
+    .reschedule-btn:hover {
+        background: #126f99;
+    }
+
     .booking-message {
         padding: 14px 18px;
         margin-bottom: 16px;
@@ -147,6 +161,8 @@
         </div>
         {% if item.can_cancel %}
         <div class="appointment-actions">
+            <a href="{% url 'accounts:reschedule' item.appointment_id %}"
+               class="reschedule-btn">修改预约</a>
             <form method="post"
                   action="{% url 'accounts:cancel_appointment' item.appointment_id %}"
                   onsubmit="return confirm('确定取消本次预约吗？取消后将释放该号源。');">
