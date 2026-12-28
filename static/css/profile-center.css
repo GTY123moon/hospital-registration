@@ -4,12 +4,16 @@
    设计口径：医疗蓝 #1683AC / 背景 #F2F5F9 / 卡片 #FFF / 边框 #E2E8F0
    ===================================================================== */
 
-/* 居中、限宽；覆盖 his-layout 对 .his-body 直接子元素的 width/max-width 强制规则 */
+/* 居中、限宽；覆盖 his-layout 对 .his-body 直接子元素的
+   width/max-width/margin 强制规则（该规则用了 !important，
+   这里必须同样提高优先级并对左右 auto 加 !important，否则会靠左）。 */
 .his-body > .uc-shell,
 .uc-shell {
     width: 100%;
-    max-width: 1080px !important;
-    margin: 0 auto;
+    max-width: 1040px !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    margin-top: 4px;
     min-width: 0;
 }
 
@@ -105,6 +109,9 @@
 .uc-shell input[type="text"],
 .uc-shell input[type="number"],
 .uc-shell input[type="tel"],
+.uc-shell input[type="date"],
+.uc-shell input[type="email"],
+.uc-shell input[type="password"],
 .uc-shell select,
 .uc-shell textarea {
     width: 100%;
@@ -121,7 +128,7 @@
 }
 .uc-shell textarea {
     height: auto;
-    min-height: 108px;
+    min-height: 84px;
     max-height: 220px;
     padding: 10px 12px;
     line-height: 1.7;

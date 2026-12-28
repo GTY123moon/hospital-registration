@@ -1,0 +1,222 @@
+/* =====================================================================
+   管理员端全宽工作台共用样式（统计 / 号源 / 预约列表等）
+   仅在引用本文件的页面生效；居中表单页继续使用 profile-center.css。
+   色板与医生工作台 doctor-refactor.css 保持一致。
+   ===================================================================== */
+
+.au-wrap { width: 100%; min-width: 0; }
+
+/* ---- 页头 ---- */
+.au-head {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 16px; margin: 2px 0 16px; flex-wrap: wrap;
+}
+.au-head h2 { margin: 0 0 6px; font-size: 23px; font-weight: 700; color: #243447; }
+.au-head p { margin: 0; font-size: 13.5px; color: #64748b; line-height: 1.6; }
+.au-head .au-head-actions { display: flex; gap: 10px; flex: none; }
+
+/* ---- 按钮（与 uc-btn / 医生端同口径） ---- */
+.au-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 38px; padding: 0 18px; border-radius: 8px; font-size: 14px; font-weight: 500;
+    text-decoration: none; cursor: pointer; border: 1px solid transparent; white-space: nowrap;
+    transition: background .15s, border-color .15s, color .15s;
+}
+.au-btn-primary { background: #1683ac; color: #fff; }
+.au-btn-primary:hover { background: #126f93; color: #fff; }
+.au-btn-ghost { background: #fff; border-color: #d7e0e8; color: #475569; }
+.au-btn-ghost:hover { border-color: #1683ac; color: #1683ac; }
+.au-btn-danger { background: #fff; border-color: #eebcbc; color: #cf3f3f; }
+.au-btn-danger:hover { background: #fef2f2; border-color: #e08a8a; color: #b91c1c; }
+.au-btn-ok { background: #fff; border-color: #bfe6d6; color: #0f8a6d; }
+.au-btn-ok:hover { background: #e9f8f2; }
+.au-btn-sm { height: 30px; padding: 0 12px; font-size: 13px; border-radius: 7px; }
+
+/* ---- 四张彩色左边框统计卡 ---- */
+.au-stats {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px; margin-bottom: 16px;
+}
+.au-stat {
+    position: relative; background: #fff; border: 1px solid #e2e8f0;
+    border-radius: 12px; padding: 18px 20px 16px; overflow: hidden;
+}
+.au-stat::before {
+    content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px;
+    background: var(--accent, #1683ac);
+}
+.au-stat .n { font-size: 27px; font-weight: 700; line-height: 1.1; color: var(--accent, #1683ac); font-variant-numeric: tabular-nums; }
+.au-stat .l { margin-top: 7px; font-size: 13px; color: #64748b; }
+.au-stat .sub { margin-top: 3px; font-size: 12px; color: #94a3b8; }
+.au-blue  { --accent: #1683ac; }
+.au-green { --accent: #16a085; }
+.au-red   { --accent: #dc2626; }
+.au-cyan  { --accent: #0ea5b7; }
+.au-amber { --accent: #f59e0b; }
+
+/* ---- 面板 / 工具栏 ---- */
+.au-panel {
+    background: #fff; border: 1px solid #e2e8f0; border-radius: 12px;
+    padding: 18px 20px; margin-bottom: 16px;
+}
+.au-panel.flush { padding: 0; overflow: hidden; }
+.au-panel-title { margin: 0 0 14px; font-size: 16px; font-weight: 700; color: #243447; }
+.au-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.au-toolbar .au-field { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.au-toolbar .au-field > span { font-size: 13px; color: #64748b; white-space: nowrap; }
+.au-toolbar input[type="text"],
+.au-toolbar input[type="date"],
+.au-toolbar select {
+    height: 38px; border: 1px solid #e2e8f0; border-radius: 7px; padding: 0 11px;
+    font-size: 13.5px; color: #243447; background: #fff; font-family: inherit;
+    max-width: 170px;
+}
+.au-toolbar input:focus, .au-toolbar select:focus {
+    outline: none; border-color: #1683ac; box-shadow: 0 0 0 3px rgba(22,131,172,.12);
+}
+.au-toolbar .au-spacer { flex: 1 1 auto; }
+
+/* 快捷日期 / 分类页签 */
+.au-quick { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.au-chip {
+    display: inline-flex; align-items: center; gap: 5px; padding: 6px 14px;
+    border-radius: 999px; border: 1px solid #e2e8f0; background: #fff;
+    font-size: 13px; color: #475569; text-decoration: none; cursor: pointer;
+}
+.au-chip:hover { border-color: #9fcfe0; color: #126f93; }
+.au-chip.active { background: #1683ac; border-color: #1683ac; color: #fff; }
+.au-chip b { font-weight: 600; }
+
+.au-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid #e2e8f0; margin: 2px 0 16px; }
+.au-tab {
+    padding: 10px 16px; font-size: 14px; color: #64748b; text-decoration: none;
+    border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap;
+}
+.au-tab:hover { color: #126f93; }
+.au-tab.active { color: #126f93; border-bottom-color: #1683ac; font-weight: 600; }
+.au-tab .cnt {
+    display: inline-block; margin-left: 5px; padding: 0 8px; border-radius: 999px;
+    background: #eef2f6; color: #64748b; font-size: 12px; line-height: 18px;
+}
+.au-tab.active .cnt { background: #e7f4f9; color: #126f93; }
+
+/* ---- 数据表格 ---- */
+.au-table-wrap { width: 100%; overflow-x: auto; }
+table.au-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.au-table th {
+    background: #f1f5f9; color: #475569; font-weight: 600; text-align: left;
+    padding: 0 14px; height: 44px; white-space: nowrap; border-bottom: 1px solid #e2e8f0;
+}
+.au-table td {
+    padding: 9px 14px; min-height: 46px; border-bottom: 1px solid #eef2f6;
+    color: #243447; vertical-align: middle;
+}
+.au-table tbody tr:last-child td { border-bottom: none; }
+.au-table tbody tr:hover { background: #f8fbfd; }
+.au-table .au-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.au-table th.au-num { text-align: right; }
+.au-main { font-weight: 600; color: #243447; }
+.au-sub { font-size: 12px; color: #94a3b8; margin-top: 2px; }
+.au-fee { color: #d97706; font-weight: 600; }
+
+/* 状态标签（不依赖颜色：均带文字） */
+.au-tag {
+    display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px;
+    border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap;
+}
+.au-tag-blue   { background: #e7f4f9; color: #126f93; }
+.au-tag-green  { background: #e6f6f0; color: #0f8a6d; }
+.au-tag-orange { background: #fef3e2; color: #b45309; }
+.au-tag-red    { background: #fdecec; color: #c0392b; }
+.au-tag-gray   { background: #eef2f6; color: #64748b; }
+
+/* 号源占用进度 */
+.au-usage { display: inline-flex; align-items: center; gap: 8px; }
+.au-progress {
+    width: 84px; height: 6px; border-radius: 999px; background: #e9eef3;
+    overflow: hidden; display: inline-block;
+}
+.au-progress > i { display: block; height: 100%; border-radius: 999px; background: #1683ac; }
+.au-progress.warn > i { background: #f59e0b; }
+.au-progress.full > i { background: #dc2626; }
+.au-usage .txt { font-size: 12px; color: #64748b; white-space: nowrap; }
+
+/* 行内文字操作 */
+.au-row-actions { display: inline-flex; align-items: center; gap: 12px; white-space: nowrap; }
+.au-link {
+    font-size: 13px; color: #1683ac; text-decoration: none; background: none;
+    border: none; padding: 0; cursor: pointer; font-family: inherit;
+}
+.au-link:hover { text-decoration: underline; }
+.au-link.danger { color: #dc2626; }
+.au-link.ok { color: #0f8a6d; }
+.au-link.is-disabled { color: #94a3b8; cursor: not-allowed; text-decoration: none; }
+
+/* 空状态 */
+.au-empty { padding: 52px 20px; text-align: center; color: #94a3b8; font-size: 14px; }
+
+/* 分页（与 _pager.html 既有 .pager 共存） */
+.au-pager { margin: 16px 2px 2px; }
+.au-size-group { display: inline-flex; gap: 4px; }
+.au-size-group .page-btn { padding: 0 10px; }
+
+/* ---- 图表 ---- */
+.au-chart-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+.au-chart-grid.single { grid-template-columns: 1fr; }
+.au-chart { min-width: 0; }
+.au-chart .au-panel-title { margin-bottom: 16px; }
+.au-bars { display: flex; flex-direction: column; gap: 11px; }
+.au-bar-row { display: grid; grid-template-columns: 118px minmax(0,1fr) 52px; gap: 10px; align-items: center; font-size: 12.5px; }
+.au-bar-row .name { color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.au-bar-track { height: 10px; border-radius: 999px; background: #eef2f6; overflow: hidden; }
+.au-bar-fill { display: block; height: 100%; border-radius: 999px; background: #1683ac; min-width: 2px; }
+.au-bar-fill.green { background: #16a085; }
+.au-bar-fill.cyan { background: #0ea5b7; }
+.au-bar-val { text-align: right; color: #243447; font-variant-numeric: tabular-nums; }
+.au-donut-wrap { display: flex; align-items: center; gap: 26px; flex-wrap: wrap; }
+.au-donut {
+    width: 168px; height: 168px; border-radius: 50%; flex: none;
+    background: conic-gradient(#1683ac 0 var(--p0), #16a085 var(--p0) var(--p1),
+        #f59e0b var(--p1) var(--p2), #dc2626 var(--p2) var(--p3), #94a3b8 var(--p3) 100%);
+    position: relative;
+}
+.au-donut::after {
+    content: ''; position: absolute; inset: 36px; background: #fff; border-radius: 50%;
+}
+.au-donut .au-donut-center {
+    position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+}
+.au-donut-center b { font-size: 24px; color: #243447; }
+.au-donut-center span { font-size: 12px; color: #94a3b8; }
+.au-legend { display: flex; flex-direction: column; gap: 9px; font-size: 13px; color: #475569; }
+.au-legend .li { display: inline-flex; align-items: center; gap: 8px; }
+.au-legend .dot { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.au-legend .v { margin-left: auto; padding-left: 14px; font-variant-numeric: tabular-nums; color: #243447; font-weight: 600; }
+.au-trend { width: 100%; height: 260px; }
+.au-trend svg { width: 100%; height: 100%; display: block; }
+
+@media (max-width: 1200px) {
+    .au-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 960px) {
+    .au-chart-grid { grid-template-columns: 1fr; }
+    .au-toolbar input, .au-toolbar select { max-width: none; }
+}
+
+/* 兼容统计页既有 _stats_filter.html（保留字段名与提交逻辑） */
+.stats-filter {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px;
+}
+.stats-filter .fld { display: inline-flex; align-items: center; gap: 7px; }
+.stats-filter .fld > span { font-size: 13px; color: #64748b; white-space: nowrap; }
+.stats-filter input[type="text"], .stats-filter select {
+    height: 38px; border: 1px solid #e2e8f0; border-radius: 7px; padding: 0 11px;
+    font-size: 13.5px; color: #243447; background: #fff; font-family: inherit; min-width: 130px;
+}
+.stats-filter input:focus, .stats-filter select:focus {
+    outline: none; border-color: #1683ac; box-shadow: 0 0 0 3px rgba(22,131,172,.12);
+}
+.stats-filter .btn-primary, .stats-filter .btn-secondary { height: 38px; line-height: 36px; }
+.stats-filter-hint { font-size: 12.5px; color: #94a3b8; }
+.au-chart-note { margin: -4px 0 14px; font-size: 12.5px; color: #94a3b8; }

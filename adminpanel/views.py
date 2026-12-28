@@ -24,7 +24,7 @@ from core.models import (
     Admin, Appointment, Department, Doctor, OperationLog, Patient,
     ScheduleSlot, SysUser,
 )
-from .paging import paginate  # 列表分页（与号源/预约单列表同一套，30 条一页）
+from .paging import paginate, qs_with  # 列表分页（与号源/预约单列表同一套）
 
 ROLE_ADMIN, ROLE_PATIENT, ROLE_DOCTOR = 0, 1, 2
 ROLE_CN = {ROLE_ADMIN: '管理员', ROLE_PATIENT: '患者', ROLE_DOCTOR: '医师'}
@@ -745,6 +745,109 @@ def _apply_sort(tab, rows, sort):
     return sorted(rows, key=key_fn) if key_fn else rows
 
 
+# 统计页状态分布口径：预约/已取号/已就诊/已取消/爽约（取消与爽约分开，不合并）
+STATUS_META = [
+    ('预约', '#1683ac'),
+    ('已取号', '#0ea5b7'),
+    ('已就诊', '#16a085'),
+    ('已取消', '#94a3b8'),
+    ('爽约', '#dc2626'),
+]
+
+
+def _status_chart(date_from, date_to):
+    """区间内预约单按真实状态分组，返回环形图样式与图例数据。"""
+    rows = _fetch(
+        'SELECT status, COUNT(*) AS c FROM appointment '
+        'WHERE visit_date BETWEEN %s AND %s GROUP BY status',
+        [date_from, date_to])
+    counts = {r['status']: r['c'] for r in rows}
+    items = [{'label': label, 'value': int(counts.get(label, 0) or 0), 'color': color}
+             for label, color in STATUS_META]
+    # 兼容库里可能存在的其他状态值，统一归入“其他”，避免环形图漏块
+    known = {label for label, _ in STATUS_META}
+    other = sum(int(c or 0) for st, c in counts.items() if st not in known)
+    if other:
+        items.append({'label': '其他', 'value': other, 'color': '#cbd5e1'})
+    total = sum(i['value'] for i in items)
+    acc, stops = 0.0, []
+    for i in items:
+        start = (acc / total * 100) if total else 0
+        acc += i['value']
+        end = (acc / total * 100) if total else 0
+        stops.append(f"{i['color']} {start:.2f}% {end:.2f}%")
+    return {
+        'items': items,
+        'total': total,
+        'donut_css': 'conic-gradient(' + ', '.join(stops) + ')' if total else '#e9eef3',
+    }
+
+
+def _trend_chart(date_from, date_to):
+    """按计划就诊日期聚合预约量与实际就诊量，生成内联 SVG 折线坐标（不引外部图表库）。"""
+    rows = _fetch(
+        'SELECT visit_date AS d, COUNT(*) AS total, '
+        "       COALESCE(SUM(CASE WHEN status='已就诊' THEN 1 ELSE 0 END),0) AS visit_cnt "
+        'FROM appointment WHERE visit_date BETWEEN %s AND %s GROUP BY visit_date',
+        [date_from, date_to])
+    by_day = {r['d']: r for r in rows}
+    days, cur = [], date_from
+    while cur <= date_to:
+        days.append(cur)
+        cur += timedelta(days=1)
+
+    W, H = 560, 260
+    pl, pr, pt, pb = 38, 14, 16, 30
+    iw, ih = W - pl - pr, H - pt - pb
+    totals = [int((by_day.get(d) or {}).get('total', 0) or 0) for d in days]
+    visits = [int((by_day.get(d) or {}).get('visit_cnt', 0) or 0) for d in days]
+    peak = max(totals + visits + [1])
+    # y 轴取整到合适刻度
+    step = max(1, int(peak / 3) + (1 if peak % 3 else 0))
+    y_max = step * 3
+
+    def xy(idx, val):
+        x = pl + (iw * idx / max(1, len(days) - 1))
+        y = pt + ih * (1 - val / y_max)
+        return round(x, 1), round(y, 1)
+
+    def line(vals):
+        return ' '.join(f"{x},{y}" for x, y in (xy(i, v) for i, v in enumerate(vals)))
+
+    labels = []
+    tick_n = min(6, len(days))
+    for k in range(tick_n):
+        idx = round(k * (len(days) - 1) / max(1, tick_n - 1)) if tick_n > 1 else 0
+        x, _ = xy(idx, 0)
+        labels.append({'x': x, 'text': days[idx].strftime('%m-%d')})
+    grid = []
+    for g in range(4):
+        val = y_max * g / 3
+        y = pt + ih * (1 - val / y_max)
+        grid.append({'y': round(y, 1), 'text': int(round(val))})
+    return {
+        'has_data': sum(totals) > 0,
+        'line_total': line(totals),
+        'line_visit': line(visits),
+        'labels': labels,
+        'grid': grid,
+        'base_y': round(pt + ih, 1),
+        'area_total': (f"{pl},{pt + ih} " + line(totals) +
+                       f" {pl + iw},{pt + ih}"),
+    }
+
+
+def _bar_chart(rows, value_key, name_key='name', limit=10, color=''):
+    """通用横向条形图：返回 Top N 的名称、数值与相对最大值百分比。"""
+    picked = sorted(rows, key=lambda r: -(float(r.get(value_key) or 0)))[:limit]
+    peak = max([float(r.get(value_key) or 0) for r in picked] + [1])
+    return [{
+        'name': r.get(name_key),
+        'value': r.get(value_key),
+        'pct': round(float(r.get(value_key) or 0) / peak * 100, 1),
+    } for r in picked]
+
+
 @admin_required
 def workload(request):
     today = timezone.localdate()
@@ -758,10 +861,16 @@ def workload(request):
         date_from, date_to = preset_range
     else:
         preset = ''
-        date_from = parse_date(request.GET.get('date_from', '').strip() or '') or today
-        date_to = parse_date(request.GET.get('date_to', '').strip() or '') or today
+        raw_from = request.GET.get('date_from', '').strip()
+        raw_to = request.GET.get('date_to', '').strip()
+        date_from = parse_date(raw_from or '') or today
+        date_to = parse_date(raw_to or '') or today
+        # 校验：开始日期晚于结束日期时给出明确提示，并交换后继续查询，避免空结果误导
+        date_invalid = bool(raw_from and raw_to and date_from > date_to)
         if date_from > date_to:
             date_from, date_to = date_to, date_from
+    if preset_range:
+        date_invalid = False
 
     # 页内筛选条件：科室、关键字、百分比区间、排序，仅在当前页签内生效
     dept_options = _fetch('SELECT dept_id, dept_name FROM department ORDER BY dept_id')
@@ -860,6 +969,34 @@ def workload(request):
     total_shown = {'doctor': summary['doctor'], 'dept': summary['dept'],
                    'patient': summary['patient']}
 
+    # 图表只受全局日期区间影响（科室筛选保留），不受关键字/履约区间/排序/分页影响，
+    # 因此在页内筛选之前基于完整区间结果计算。
+    chart_doctor_top = _bar_chart(doctor_rows, 'appt_cnt', 'doctor_name', 10)
+    chart_dept_use = []
+    for r in sorted(slot_rows, key=lambda x: -(x['use_rate'] or 0))[:8]:
+        chart_dept_use.append({
+            'name': r['dept_name'],
+            'rate': r['use_rate'],
+            'booked': int(r['booked_qty'] or 0),
+            'total': int(r['total_quota'] or 0),
+            'use_pct': r['use_rate'] or 0,
+            'book_pct': round(float(r['booked_qty'] or 0) / float(r['total_quota'] or 1) * 100, 1),
+        })
+    chart_status = _status_chart(date_from, date_to)
+    chart_trend = _trend_chart(date_from, date_to)
+
+    # 分类页签与快捷日期链接：切换时保留全局日期（及科室），丢弃页内搜索/排序/页码
+    tab_urls = {
+        key: '?' + qs_with(request, tab=key, page=None, kw=None, band=None, sort=None)
+        for key, _ in STATS_TABS
+    }
+    quick_urls = {
+        key: '?' + qs_with(request, range=key, date_from=None, date_to=None, page=None)
+        for key, _ in STATS_RANGES
+    }
+    tab_items = [(key, label, tab_urls[key]) for key, label in STATS_TABS]
+    range_items = [(key, label, quick_urls[key]) for key, label in STATS_RANGES]
+
     # 页内筛选：科室、关键字作用于当前页签相关的行，百分比区间只作用于当前页签
     if dept_sel:
         doctor_rows = [r for r in doctor_rows if str(r['dept_id']) == dept_sel]
@@ -883,7 +1020,12 @@ def workload(request):
         patient_rows = [r for r in patient_rows
                         if _band_ok('patient', r['no_show_rate'], band)]
         patient_rows = _apply_sort('patient', patient_rows, sort)
-        patient_rows = patient_rows[:20]
+
+    # 当前分类明细分页（默认 10 条，可切 10/20/50）；汇总与图表不受分页影响
+    active_rows = {'doctor': doctor_rows, 'dept': slot_rows,
+                   'patient': patient_rows}[tab]
+    page_obj = paginate(request, active_rows, page_size=10, size_choices=(10, 20, 50))
+    page_rows = page_obj.object_list
 
     shown_count = {'doctor': len(doctor_rows), 'dept': len(slot_rows),
                    'patient': len(patient_rows)}[tab]
@@ -893,12 +1035,16 @@ def workload(request):
     ctx.update({
         'tab': tab,
         'tabs': STATS_TABS,
+        'tab_items': tab_items,
         'ranges': STATS_RANGES,
+        'range_items': range_items,
+        'quick_urls': quick_urls,
         'range': preset,
         'date_from': date_from,
         'date_to': date_to,
         'date_from_iso': date_from.isoformat(),
         'date_to_iso': date_to.isoformat(),
+        'date_invalid': date_invalid,
         'dept_options': dept_options,
         'dept_sel': dept_sel,
         'kw': kw,
@@ -915,6 +1061,12 @@ def workload(request):
         'slot_rows': slot_rows,
         'dept_rows': dept_rows,
         'patient_rows': patient_rows,
+        'page_obj': page_obj,
+        'page_rows': page_rows,
+        'chart_doctor_top': chart_doctor_top,
+        'chart_dept_use': chart_dept_use,
+        'chart_status': chart_status,
+        'chart_trend': chart_trend,
         'summary': summary,
     })
     return render(request, 'adminpanel/workload.html', ctx)

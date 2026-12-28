@@ -233,3 +233,95 @@ class AccountEditDbTests(TransactionTestCase):
         self.assertIn('err=self', resp.url)
         self.assertEqual(SysUser.objects.get(user_id=303).status, 1)
 
+
+class PagingHelperTests(SimpleTestCase):
+    """分页查询串工具：翻页丢 page、保留筛选、支持每页条数。"""
+
+    def _request(self, query=''):
+        from django.test import RequestFactory
+        return RequestFactory().get('/x' + (('?' + query) if query else ''))
+
+    def test_qs_with_drops_page_and_overrides(self):
+        from adminpanel.paging import qs_with
+        req = self._request('tab=doctor&page=3&kw=chen')
+        out = qs_with(req, tab='dept')
+        self.assertIn('tab=dept', out)
+        self.assertIn('kw=chen', out)
+        self.assertNotIn('page=', out)
+
+    def test_invalid_page_size_falls_back(self):
+        from adminpanel.paging import paginate
+        req = self._request('page_size=999')
+        page = paginate(req, list(range(25)), page_size=10,
+                        size_choices=(10, 20, 50))
+        self.assertEqual(page.paginator.per_page, 10)
+        self.assertEqual(len(page.size_links), 3)
+
+
+class StatsAndSchedulePageDbTests(TransactionTestCase):
+    """统计页三分类、日期区间、分页参数与号源列表在空库下可渲染；越权被拦。"""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        sql_file = Path(settings.BASE_DIR) / 'docs' / 'sql' / 'create_tables_reg.sql'
+        text = sql_file.read_text(encoding='utf-8')
+        stmts = re.findall(r'CREATE TABLE.*?;', text, re.S)
+        with connection.cursor() as cur:
+            cur.execute('SET FOREIGN_KEY_CHECKS = 0')
+            for stmt in stmts:
+                stmt = re.sub(r'^CREATE TABLE', 'CREATE TABLE IF NOT EXISTS',
+                              stmt, count=1)
+                cur.execute(stmt)
+            cur.execute('SET FOREIGN_KEY_CHECKS = 1')
+
+    def setUp(self):
+        from core.models import Admin, SysUser
+        now = timezone.now()
+        with connection.cursor() as cur:
+            cur.execute('SET FOREIGN_KEY_CHECKS = 0')
+            for t in ('appointment', 'schedule_slot', 'operation_log',
+                      'doctor', 'patient', 'admin', 'sys_user', 'department'):
+                cur.execute(f'TRUNCATE TABLE `{t}`')
+            cur.execute('SET FOREIGN_KEY_CHECKS = 1')
+        SysUser.objects.create(
+            user_id=303, name='管理员', phone='30000001', password='x',
+            role_type=0, status=1)
+        Admin.objects.create(admin_id=303, account='admin303', created_at=now)
+        self.client = Client()
+        session = self.client.session
+        session['staff_admin_id'] = 303
+        session.save()
+
+    def test_workload_tabs_and_ranges_render(self):
+        for tab in ('doctor', 'dept', 'patient'):
+            for qs in ('', '&range=7d', '&date_from=2026-12-01&date_to=2026-12-28',
+                       '&page=1&page_size=20'):
+                resp = self.client.get(reverse('adminpanel:workload')
+                                       + '?tab=' + tab + qs)
+                self.assertEqual(resp.status_code, 200, (tab, qs))
+                self.assertContains(resp, '区间预约总量')
+
+    def test_workload_reversed_dates_still_render(self):
+        resp = self.client.get(
+            reverse('adminpanel:workload')
+            + '?date_from=2026-12-28&date_to=2026-12-01')
+        self.assertEqual(resp.status_code, 200)
+
+    def test_schedule_list_scopes_and_size(self):
+        for scope in ('future', 'past', 'all'):
+            resp = self.client.get(reverse('adminpanel:schedule_list')
+                                   + '?scope=' + scope + '&page_size=15')
+            self.assertEqual(resp.status_code, 200)
+            self.assertContains(resp, '出诊场次')
+
+    def test_patient_cannot_access_admin_workload(self):
+        client = Client()
+        session = client.session
+        session['patient_id'] = 101
+        session['role_type'] = 1
+        session.save()
+        resp = client.get(reverse('adminpanel:workload'))
+        self.assertNotEqual(resp.status_code, 200)
+
+

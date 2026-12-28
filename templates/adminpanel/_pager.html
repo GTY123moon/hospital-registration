@@ -1,7 +1,16 @@
-{% if page_obj.paginator.num_pages > 1 %}
-<div class="pager">
-    <span class="pager-info">共 {{ page_obj.paginator.count }} 条，第 {{ page_obj.number }} / {{ page_obj.paginator.num_pages }} 页</span>
+{% if page_obj %}
+<div class="pager au-pager">
+    <span class="pager-info">
+        共 {{ page_obj.paginator.count }} 条，第 {{ page_obj.number }} / {{ page_obj.paginator.num_pages }} 页
+    </span>
     <span class="pager-links">
+        {% if page_obj.size_links %}
+        <span class="au-size-group" style="margin-right:10px">
+            {% for size, qs, active in page_obj.size_links %}
+            <a class="page-btn {% if active %}current{% endif %}" href="?{{ qs }}">{{ size }}/页</a>
+            {% endfor %}
+        </span>
+        {% endif %}
         {% if page_obj.has_previous %}
         <a class="page-btn" href="?{% if page_obj.base_qs %}{{ page_obj.base_qs }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">上一页</a>
         {% else %}

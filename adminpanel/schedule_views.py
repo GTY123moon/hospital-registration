@@ -141,6 +141,8 @@ def schedule_list(request):
     scope = request.GET.get('scope', '').strip()
     if scope not in ('future', 'past', 'all'):
         scope = 'future'
+    # 分类计数均基于当前筛选条件（科室/医生/日期等），但不受 scope 与分页影响
+    count_all = qs.count()
     count_future = qs.filter(work_date__gte=today).count()
     count_past = qs.filter(work_date__lt=today).count()
     if scope == 'future':
@@ -153,7 +155,7 @@ def schedule_list(request):
     agg = qs.aggregate(total=Sum('total_quota'), booked=Sum('booked_qty'),
                        remaining=Sum('remaining_quota'))
     total = qs.count()
-    page_obj = paginate(request, qs)
+    page_obj = paginate(request, qs, page_size=15, size_choices=(15, 30, 50))
     rows = list(page_obj.object_list)
     _decorate(rows)
 
@@ -173,6 +175,7 @@ def schedule_list(request):
         'scope': scope,
         'count_future': count_future,
         'count_past': count_past,
+        'count_all': count_all,
         'tab_future': qs_with(request, scope='future'),
         'tab_past': qs_with(request, scope='past'),
         'tab_all': qs_with(request, scope='all'),

@@ -3,133 +3,211 @@
 
 {% block title %}号源管理 · 管理员工作台{% endblock %}
 {% block crumb %}号源管理{% endblock %}
-{% block tab %}号源{% endblock %}
 
 {% block main %}
-<div class="topbar">
-    <div>
-        <h2>号源管理</h2>
-        <span class="user-info">
-            当前筛选 {{ total }} 条；合计 总号源 {{ sum_total }} · 已约 {{ sum_booked }} · 剩余 {{ sum_remaining }}
-        </span>
-    </div>
-    <div class="head-actions">
-        <a class="btn-primary" href="{% url 'adminpanel:schedule_add' %}">新增排班</a>
-    </div>
-</div>
+<link rel="stylesheet" href="{% static 'css/admin-ui.css' %}?v=1">
 
-{% if ok == 'created' %}<div class="form-success">号源已新增。</div>{% endif %}
-{% if ok == 'updated' %}<div class="form-success">号源已修改。</div>{% endif %}
-{% if ok == 'stopped' %}<div class="form-success">该时段已停诊。</div>{% endif %}
-{% if ok == 'resumed' %}<div class="form-success">该时段已恢复出诊。</div>{% endif %}
-{% if err == 'already_stopped' %}<div class="form-error">该号源已经是停诊状态，无需重复操作。</div>{% endif %}
-{% if err == 'already_open' %}<div class="form-error">该号源当前已是可约状态。</div>{% endif %}
-{% if err == 'expired' %}<div class="form-error">出诊日期已过，该号源只能查看。</div>{% endif %}
-{% if bad_date %}<div class="form-error">日期格式不正确，已忽略该日期条件。</div>{% endif %}
-{% if date_swapped %}<div class="form-error">起始日期和结束日期填反了，已按正确的先后顺序筛选。</div>{% endif %}
+<div class="au-wrap">
 
-<div class="card">
-    <div class="sub-tabs">
-        <a href="?{{ tab_future }}" class="{% if scope == 'future' %}active{% endif %}">今天及以后 <b>{{ count_future }}</b></a>
-        <a href="?{{ tab_past }}" class="{% if scope == 'past' %}active{% endif %}">已过期 <b>{{ count_past }}</b></a>
-        <a href="?{{ tab_all }}" class="{% if scope == 'all' %}active{% endif %}">全部</a>
+    <div class="au-head">
+        <div>
+            <h2>号源管理</h2>
+            <p>按科室、医生、时段与状态维护排班；停诊只关闭号源，不会自动取消已有预约。</p>
+        </div>
+        <div class="au-head-actions">
+            <a class="au-btn au-btn-primary" href="{% url 'adminpanel:schedule_add' %}">+ 新增排班</a>
+        </div>
     </div>
-    <form class="form-inline filter-form" method="get" action="">
-        <input type="hidden" name="scope" value="{{ scope }}">
-        <select name="dept_id">
-            <option value="">全部科室</option>
-            {% for d in departments %}
-            <option value="{{ d.dept_id }}" {% if filter.dept_id == d.dept_id|stringformat:'s' %}selected{% endif %}>{{ d.dept_name }}</option>
-            {% endfor %}
-        </select>
-        <select name="doctor_id">
-            <option value="">全部医生</option>
-            {% regroup doctors by dept_name as doctor_groups %}
-            {% for g in doctor_groups %}
-            <optgroup label="{{ g.grouper }}">
-                {% for doc in g.list %}
-                <option value="{{ doc.doctor_id }}" data-dept="{{ doc.dept_id }}" {% if filter.doctor_id == doc.doctor_id|stringformat:'s' %}selected{% endif %}>{{ doc.name }}（{{ doc.reg_type }}）</option>
-                {% endfor %}
-            </optgroup>
-            {% endfor %}
-        </select>
-        <select name="period">
-            <option value="">全部时段</option>
-            {% for p in periods %}
-            <option value="{{ p }}" {% if filter.period == p %}selected{% endif %}>{{ p }}</option>
-            {% endfor %}
-        </select>
-        <select name="reg_type">
-            <option value="">全部号别</option>
-            {% for t in reg_types %}
-            <option value="{{ t }}" {% if filter.reg_type == t %}selected{% endif %}>{{ t }}</option>
-            {% endfor %}
-        </select>
-        <select name="status">
-            <option value="">全部状态</option>
-            <option value="1" {% if filter.status == '1' %}selected{% endif %}>可约</option>
-            <option value="0" {% if filter.status == '0' %}selected{% endif %}>停诊</option>
-        </select>
-        {% include 'adminpanel/_date_range_cn.html' with from_name='date_from' to_name='date_to' from_value=filter.date_from to_value=filter.date_to %}
-        <button class="btn-primary" type="submit">筛选</button>
-        <a class="btn-secondary" href="{% url 'adminpanel:schedule_list' %}?scope={{ scope }}">重置</a>
-    </form>
 
-    {% if rows %}
-    <table class="presc-table">
-        <thead>
-            <tr>
-                <th>编号</th><th>出诊日期</th><th>时段</th><th>医生 / 科室</th><th>号别</th>
-                <th class="align-right">总号源</th><th class="align-right">已预约</th>
-                <th class="align-right">剩余</th><th class="align-right">挂号费</th>
-                <th>状态</th><th>操作</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for r in rows %}
-            <tr>
-                <td>#{{ r.slot_id }}</td>
-                <td>{{ r.work_date|date:"Y-m-d" }}</td>
-                <td>{{ r.period }}</td>
-                <td>{{ r.doctor_name }}<br><span class="user-info">{{ r.dept_name }}</span></td>
-                <td>{{ r.reg_type_text }}</td>
-                <td class="align-right">{{ r.total_quota }}</td>
-                <td class="align-right">{{ r.booked_qty }}</td>
-                <td class="align-right">{{ r.remaining_quota }}</td>
-                <td class="align-right">￥{{ r.fee }}</td>
-                <td>
-                    <span class="badge {{ r.state_badge }}">{{ r.state_text }}</span>
-                    {% if r.mismatch %}
-                    <span class="badge badge-red" title="号源记录的数量与该时段实际预约单数量对不上，需要核对">数量待核对</span>
-                    {% endif %}
-                </td>
-                <td>
-                    {% if r.editable %}
-                    <a class="link-btn" href="{% url 'adminpanel:schedule_edit' r.slot_id %}">编辑</a>
-                    {% else %}
-                    <span class="user-info">过期不可改</span>
-                    {% endif %}
-                    {% if r.status == 1 and r.editable %}
-                    <a class="link-btn" href="{% url 'adminpanel:schedule_stop' r.slot_id %}">停诊</a>
-                    {% elif r.status == 0 %}
-                    <form method="post" action="{% url 'adminpanel:schedule_resume' r.slot_id %}" style="display:inline">
-                        {% csrf_token %}
-                        <button class="link-btn" type="submit">恢复出诊</button>
-                    </form>
-                    {% endif %}
-                </td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-    {% include 'adminpanel/_pager.html' %}
-    {% else %}
-    <p class="empty-tip">
-        {% if has_filter %}没有符合筛选条件的号源，试试放宽日期或状态条件。{% else %}还没有配置任何号源，点右上角「新增排班」开始。{% endif %}
-    </p>
-    {% endif %}
+    {% if ok == 'created' %}<div class="form-success">号源已新增。</div>{% endif %}
+    {% if ok == 'updated' %}<div class="form-success">号源已修改。</div>{% endif %}
+    {% if ok == 'stopped' %}<div class="form-success">该时段已停诊。</div>{% endif %}
+    {% if ok == 'resumed' %}<div class="form-success">该时段已恢复出诊。</div>{% endif %}
+    {% if err == 'already_stopped' %}<div class="form-error">该号源已经是停诊状态，无需重复操作。</div>{% endif %}
+    {% if err == 'already_open' %}<div class="form-error">该号源当前已是可约状态。</div>{% endif %}
+    {% if err == 'expired' %}<div class="form-error">出诊日期已过，该号源只能查看。</div>{% endif %}
+    {% if bad_date %}<div class="form-error">日期格式不正确，已忽略该日期条件。</div>{% endif %}
+    {% if date_swapped %}<div class="form-error">起始日期和结束日期填反了，已按正确的先后顺序筛选。</div>{% endif %}
+
+    <!-- 统计卡：基于当前分类与全部筛选结果，不受分页影响 -->
+    <div class="au-stats">
+        <div class="au-stat au-blue">
+            <div class="n">{{ total }}</div>
+            <div class="l">出诊场次</div>
+            <div class="sub">当前分类与筛选条件下</div>
+        </div>
+        <div class="au-stat au-cyan">
+            <div class="n">{{ sum_total }}</div>
+            <div class="l">总号源</div>
+        </div>
+        <div class="au-stat au-green">
+            <div class="n">{{ sum_booked }}</div>
+            <div class="l">已预约占用</div>
+        </div>
+        <div class="au-stat au-amber">
+            <div class="n">{{ sum_remaining }}</div>
+            <div class="l">剩余号源</div>
+            <div class="sub">含停诊场次，停诊号源不可预约</div>
+        </div>
+    </div>
+
+    <div class="au-panel">
+        <!-- 分类页签 -->
+        <div class="au-tabs">
+            <a class="au-tab {% if scope == 'future' %}active{% endif %}" href="?{{ tab_future }}">当前及未来<b class="cnt">{{ count_future }}</b></a>
+            <a class="au-tab {% if scope == 'past' %}active{% endif %}" href="?{{ tab_past }}">已过期<b class="cnt">{{ count_past }}</b></a>
+            <a class="au-tab {% if scope == 'all' %}active{% endif %}" href="?{{ tab_all }}">全部<b class="cnt">{{ count_all }}</b></a>
+        </div>
+
+        <!-- 筛选工具栏 -->
+        <form class="au-toolbar" method="get" action="">
+            <input type="hidden" name="scope" value="{{ scope }}">
+            <label class="au-field">
+                <span>科室</span>
+                <select name="dept_id">
+                    <option value="">全部科室</option>
+                    {% for d in departments %}
+                    <option value="{{ d.dept_id }}" {% if filter.dept_id == d.dept_id|stringformat:'s' %}selected{% endif %}>{{ d.dept_name }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label class="au-field">
+                <span>医生</span>
+                <select name="doctor_id">
+                    <option value="">全部医生</option>
+                    {% regroup doctors by dept_name as doctor_groups %}
+                    {% for g in doctor_groups %}
+                    <optgroup label="{{ g.grouper }}">
+                        {% for doc in g.list %}
+                        <option value="{{ doc.doctor_id }}" data-dept="{{ doc.dept_id }}" {% if filter.doctor_id == doc.doctor_id|stringformat:'s' %}selected{% endif %}>{{ doc.name }}（{{ doc.reg_type }}）</option>
+                        {% endfor %}
+                    </optgroup>
+                    {% endfor %}
+                </select>
+            </label>
+            <label class="au-field">
+                <span>时段</span>
+                <select name="period">
+                    <option value="">全部时段</option>
+                    {% for p in periods %}
+                    <option value="{{ p }}" {% if filter.period == p %}selected{% endif %}>{{ p }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label class="au-field">
+                <span>号别</span>
+                <select name="reg_type">
+                    <option value="">全部号别</option>
+                    {% for t in reg_types %}
+                    <option value="{{ t }}" {% if filter.reg_type == t %}selected{% endif %}>{{ t }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label class="au-field">
+                <span>状态</span>
+                <select name="status">
+                    <option value="">全部状态</option>
+                    <option value="1" {% if filter.status == '1' %}selected{% endif %}>可约</option>
+                    <option value="0" {% if filter.status == '0' %}selected{% endif %}>停诊</option>
+                </select>
+            </label>
+            {% include 'adminpanel/_date_range_cn.html' with from_name='date_from' to_name='date_to' from_value=filter.date_from to_value=filter.date_to %}
+            <button class="au-btn au-btn-primary au-btn-sm" type="submit">查询</button>
+            <a class="au-btn au-btn-ghost au-btn-sm" href="{% url 'adminpanel:schedule_list' %}?scope={{ scope }}">重置</a>
+        </form>
+    </div>
+
+    <div class="au-panel flush">
+        {% if rows %}
+        <div class="au-table-wrap">
+            <table class="au-table">
+                <thead>
+                    <tr>
+                        <th>出诊日期 / 时段</th>
+                        <th>医生 / 科室</th>
+                        <th>号别</th>
+                        <th class="au-num">总号源</th>
+                        <th>占用情况</th>
+                        <th class="au-num">挂号费</th>
+                        <th>状态</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in rows %}
+                    <tr>
+                        <td>
+                            <div class="au-main">{{ r.work_date|date:"Y-m-d" }}</div>
+                            <div class="au-sub">{{ r.period }} · #{{ r.slot_id }}</div>
+                        </td>
+                        <td>
+                            <div class="au-main">{{ r.doctor_name }}</div>
+                            <div class="au-sub">{{ r.dept_name }}</div>
+                        </td>
+                        <td>
+                            {% if r.reg_type_text == '专家' %}
+                            <span class="au-tag au-tag-blue">专家号</span>
+                            {% else %}
+                            <span class="au-tag au-tag-gray">普通号</span>
+                            {% endif %}
+                        </td>
+                        <td class="au-num">{{ r.total_quota }}</td>
+                        <td>
+                            <div class="au-usage">
+                                <span class="au-progress {% if r.remaining_quota <= 0 %}full{% endif %}">
+                                    <i style="width:{% if r.total_quota %}{% widthratio r.booked_qty r.total_quota 100 %}{% else %}0{% endif %}%"></i>
+                                </span>
+                                <span class="txt">约 {{ r.booked_qty }} / 余 {{ r.remaining_quota }}</span>
+                            </div>
+                            {% if r.mismatch %}
+                            <div class="au-sub" style="color:#c0392b">预约单实际占用 {{ r.actual_occupied }}，与计数不一致，建议核对</div>
+                            {% endif %}
+                        </td>
+                        <td class="au-num au-fee">¥{{ r.fee }}</td>
+                        <td>
+                            {% if r.state_text == '停诊' %}
+                            <span class="au-tag au-tag-red">停诊</span>
+                            {% elif r.state_text == '已过期' %}
+                            <span class="au-tag au-tag-gray">已过期</span>
+                            {% elif r.state_text == '已满' %}
+                            <span class="au-tag au-tag-orange">已满</span>
+                            {% else %}
+                            <span class="au-tag au-tag-green">可约</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="au-row-actions">
+                                {% if r.editable %}
+                                <a class="au-link" href="{% url 'adminpanel:schedule_edit' r.slot_id %}">编辑</a>
+                                {% else %}
+                                <span class="au-link is-disabled">已过期</span>
+                                {% endif %}
+                                {% if r.status == 1 and r.editable %}
+                                <a class="au-link danger" href="{% url 'adminpanel:schedule_stop' r.slot_id %}">停诊</a>
+                                {% elif r.status == 0 and r.editable %}
+                                <form method="post" action="{% url 'adminpanel:schedule_resume' r.slot_id %}" style="display:inline">
+                                    {% csrf_token %}
+                                    <button class="au-link ok" type="submit">恢复出诊</button>
+                                </form>
+                                {% endif %}
+                            </span>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div style="padding:0 18px 16px">
+            {% include 'adminpanel/_pager.html' %}
+        </div>
+        {% else %}
+        <div class="au-empty">
+            {% if has_filter %}没有符合筛选条件的号源，试试放宽日期或状态条件。{% else %}还没有配置任何号源，点右上角「新增排班」开始。{% endif %}
+        </div>
+        {% endif %}
+    </div>
+
 </div>
 
 {% include 'adminpanel/_dept_doctor_filter.html' %}
-
 {% endblock %}

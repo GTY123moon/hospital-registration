@@ -6,104 +6,121 @@
 {% block tab %}号源{% endblock %}
 
 {% block main %}
-<div class="topbar">
-    <div>
-        <h2>{% if mode == 'create' %}新增排班{% else %}编辑排班 #{{ slot.slot_id }}{% endif %}</h2>
-        <span class="user-info">
-            {% if mode == 'create' %}
-            选择医生后，科室和号别会自动带出。
-            {% else %}
-            出诊日期 {{ slot.work_date|date:"Y-m-d" }} · 已约 {{ booked_qty }} · 剩余 {{ remaining_quota }}
-            {% endif %}
-        </span>
+<link rel="stylesheet" href="{% static 'css/profile-center.css' %}?v=3">
+
+<div class="uc-shell">
+
+    <div class="uc-hero">
+        <div class="uc-avatar" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+        </div>
+        <div class="uc-hero-info">
+            <div class="uc-name">{% if mode == 'create' %}新增排班{% else %}编辑排班 #{{ slot.slot_id }}{% endif %}</div>
+            <div class="uc-meta">
+                {% if mode == 'create' %}
+                <span>选择医生后，科室和号别会自动带出</span>
+                {% else %}
+                <span>{{ slot.work_date|date:"Y-m-d" }} {{ slot.period }}</span>
+                <span class="uc-dot"></span>
+                <span>已约 {{ booked_qty }} · 剩余 {{ remaining_quota }}</span>
+                {% endif %}
+            </div>
+        </div>
     </div>
-    <a class="btn-secondary" href="{% url 'adminpanel:schedule_list' %}">返回号源列表</a>
-</div>
 
-{% if errors %}
-<div class="form-error">
-    {% for e in errors %}<div>{{ e }}</div>{% endfor %}
-</div>
-{% endif %}
+    {% if errors %}
+    <div class="form-error">
+        {% for e in errors %}<div>{{ e }}</div>{% endfor %}
+    </div>
+    {% endif %}
 
-{% if mode == 'edit' and not editable %}
-<div class="form-error">
-    该号源出诊日期已过，只能查看。需要调整请另建一个日期的号源。
-</div>
-{% endif %}
+    {% if mode == 'edit' and not editable %}
+    <div class="form-error">该号源出诊日期已过，只能查看。需要调整请另建一个日期的号源。</div>
+    {% endif %}
 
-<div class="card">
     <form method="post" action="" id="slot-form">
         {% csrf_token %}
-        <div class="form-row">
-            <div class="form-group">
-                <label>所属科室（决定可选医生）</label>
-                <select name="dept_id" id="dept-select">
-                    <option value="">全部科室</option>
-                    {% for d in departments %}
-                    <option value="{{ d.dept_id }}" {% if form.dept_id == d.dept_id|stringformat:'s' %}selected{% endif %}>{{ d.dept_name }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div class="form-group">
-                <label>出诊医生</label>
-                <select name="doctor_id" id="doctor-select" required>
-                    <option value="">请选择医生</option>
-                    {% for doc in doctors %}
-                    <option value="{{ doc.doctor_id }}" data-dept="{{ doc.dept_id }}"
-                            {% if form.doctor_id == doc.doctor_id|stringformat:'s' %}selected{% endif %}>
-                        {{ doc.name }}（{{ doc.dept_name }}·{{ doc.title }}·{{ doc.reg_type }}）
-                    </option>
-                    {% endfor %}
-                </select>
-            </div>
-        </div>
-        <div class="form-row">
-            <div class="form-group">
-                <label>出诊日期</label>
-                <input type="date" name="work_date" value="{{ form.work_date }}" required>
-                <span class="user-info">今天及以前的号源只用于现场挂号，不会出现在患者端可预约列表</span>
-            </div>
-            <div class="form-group">
-                <label>时段</label>
-                <select name="period" required>
-                    {% for group_name, period_options in period_groups %}
-                    <optgroup label="{{ group_name }}">
-                        {% for p in period_options %}
-                        <option value="{{ p }}" {% if form.period == p %}selected{% endif %}>{{ p }}</option>
-                        {% endfor %}
-                    </optgroup>
-                    {% endfor %}
-                    {% if form.period and form.period not in period_choices %}
-                    <option value="{{ form.period }}" selected>{{ form.period }}</option>
-                    {% endif %}
-                </select>
-            </div>
-            <div class="form-group">
-                <label>号别（由医生档案带出，只读）</label>
-                <input type="text" value="{% if reg_type_hint %}{{ reg_type_hint }}{% else %}选择医生后自动带出{% endif %}" disabled>
-            </div>
-        </div>
-        <div class="form-row">
-            <div class="form-group">
-                <label>总号源{% if mode == 'edit' %}（不得小于已占用 {{ booked_qty }}）{% endif %}</label>
-                <input type="number" name="total_quota" value="{{ form.total_quota }}" min="1" max="200" step="1" required>
-            </div>
-            <div class="form-group">
-                <label>挂号费（元）</label>
-                <input type="number" name="fee" value="{{ form.fee }}" min="0" max="9999.99" step="0.01" required>
-            </div>
-        </div>
 
-        <div class="form-actions">
-            {% if editable %}
-            <button class="btn-primary" type="submit">{% if mode == 'create' %}保存并生成号源{% else %}保存修改{% endif %}</button>
-            {% else %}
-            <button class="btn-primary btn-disabled" type="button" disabled>过期号源不可保存</button>
-            {% endif %}
-            <a class="btn-secondary" href="{% url 'adminpanel:schedule_list' %}">取消</a>
-        </div>
+        <section class="uc-card">
+            <h3 class="uc-card-title">医生及科室</h3>
+            <div class="uc-grid">
+                <div class="uc-field">
+                    <label>所属科室（决定可选医生）</label>
+                    <select name="dept_id" id="dept-select">
+                        <option value="">全部科室</option>
+                        {% for d in departments %}
+                        <option value="{{ d.dept_id }}" {% if form.dept_id == d.dept_id|stringformat:'s' %}selected{% endif %}>{{ d.dept_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="uc-field">
+                    <label>出诊医生</label>
+                    <select name="doctor_id" id="doctor-select" required>
+                        <option value="">请选择医生</option>
+                        {% for doc in doctors %}
+                        <option value="{{ doc.doctor_id }}" data-dept="{{ doc.dept_id }}"
+                                {% if form.doctor_id == doc.doctor_id|stringformat:'s' %}selected{% endif %}>
+                            {{ doc.name }}（{{ doc.dept_name }}·{{ doc.title }}·{{ doc.reg_type }}）
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+        </section>
+
+        <section class="uc-card">
+            <h3 class="uc-card-title">出诊日期、时段与号别</h3>
+            <div class="uc-grid">
+                <div class="uc-field">
+                    <label>出诊日期</label>
+                    <input type="date" name="work_date" value="{{ form.work_date }}" {% if not editable and mode == 'edit' %}disabled{% endif %} required>
+                    <div class="uc-hint">今天及以前的号源只用于现场挂号，不会出现在患者端可预约列表。</div>
+                </div>
+                <div class="uc-field">
+                    <label>时段</label>
+                    <select name="period" required {% if not editable and mode == 'edit' %}disabled{% endif %}>
+                        {% for group_name, period_options in period_groups %}
+                        <optgroup label="{{ group_name }}">
+                            {% for p in period_options %}
+                            <option value="{{ p }}" {% if form.period == p %}selected{% endif %}>{{ p }}</option>
+                            {% endfor %}
+                        </optgroup>
+                        {% endfor %}
+                        {% if form.period and form.period not in period_choices %}
+                        <option value="{{ form.period }}" selected>{{ form.period }}</option>
+                        {% endif %}
+                    </select>
+                </div>
+                <div class="uc-field">
+                    <label>号别（由医生档案带出，只读）</label>
+                    <input type="text" value="{% if reg_type_hint %}{{ reg_type_hint }}{% else %}选择医生后自动带出{% endif %}" disabled>
+                </div>
+            </div>
+        </section>
+
+        <section class="uc-card">
+            <h3 class="uc-card-title">号源数量与挂号费</h3>
+            <div class="uc-grid">
+                <div class="uc-field">
+                    <label>总号源{% if mode == 'edit' %}（不得小于已占用 {{ booked_qty }}）{% endif %}</label>
+                    <input type="number" name="total_quota" value="{{ form.total_quota }}" min="1" max="200" step="1" {% if not editable and mode == 'edit' %}disabled{% endif %} required>
+                </div>
+                <div class="uc-field">
+                    <label>挂号费（元）</label>
+                    <input type="number" name="fee" value="{{ form.fee }}" min="0" max="9999.99" step="0.01" {% if not editable and mode == 'edit' %}disabled{% endif %} required>
+                </div>
+            </div>
+            <div class="uc-actions">
+                {% if editable %}
+                <button class="uc-btn uc-btn-primary" type="submit">{% if mode == 'create' %}保存并生成号源{% else %}保存修改{% endif %}</button>
+                {% else %}
+                <button class="uc-btn uc-btn-primary" type="button" disabled>过期号源不可保存</button>
+                {% endif %}
+                <a class="uc-btn uc-btn-ghost" href="{% url 'adminpanel:schedule_list' %}">取消</a>
+            </div>
+        </section>
     </form>
+
 </div>
 
 <script>
