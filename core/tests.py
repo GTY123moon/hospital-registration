@@ -194,6 +194,41 @@ class RecommendationServiceTests(SimpleTestCase):
         self.assertIsNone(
             medical_kg.resolve_dept_path('声音嘶哑', '消化内科'))
 
+    def test_every_department_has_colloquial_anchor(self):
+        # 每条：患者口语主诉 + 应落位的本院科室名（覆盖全部启用临床科室）
+        cases = [
+            ('烧心反酸', '消化内科'),
+            ('腰疼关节痛', '骨科'),
+            ('头晕失眠', '神经内科'),
+            ('声音沙哑', '耳鼻咽喉科'),
+            ('心慌胸闷', '心血管内科'),
+            ('咳嗽咳痰', '呼吸内科'),
+            ('血糖高', '内分泌科'),
+            ('尿频尿急尿痛', '泌尿外科'),
+            ('痛经月经不调', '妇科'),
+            ('看不清眼睛红', '眼科'),
+            ('牙疼牙龈出血', '口腔科'),
+            ('痘痘湿疹', '皮肤科'),
+            ('孩子尿床', '儿科'),
+            ('阑尾炎疝气', '普外科'),
+        ]
+        for text, dept_name in cases:
+            symptoms = medical_kg.extract_positive_symptoms(text)
+            self.assertTrue(symptoms, f'未抽取到症状：{text}')
+            anchored = [
+                s for s in symptoms
+                if medical_kg.resolve_dept_path(s, dept_name)
+            ]
+            self.assertTrue(
+                anchored, f'{text} 未能锚定到 {dept_name}（症状={symptoms}）')
+
+    def test_generic_terms_do_not_overmatch_surgery(self):
+        # “普外”锚点不能用过宽的“外科”，否则会误命中泌尿外科
+        self.assertFalse(
+            medical_kg.resolve_dept_path('阑尾炎', '泌尿外科'))
+        self.assertTrue(
+            medical_kg.resolve_dept_path('阑尾炎', '普外科'))
+
 
 # ---------------------------------------------------------------------------
 # 医生—时段推荐服务测试（core.doctor_recommendation_service，实验第 8 项）
