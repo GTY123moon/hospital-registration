@@ -57,7 +57,9 @@
         border: none;
         padding: 10px 20px;
         border-radius: 6px;
-        opacity: 0.6;
+        opacity: 1;
+        text-decoration: none;
+        cursor: pointer;
     }
 </style>
 
@@ -82,7 +84,7 @@
         <span>{{ slot.reg_type }}门诊</span>
         <span class="quota">剩余 {{ slot.remaining_quota }} 号</span>
         <span class="fee">¥{{ slot.fee }}</span>
-        <button class="reserve-btn" disabled>预约挂号（待接入）</button>
+        <a class="reserve-btn" href="{% url 'accounts:booking' slot.slot_id %}">预约挂号</a>
     </div>
 </div>
 {% empty %}

@@ -1,0 +1,56 @@
+{% extends 'accounts/base.html' %}
+
+{% block title %}预约结果{% endblock %}
+{% block crumb %}预约挂号 / 预约结果{% endblock %}
+{% block tab %}预约结果{% endblock %}
+
+{% block main %}
+<div style="max-width:680px;
+            margin:40px auto;
+            background:white;
+            padding:36px;
+            border-radius:12px;
+            text-align:center;
+            border:1px solid #e2e8f0;">
+
+    {% if success %}
+    <div style="font-size:56px;color:#22a865;">✓</div>
+    <h2 style="color:#16805d;">预约挂号成功</h2>
+    <p>您的预约记录已保存。</p>
+    <div style="text-align:left;
+                background:#f5f7fa;
+                padding:24px;
+                border-radius:8px;
+                line-height:2.2;
+                margin:24px 0;">
+        <div>挂号单号：{{ appointment.order_no }}</div>
+        <div>预约医生：{{ doctor_name }}</div>
+        <div>就诊科室：{{ appointment.dept.dept_name }}</div>
+        <div>就诊日期：{{ appointment.visit_date|date:"Y-m-d" }}</div>
+        <div>就诊时段：{{ appointment.period }}</div>
+        <div>就诊序号：{{ appointment.queue_no }}</div>
+        <div>挂号费用：¥{{ appointment.fee }}</div>
+        <div>预约状态：{{ appointment.status }}</div>
+    </div>
+    {% else %}
+    <div style="font-size:56px;color:#d97706;">!</div>
+    <h2>预约未成功</h2>
+    <p>{{ message }}</p>
+    {% endif %}
+
+    <a href="{% url 'accounts:departments' %}"
+       style="display:inline-block;
+              background:#1685b8;
+              color:white;
+              padding:12px 24px;
+              border-radius:6px;
+              text-decoration:none;">
+        返回预约挂号
+    </a>
+    <a href="{% url 'accounts:dashboard' %}"
+       style="display:inline-block;
+              padding:12px 24px;">
+        返回首页
+    </a>
+</div>
+{% endblock %}

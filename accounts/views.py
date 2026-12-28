@@ -8,12 +8,14 @@ from django.db import transaction
 from django.shortcuts import render, redirect
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from core.models import (
     SysUser, Patient, Doctor, Admin,
-    Department, ScheduleSlot
+    Department, ScheduleSlot, Appointment
 )
 from core.log_service import write_log
+from core.booking_service import create_appointment, BookingError
 
 
 # 职工角色（医生 / 管理员）内部密钥登录口径：工作账号沿用手机号，
@@ -396,3 +398,64 @@ def schedules_view(request, dept_id):
         'department': department,
         'schedules': schedule_list,
     })
+
+
+# ---------------------------------------------------------------------------
+# 预约确认 / 提交预约
+# ---------------------------------------------------------------------------
+
+def booking_view(request, slot_id):
+    """预约确认页面。"""
+    patient = _current_patient(request)
+    if not patient:
+        return redirect('accounts:login')
+
+    slot = ScheduleSlot.objects.filter(
+        slot_id=slot_id,
+        status=1,
+        remaining_quota__gt=0,
+        work_date__gt=timezone.localdate()
+    ).select_related('doctor', 'dept').first()
+
+    if not slot:
+        return redirect('accounts:departments')
+
+    return render(request, 'accounts/booking.html', {
+        'patient': patient,
+        'patient_name': _user_name(patient.patient_id),
+        'slot': slot,
+        'doctor_name': _user_name(slot.doctor_id),
+    })
+
+
+@require_POST
+def booking_submit_view(request, slot_id):
+    """提交预约挂号。"""
+    patient = _current_patient(request)
+    if not patient:
+        return redirect('accounts:login')
+
+    try:
+        appointment = create_appointment(
+            patient_id=patient.patient_id,
+            slot_id=slot_id
+        )
+    except BookingError as exc:
+        return render(
+            request,
+            'accounts/booking_result.html',
+            {
+                'success': False,
+                'message': str(exc),
+            }
+        )
+
+    return render(
+        request,
+        'accounts/booking_result.html',
+        {
+            'success': True,
+            'appointment': appointment,
+            'doctor_name': _user_name(appointment.doctor_id),
+        }
+    )
