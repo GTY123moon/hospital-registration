@@ -6,7 +6,7 @@
 """
 from unittest.mock import patch
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TransactionTestCase
 
 from core import ai_service
 
@@ -391,4 +391,250 @@ class DoctorRecommendViewGuardTests(SimpleTestCase):
             resp = account_views.ai_doctor_recommend_view(req)
         self.assertEqual(resp.status_code, 302)
         self.assertIn('login', resp.url)
+
+
+# ---------------------------------------------------------------------------
+# AI 预问诊服务测试（core.pre_assessment_service，实验第 10 项）
+# 纯逻辑部分用 SimpleTestCase 注入假依赖；写库与权限部分用 TransactionTestCase。
+# ---------------------------------------------------------------------------
+import datetime
+from unittest.mock import patch
+from django.utils import timezone
+
+from core import pre_assessment_service as pas
+
+
+_DEPT_RESULT = {
+    'results': [{'dept_id': 1, 'dept_name': '消化内科'}],
+    'risk': {'level': '中低危', 'matched': None, 'notice': ''},
+    'symptoms': ['反酸', '腹胀'],
+}
+
+
+class PreAssessmentReportBuildTests(SimpleTestCase):
+    """报告生成：远程优先、异常/未配置降级、缺失不编造、空主诉校验。"""
+
+    def setUp(self):
+        # 隔离分级与科室推荐的外部依赖，避免联网 / 加载语义模型
+        self.patchers = [
+            patch('core.pre_assessment_service.recommend_dept', return_value=_DEPT_RESULT),
+            patch('core.ai_service.chat_completion', return_value=None),
+        ]
+        for p in self.patchers:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_remote_success_uses_remote_result(self):
+        with patch('core.pre_assessment_service.is_configured', return_value=True), \
+             patch('core.pre_assessment_service.chat_completion', return_value=(
+                 '{"chief_complaint": "反酸腹胀", "present_illness": "饭后明显两周", '
+                 '"allergy_history": "无", "past_history": "胃炎病史", '
+                 '"ai_summary": "反酸腹胀待查"}')):
+            built = pas.build_report({
+                'chief_complaint': '反酸、饭后腹胀',
+                'present_illness': '大约两周，饭后明显',
+                'allergy_history': '无',
+                'past_history': '胃炎病史',
+            })
+        self.assertEqual(built['source'], pas.provider_label())
+        self.assertEqual(built['fields']['ai_summary'], '反酸腹胀待查')
+        self.assertEqual(built['fields']['matched_dept'], '消化内科')
+
+    def test_malformed_json_falls_back_local(self):
+        with patch('core.pre_assessment_service.is_configured', return_value=True), \
+             patch('core.pre_assessment_service.chat_completion', return_value='不是合法JSON'):
+            built = pas.build_report({
+                'chief_complaint': '反酸腹胀',
+                'present_illness': '饭后明显',
+                'allergy_history': '',
+                'past_history': '',
+            })
+        self.assertEqual(built['source'], '本地规则降级')
+        self.assertEqual(built['fields']['chief_complaint'], '反酸腹胀')
+        self.assertEqual(built['fields']['allergy_history'], pas.MISSING)
+
+    def test_not_configured_falls_back_local(self):
+        with patch('core.pre_assessment_service.is_configured', return_value=False):
+            built = pas.build_report({'chief_complaint': '咳嗽两天'})
+        self.assertEqual(built['source'], '本地规则降级')
+        self.assertIn('咳嗽两天', built['fields']['chief_complaint'])
+
+    def test_missing_fields_not_fabricated(self):
+        # 远程只回主诉，其余留空：回填原始陈述，缺失项标未提供，不补造
+        with patch('core.pre_assessment_service.is_configured', return_value=True), \
+             patch('core.pre_assessment_service.chat_completion', return_value=(
+                 '{"chief_complaint": "胸闷", "ai_summary": "胸闷待查"}')):
+            built = pas.build_report({
+                'chief_complaint': '胸闷心悸',
+                'present_illness': '',
+                'allergy_history': '',
+                'past_history': '',
+            })
+        f = built['fields']
+        self.assertEqual(f['present_illness'], pas.MISSING)
+        self.assertEqual(f['allergy_history'], pas.MISSING)
+        self.assertEqual(f['past_history'], pas.MISSING)
+
+    def test_empty_chief_complaint_rejected(self):
+        with self.assertRaises(pas.PreAssessmentError):
+            pas.build_report({'chief_complaint': '   ', 'present_illness': 'x'})
+
+
+class PreAssessmentDbTests(TransactionTestCase):
+    """写库与权限：本人有效预约可提交；终态/过期/非本人/已复核拒绝；一对一。
+
+    业务表 ``managed=False``，Django 测试库不会自动建表，这里按外键依赖顺序
+       用 schema_editor 手动建出所需表，仅服务于测试，不影响真实库结构。
+       使用 TransactionTestCase：MySQL 不允许在事务内执行 DDL，其 setUpClass
+       不在事务包裹中，可安全建表。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        import re
+        from pathlib import Path
+        from django.db import connection
+        sql_file = (Path(__file__).resolve().parent.parent / 'docs' / 'sql'
+                    / 'create_tables_reg.sql')
+        text = sql_file.read_text(encoding='utf-8')
+        stmts = re.findall(r'CREATE TABLE.*?;', text, re.S)
+        with connection.cursor() as cur:
+            cur.execute('SET FOREIGN_KEY_CHECKS = 0')
+            for stmt in stmts:
+                cur.execute(stmt)
+            cur.execute('SET FOREIGN_KEY_CHECKS = 1')
+
+    def setUp(self):
+        from django.db import connection
+        from core.models import (SysUser, Patient, Department, Doctor,
+                                 ScheduleSlot, Appointment)
+        self.SysUser, self.Patient = SysUser, Patient
+        self.Department, self.Doctor = Department, Doctor
+        self.ScheduleSlot, self.Appointment = ScheduleSlot, Appointment
+
+        # TransactionTestCase 不回滚事务，逐用例清表并重置自增计数，
+        # 避免下一个用例再插入显式主键时撞自增序列。
+        with connection.cursor() as cur:
+            cur.execute('SET FOREIGN_KEY_CHECKS = 0')
+            for t in ('operation_log', 'pre_assessment', 'appointment',
+                      'schedule_slot', 'doctor', 'patient', 'admin',
+                      'sys_user', 'department'):
+                cur.execute(f'TRUNCATE TABLE `{t}`')
+            cur.execute('SET FOREIGN_KEY_CHECKS = 1')
+
+        self.tomorrow = datetime.date.today() + datetime.timedelta(days=1)
+        self.yesterday = datetime.date.today() - datetime.timedelta(days=1)
+
+        self.Department.objects.create(
+            dept_id=1, dept_name='消化内科', alias='', description='',
+            disease_keywords='反酸,腹胀', status=1, created_at=timezone.now())
+        self.SysUser.objects.create(
+            user_id=201, name='陈医生', phone='20000201', password='x',
+            role_type=2, status=1)
+        self.Doctor.objects.create(
+            doctor_id=201, dept_id=1, title='主任医师', skill='反酸腹胀',
+            work_status=1, gender='男', is_expert=1)
+        self._make_patient(101, '王芳')
+        self._make_patient(102, '李强')
+
+        self.slot = self.ScheduleSlot.objects.create(
+            slot_id=101, doctor_id=201, dept_id=1, work_date=self.tomorrow,
+            period='上午', reg_type='普通', total_quota=25, booked_qty=1,
+            remaining_quota=24, fee=20, status=1, created_at=timezone.now())
+        self.appt = self.Appointment.objects.create(
+            appointment_id=101, order_no='REG00000000000000000000000000101',
+            patient_id=101, doctor_id=201, dept_id=1, slot_id=101,
+            visit_date=self.tomorrow, period='上午', reg_type='普通',
+            queue_no=1, fee=20, status='预约', created_at=timezone.now())
+
+        # 隔离外部依赖：分级本地、科室推荐固定、远程结构化降级本地
+        self.patches = [
+            patch('core.pre_assessment_service.recommend_dept', return_value=_DEPT_RESULT),
+            patch('core.ai_service.chat_completion', return_value=None),
+            patch('core.pre_assessment_service.chat_completion', return_value=None),
+        ]
+        for p in self.patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def _make_patient(self, uid, name):
+        self.SysUser.objects.create(
+            user_id=uid, name=name, phone=f'10000{uid}', password='x',
+            role_type=1, status=1)
+        self.Patient.objects.create(
+            patient_id=uid, id_card_no=f'1201021990010{uid:03d}',
+            gender='女', age=28, allergy='无', address='天津',
+            medical_history='无', medical_no=f'M{uid:05d}',
+            created_at=timezone.now())
+
+    def _raw(self, chief='反酸、饭后腹胀', **kw):
+        raw = {'chief_complaint': chief, 'present_illness': '饭后明显',
+               'allergy_history': '无', 'past_history': '胃炎病史'}
+        raw.update(kw)
+        return raw
+
+    def _slot_counts(self):
+        s = self.ScheduleSlot.objects.get(slot_id=101)
+        return s.booked_qty, s.remaining_quota
+
+    def test_submit_creates_report_and_slot_unchanged(self):
+        before = self._slot_counts()
+        report = pas.submit_or_update(101, 101, self._raw())
+        self.assertIsNotNone(report.pre_id)
+        self.assertEqual(report.appointment_id, 101)
+        self.assertEqual(report.chief_complaint, '反酸、饭后腹胀')
+        self.assertEqual(report.review_result, None)
+        # 预问诊不扣减 / 恢复号源
+        self.assertEqual(self._slot_counts(), before)
+
+    def test_other_patient_cannot_submit(self):
+        with self.assertRaises(pas.PreAssessmentError):
+            pas.submit_or_update(102, 101, self._raw())
+
+    def test_closed_appointment_rejected(self):
+        for status in ('已取消', '已就诊', '爽约'):
+            self.appt.status = status
+            self.appt.save(update_fields=['status'])
+            with self.assertRaises(pas.PreAssessmentError):
+                pas.submit_or_update(101, 101, self._raw())
+            self.appt.status = '预约'
+            self.appt.save(update_fields=['status'])
+
+    def test_expired_appointment_rejected(self):
+        self.appt.visit_date = self.yesterday
+        self.appt.save(update_fields=['visit_date'])
+        with self.assertRaises(pas.PreAssessmentError):
+            pas.submit_or_update(101, 101, self._raw())
+
+    def test_duplicate_submit_keeps_single_report(self):
+        pas.submit_or_update(101, 101, self._raw())
+        pas.submit_or_update(101, 101, self._raw(chief='咳嗽两天'))
+        from core.models import PreAssessment
+        self.assertEqual(PreAssessment.objects.filter(appointment_id=101).count(), 1)
+        self.assertEqual(PreAssessment.objects.get(appointment_id=101).chief_complaint, '咳嗽两天')
+
+    def test_unreviewed_report_can_update(self):
+        pas.submit_or_update(101, 101, self._raw(chief='反酸腹胀'))
+        report = pas.submit_or_update(101, 101, self._raw(chief='反酸加重'))
+        self.assertEqual(report.chief_complaint, '反酸加重')
+        self.assertIsNone(report.review_result)
+
+    def test_reviewed_report_cannot_overwrite(self):
+        report = pas.submit_or_update(101, 101, self._raw())
+        report.review_result = '已采纳'
+        report.save(update_fields=['review_result'])
+        with self.assertRaises(pas.PreAssessmentError):
+            pas.submit_or_update(101, 101, self._raw(chief='被覆盖的主诉'))
+
+    def test_cancelled_report_history_kept(self):
+        pas.submit_or_update(101, 101, self._raw())
+        self.appt.status = '已取消'
+        self.appt.save(update_fields=['status'])
+        from core.models import PreAssessment
+        self.assertTrue(PreAssessment.objects.filter(appointment_id=101).exists())
+
+    def test_invalid_patient_rejected(self):
+        with self.assertRaises(pas.PreAssessmentError):
+            pas.submit_or_update(999, 101, self._raw())
 

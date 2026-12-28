@@ -174,8 +174,17 @@
             <div>取消时间：{{ item.cancel_time|date:"Y-m-d H:i" }}</div>
             {% endif %}
         </div>
-        {% if item.can_cancel %}
+        {% if item.can_cancel or item.has_report or item.can_pre_assess %}
         <div class="appointment-actions">
+            {% if item.has_report %}
+            <a href="{% url 'accounts:pre_assessment_detail' item.appointment_id %}"
+               class="reschedule-btn">查看预问诊报告</a>
+            {% endif %}
+            {% if item.can_pre_assess %}
+            <a href="{% url 'accounts:pre_assessment' item.appointment_id %}"
+               class="reschedule-btn">{% if item.has_report %}修改预问诊{% else %}开始 AI 预问诊{% endif %}</a>
+            {% endif %}
+            {% if item.can_cancel %}
             <a href="{% url 'accounts:reschedule' item.appointment_id %}"
                class="reschedule-btn">修改预约</a>
             <form method="post"
@@ -184,6 +193,7 @@
                 {% csrf_token %}
                 <button type="submit" class="cancel-btn">取消预约</button>
             </form>
+            {% endif %}
         </div>
         {% endif %}
     </div>

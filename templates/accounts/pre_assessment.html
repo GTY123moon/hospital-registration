@@ -1,0 +1,92 @@
+{% extends 'accounts/base.html' %}
+
+{% block title %}AI 预问诊 · 门诊预约挂号系统{% endblock %}
+{% block crumb %}我的预约 / AI 预问诊{% endblock %}
+{% block tab %}预问诊{% endblock %}
+
+{% block main %}
+<style>
+    .pre-card { max-width: 860px; margin: 24px auto; background: #fff;
+        border: 1px solid #e2e8f0; border-radius: 12px; padding: 28px; }
+    .pre-meta { color: #475569; line-height: 1.9; font-size: 14px; }
+    .step { margin-top: 22px; }
+    .step-label { font-weight: 600; color: #173b50; margin-bottom: 8px; }
+    .step-tip { color: #64748b; font-size: 13px; margin-bottom: 6px; }
+    .form-textarea { width: 100%; min-height: 72px; border: 1px solid #dce5eb;
+        border-radius: 8px; padding: 12px; font-size: 14px; font-family: inherit;
+        resize: vertical; box-sizing: border-box; }
+    .pre-tip { background: #fff8e8; color: #92702c; border-radius: 8px;
+        padding: 12px 16px; margin: 16px 0; font-size: 13px; line-height: 1.7; }
+    .pre-locked { background: #f1f5f9; color: #64748b; border-radius: 8px;
+        padding: 16px; margin: 16px 0; line-height: 1.8; }
+    .disclaimer { margin-top: 22px; color: #94a3b8; font-size: 12px; line-height: 1.7; }
+</style>
+
+<div class="pre-card">
+    <h2>AI 预问诊 · 病史信息采集</h2>
+    <div class="pre-meta">
+        就诊科室：{{ appointment.dept.dept_name }} ｜ 接诊医生：{{ doctor_name }}<br>
+        就诊日期：{{ appointment.visit_date|date:"Y-m-d" }} ｜ 时段：{{ appointment.period }}
+    </div>
+
+    {% if error %}
+    <div class="form-error">{{ error }}</div>
+    {% endif %}
+
+    {% if state.closed %}
+    <div class="pre-locked">该预约已结束，历史预问诊报告可保留查看，不能再填写或修改。</div>
+    {% elif state.expired %}
+    <div class="pre-locked">就诊当天或已过期的预约不能再填写预问诊。</div>
+    {% elif state.reviewed %}
+    <div class="pre-locked">本报告已被医生复核，不能再覆盖；如需补充，请在面诊时告知医生。</div>
+    {% else %}
+
+    <div class="pre-tip">
+        请按步骤填写本次就诊的相关情况。以下内容仅用于生成结构化病史供医生接诊参考，
+        未填写的项目将标注「未提供」，系统不会替您编造病史；请核对后再提交。
+    </div>
+
+    <form method="post">
+        {% csrf_token %}
+
+        <div class="step">
+            <div class="step-label">1. 主诉（主要症状）</div>
+            <div class="step-tip">请描述本次最主要的不适，如：最近经常反酸、饭后腹胀。</div>
+            <textarea class="form-textarea" name="chief_complaint" required
+                      placeholder="本次就诊的主要症状">{{ form.chief_complaint|default:'' }}</textarea>
+        </div>
+
+        <div class="step">
+            <div class="step-label">2. 现病史（持续时间与伴随情况）</div>
+            <div class="step-tip">症状出现多久了？有没有加重、缓解或其他伴随表现？</div>
+            <textarea class="form-textarea" name="present_illness"
+                      placeholder="如：大约两周，饭后比较明显，无恶心呕吐。">{{ form.present_illness|default:'' }}</textarea>
+        </div>
+
+        <div class="step">
+            <div class="step-label">3. 过敏史</div>
+            <div class="step-tip">是否有已知药物或食物过敏史；没有则填「无」。</div>
+            <textarea class="form-textarea" name="allergy_history"
+                      placeholder="如：青霉素、花粉、海鲜过敏；无则填“无”。">{{ form.allergy_history|default:'' }}</textarea>
+        </div>
+
+        <div class="step">
+            <div class="step-label">4. 既往史</div>
+            <div class="step-tip">既往疾病、手术经历或长期慢性病；没有则填「无」。</div>
+            <textarea class="form-textarea" name="past_history"
+                      placeholder="如：既往有胃炎病史；无则填“无”。">{{ form.past_history|default:'' }}</textarea>
+        </div>
+
+        <div class="form-actions" style="margin-top:24px;">
+            <button class="btn-primary" type="submit">生成预问诊报告</button>
+            <a class="btn-secondary" href="{% url 'accounts:dashboard' %}">返回工作台</a>
+        </div>
+    </form>
+    {% endif %}
+
+    <p class="disclaimer">
+        说明：预问诊由 AI 对您填写的原话做结构化整理，仅作为医生接诊前的参考，
+        不构成诊断、用药或治疗意见；最终判断以医生面诊为准。
+    </p>
+</div>
+{% endblock %}

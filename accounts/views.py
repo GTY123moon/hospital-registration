@@ -4,6 +4,8 @@
 课设演示阶段密码按明文比对；生产环境应使用密码哈希。
 """
 
+import json
+
 from django.db import transaction
 from django.db.models import F
 from django.shortcuts import render, redirect
@@ -14,7 +16,7 @@ from django.views.decorators.http import require_POST, require_http_methods
 
 from core.models import (
     SysUser, Patient, Doctor, Admin,
-    Department, ScheduleSlot, Appointment
+    Department, ScheduleSlot, Appointment, PreAssessment
 )
 from core.log_service import write_log
 from core.booking_service import (
@@ -22,6 +24,9 @@ from core.booking_service import (
 )
 from core.recommendation_service import recommend
 from core.doctor_recommendation_service import recommend_doctors
+from core.pre_assessment_service import (
+    PreAssessmentError, submit_or_update, get_my_report, MISSING
+)
 
 
 # 职工角色（医生 / 管理员）内部密钥登录口径：工作账号沿用手机号，
@@ -261,8 +266,23 @@ def dashboard_view(request):
         'dept', 'doctor'
     ).order_by('-created_at', '-appointment_id')
 
+    # 批量取这些预约的预问诊报告，避免逐条查库
+    report_map = {
+        r.appointment_id: r
+        for r in PreAssessment.objects.filter(
+            appointment_id__in=[a.appointment_id for a in appointments]
+        )
+    }
+
     appointment_list = []
     for appointment in appointments:
+        report = report_map.get(appointment.appointment_id)
+        reviewed = bool(report and report.review_result)
+        can_pre_assess = (
+            appointment.status in ('预约', '已取号')
+            and appointment.visit_date > timezone.localdate()
+            and not reviewed
+        )
         appointment_list.append({
             'appointment_id': appointment.appointment_id,
             'order_no': appointment.order_no,
@@ -276,6 +296,10 @@ def dashboard_view(request):
             'status': appointment.status,
             'cancel_time': appointment.cancel_time,
             'created_at': appointment.created_at,
+            # 预问诊：是否已有报告 / 是否已被医生复核 / 是否可填写或修改
+            'has_report': report is not None,
+            'reviewed': reviewed,
+            'can_pre_assess': can_pre_assess,
             # 只有未来日期且处于预约状态才可以取消
             'can_cancel': (
                 appointment.status == '预约'
@@ -709,4 +733,123 @@ def ai_doctor_recommend_view(request):
         request,
         'accounts/ai_doctor_recommend.html',
         {'result': result, 'symptom': symptom, 'dept_id': dept_id}
+    )
+
+
+# ---------------------------------------------------------------------------
+# AI 预问诊与结构化病史采集（实验第 10 项）
+# ---------------------------------------------------------------------------
+
+def _my_appointment(patient, appointment_id):
+    """取本人名下预约，带科室、医生关联；不存在返回 None。"""
+    return Appointment.objects.filter(
+        appointment_id=appointment_id,
+        patient_id=patient.patient_id
+    ).select_related('dept', 'doctor').first()
+
+
+def _pre_report_state(appointment, report):
+    """汇总预约与报告的可编辑 / 复核状态，供页面与视图共用。"""
+    closed = appointment.status in ('已取消', '已就诊', '爽约')
+    expired = appointment.visit_date <= timezone.localdate()
+    reviewed = bool(report and report.review_result)
+    can_edit = (
+        not closed and not expired and not reviewed
+        and appointment.status in ('预约', '已取号')
+    )
+    return {'closed': closed, 'expired': expired, 'reviewed': reviewed,
+            'can_edit': can_edit}
+
+
+@require_http_methods(['GET', 'POST'])
+def pre_assessment_view(request, appointment_id):
+    """填写 / 修改预问诊病史，生成并保存结构化报告。
+
+    主诉等病史只通过 POST 提交；报告仅关联本人有效预约，已复核后不可覆盖。
+    """
+    patient = _current_patient(request)
+    if not patient:
+        return redirect('accounts:login')
+
+    appointment = _my_appointment(patient, appointment_id)
+    if not appointment:
+        messages.error(request, '预约不存在或无权操作')
+        return redirect('accounts:dashboard')
+
+    report = get_my_report(patient.patient_id, appointment_id)
+    state = _pre_report_state(appointment, report)
+    doctor_name = _user_name(appointment.doctor_id)
+
+    raw_fields = ['chief_complaint', 'present_illness', 'allergy_history', 'past_history']
+
+    if request.method == 'POST':
+        if not state['can_edit']:
+            messages.error(request, '当前预约不能填写或修改预问诊报告')
+            return redirect('accounts:pre_assessment_detail',
+                            appointment_id=appointment_id)
+
+        raw = {key: request.POST.get(key, '') for key in raw_fields}
+        try:
+            report = submit_or_update(patient.patient_id, appointment_id, raw)
+            messages.success(request, '预问诊报告已生成，待医生复核。')
+            return redirect('accounts:pre_assessment_detail',
+                            appointment_id=appointment_id)
+        except PreAssessmentError as exc:
+            messages.error(request, str(exc))
+            return render(
+                request,
+                'accounts/pre_assessment.html',
+                {
+                    'appointment': appointment, 'report': report,
+                    'form': raw, 'state': state, 'error': str(exc),
+                    'doctor_name': doctor_name,
+                })
+
+    # GET：已有报告时回填原话，便于患者核对后修改
+    form = {}
+    if report:
+        for key in raw_fields:
+            value = getattr(report, key)
+            form[key] = '' if value == MISSING else (value or '')
+
+    return render(
+        request,
+        'accounts/pre_assessment.html',
+        {
+            'appointment': appointment, 'report': report,
+            'form': form, 'state': state, 'error': None,
+            'doctor_name': doctor_name,
+        }
+    )
+
+
+def pre_assessment_detail_view(request, appointment_id):
+    """查看本人预约的预问诊报告（含结构化病史、摘要与复核状态）。"""
+    patient = _current_patient(request)
+    if not patient:
+        return redirect('accounts:login')
+
+    appointment = _my_appointment(patient, appointment_id)
+    if not appointment:
+        messages.error(request, '预约不存在或无权操作')
+        return redirect('accounts:dashboard')
+
+    report = get_my_report(patient.patient_id, appointment_id)
+    state = _pre_report_state(appointment, report)
+
+    meta = None
+    if report and report.structured_report:
+        try:
+            meta = json.loads(report.structured_report)
+        except (json.JSONDecodeError, TypeError):
+            meta = None
+
+    return render(
+        request,
+        'accounts/pre_assessment_detail.html',
+        {
+            'appointment': appointment, 'report': report,
+            'meta': meta, 'state': state,
+            'doctor_name': _user_name(appointment.doctor_id),
+        }
     )

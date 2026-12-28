@@ -1,0 +1,107 @@
+{% extends 'accounts/base.html' %}
+
+{% block title %}预问诊报告 · 门诊预约挂号系统{% endblock %}
+{% block crumb %}我的预约 / 预问诊报告{% endblock %}
+{% block tab %}预问诊{% endblock %}
+
+{% block main %}
+<style>
+    .pre-card { max-width: 860px; margin: 24px auto; background: #fff;
+        border: 1px solid #e2e8f0; border-radius: 12px; padding: 28px; }
+    .report-meta { color: #475569; line-height: 1.9; font-size: 14px; }
+    .report-row { display: grid; grid-template-columns: 120px 1fr; gap: 12px;
+        padding: 14px 0; border-bottom: 1px solid #eef2f6; line-height: 1.8; }
+    .report-row .k { color: #64748b; font-size: 14px; }
+    .report-row .v { color: #173b50; font-size: 14px; }
+    .report-summary { background: #f6f9fc; border-radius: 10px; padding: 16px;
+        margin-top: 16px; line-height: 1.8; color: #173b50; }
+    .state-badge { display: inline-block; padding: 5px 12px; border-radius: 5px;
+        font-size: 13px; }
+    .state-pending { background: #fff8e8; color: #92702c; }
+    .state-accept { background: #e6f6ed; color: #16805d; }
+    .state-fix { background: #eef4f8; color: #527187; }
+    .state-reject { background: #f1f5f9; color: #64748b; }
+    .source-tip { color: #64748b; font-size: 13px; margin-top: 10px; }
+    .disclaimer { margin-top: 22px; color: #94a3b8; font-size: 12px; line-height: 1.7; }
+    .empty-tip { color: #64748b; padding: 16px 4px; }
+</style>
+
+<div class="pre-card">
+    <h2>预问诊报告</h2>
+    <div class="report-meta">
+        就诊科室：{{ appointment.dept.dept_name }} ｜ 接诊医生：{{ doctor_name }}<br>
+        就诊日期：{{ appointment.visit_date|date:"Y-m-d" }} ｜ 时段：{{ appointment.period }}
+    </div>
+
+    {% if report %}
+    <div style="margin-top:16px;">
+        {% if report.review_result == '已采纳' %}
+        <span class="state-badge state-accept">医生已采纳</span>
+        {% elif report.review_result == '已修正' %}
+        <span class="state-badge state-fix">医生已修正</span>
+        {% elif report.review_result == '已否决' %}
+        <span class="state-badge state-reject">医生已否决</span>
+        {% else %}
+        <span class="state-badge state-pending">待医生复核</span>
+        {% endif %}
+    </div>
+
+    <div class="report-row">
+        <div class="k">主诉</div><div class="v">{{ report.chief_complaint }}</div>
+    </div>
+    <div class="report-row">
+        <div class="k">现病史</div><div class="v">{{ report.present_illness }}</div>
+    </div>
+    <div class="report-row">
+        <div class="k">过敏史</div><div class="v">{{ report.allergy_history }}</div>
+    </div>
+    <div class="report-row">
+        <div class="k">既往史</div><div class="v">{{ report.past_history }}</div>
+    </div>
+    {% if report.matched_dept %}
+    <div class="report-row">
+        <div class="k">推荐科室</div><div class="v">{{ report.matched_dept }}</div>
+    </div>
+    {% endif %}
+    <div class="report-row">
+        <div class="k">风险提示</div><div class="v">{{ report.risk_level }}</div>
+    </div>
+
+    <div class="report-summary">
+        <div class="k" style="color:#64748b;font-size:13px;margin-bottom:6px;">AI 病史摘要</div>
+        {{ report.ai_summary }}
+    </div>
+
+    {% if report.review_comment %}
+    <div class="report-row">
+        <div class="k">复核意见</div><div class="v">{{ report.review_comment }}</div>
+    </div>
+    {% endif %}
+
+    <div class="source-tip">
+        报告生成方式：{{ meta.source|default:'本地规则降级' }}
+        （结构化病史由 AI 整理患者原话，未填写项标注「未提供」）。
+    </div>
+
+    <div class="form-actions" style="margin-top:24px;">
+        {% if state.can_edit %}
+        <a class="btn-primary" href="{% url 'accounts:pre_assessment' appointment.appointment_id %}">修改预问诊</a>
+        {% endif %}
+        <a class="btn-secondary" href="{% url 'accounts:dashboard' %}">返回工作台</a>
+    </div>
+    {% else %}
+    <p class="empty-tip">该预约还没有预问诊报告。</p>
+    <div class="form-actions">
+        {% if state.can_edit %}
+        <a class="btn-primary" href="{% url 'accounts:pre_assessment' appointment.appointment_id %}">开始 AI 预问诊</a>
+        {% endif %}
+        <a class="btn-secondary" href="{% url 'accounts:dashboard' %}">返回工作台</a>
+    </div>
+    {% endif %}
+
+    <p class="disclaimer">
+        说明：本报告为接诊前辅助整理材料，不构成诊断、用药或治疗意见；风险提示仅为辅助警示，
+        未触发警示不代表没有医疗风险，最终以医生面诊与检查结果为准。
+    </p>
+</div>
+{% endblock %}

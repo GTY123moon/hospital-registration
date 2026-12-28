@@ -33,4 +33,9 @@ urlpatterns = [
     path('ai-recommend/', views.ai_recommend_view, name='ai_recommend'),
     # AI 医生—时段推荐（第 8 项）
     path('ai-recommend/doctors/', views.ai_doctor_recommend_view, name='ai_doctor_recommend'),
+    # AI 预问诊与结构化病史采集（第 10 项）
+    path('appointments/<int:appointment_id>/pre-assessment/',
+         views.pre_assessment_view, name='pre_assessment'),
+    path('appointments/<int:appointment_id>/pre-assessment/detail/',
+         views.pre_assessment_detail_view, name='pre_assessment_detail'),
 ]
