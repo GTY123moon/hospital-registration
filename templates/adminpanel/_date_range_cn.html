@@ -1,0 +1,99 @@
+{# 日期区间控件：输入框本体透明、只显示文字层与日历图标，聚焦/点击都不再露出 yyyy / mm / 日 原生占位 #}
+<div class="date-range">
+    <div class="date-field{% if from_value %} has-value{% endif %}">
+        <input type="date" name="{{ from_name|default:'date_from' }}" value="{{ from_value }}" aria-label="起始日期">
+        <span class="date-ghost">{% if from_value %}{{ from_value }}{% else %}年/月/日{% endif %}</span>
+        <span class="date-ico" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="17" rx="2"></rect><path d="M16 2v4M8 2v4M3 9.5h18"></path></svg></span>
+    </div>
+    <span class="date-sep">至</span>
+    <div class="date-field{% if to_value %} has-value{% endif %}">
+        <input type="date" name="{{ to_name|default:'date_to' }}" value="{{ to_value }}" aria-label="结束日期">
+        <span class="date-ghost">{% if to_value %}{{ to_value }}{% else %}年/月/日{% endif %}</span>
+        <span class="date-ico" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="17" rx="2"></rect><path d="M16 2v4M8 2v4M3 9.5h18"></path></svg></span>
+    </div>
+</div>
+<style>
+    .date-range { display: inline-flex; align-items: center; gap: 8px; vertical-align: middle; }
+    .date-range .date-sep { color: #94a3b8; font-size: 13px; }
+    .date-range .date-field {
+        position: relative; display: inline-block; width: 148px; height: 34px;
+        border: 1px solid #d5dbe3; border-radius: 6px; background: #fff;
+    }
+    .date-range .date-field:focus-within {
+        border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, .12);
+    }
+    /* 原生输入整体透明覆盖在盒子上：文字与占位都不可见，只保留点击与键盘能力 */
+    .date-range .date-field input[type="date"] {
+        position: absolute; inset: 0; width: 100%; height: 100%;
+        margin: 0; padding: 0; border: 0; background: transparent;
+        opacity: 0; cursor: pointer;
+    }
+    .date-range .date-field input[type="date"]::-webkit-datetime-edit,
+    .date-range .date-field input[type="date"]::-webkit-datetime-edit-fields-wrapper,
+    .date-range .date-field input[type="date"]::-webkit-inner-spin-button,
+    .date-range .date-field input[type="date"]::-webkit-calendar-picker-indicator {
+        opacity: 0;
+    }
+    .date-range .date-ghost {
+        position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
+        font-size: 13px; color: #94a3b8; pointer-events: none; white-space: nowrap;
+    }
+    .date-range .date-field.has-value .date-ghost { color: #1f2937; }
+    .date-range .date-ico {
+        position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+        color: #8a94a3; pointer-events: none; display: inline-flex;
+    }
+    /* 浏览器不支持 showPicker 时退回原生显示，保证仍可选日期 */
+    .date-range .date-field.native-fallback .date-ghost,
+    .date-range .date-field.native-fallback .date-ico { display: none; }
+    .date-range .date-field.native-fallback input[type="date"] {
+        opacity: 1; position: static; width: 146px; height: 32px; padding: 0 8px;
+        font-size: 13px; color: #1f2937;
+    }
+</style>
+<script>
+    (function () {
+        document.querySelectorAll('.date-range .date-field').forEach(function (wrap) {
+            var el = wrap.querySelector('input');
+            var ghost = wrap.querySelector('.date-ghost');
+            if (!el || !ghost) { return; }
+            var hasPicker = typeof el.showPicker === 'function';
+            if (!hasPicker) { wrap.classList.add('native-fallback'); }
+
+            function sync() {
+                var v = el.value;
+                if (!v) {
+                    ghost.textContent = '年/月/日';
+                    wrap.classList.remove('has-value');
+                    return;
+                }
+                wrap.classList.add('has-value');
+                ghost.textContent = v;
+            }
+
+            ['change', 'input', 'blur'].forEach(function (ev) {
+                el.addEventListener(ev, sync);
+            });
+
+            if (hasPicker) {
+                wrap.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    try { el.showPicker(); }
+                    catch (err) {
+                        /* 浏览器拦截时退回原生显示，保证仍能选日期 */
+                        wrap.classList.add('native-fallback');
+                        el.focus();
+                    }
+                });
+                el.addEventListener('keydown', function (e) {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        try { el.showPicker(); }
+                        catch (err) { wrap.classList.add('native-fallback'); }
+                    }
+                });
+            }
+            sync();
+        });
+    })();
+</script>

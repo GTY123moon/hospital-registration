@@ -1,13 +1,19 @@
-"""管理员后台视图：首页概览、日志审计、医生账号管理（骨架）。
+"""管理员后台视图：首页概览、账号管理、操作日志审计回溯与履约/号源统计。
 
+账号口径：sys_user 是唯一账号来源，role_type 为 0 管理员、1 患者、2 医师；
+医生、患者、管理员三张档案子表与 sys_user 共享主键。账号由患者与医师自助注册，
+管理端只做查看、改资料与停用启用，不提供代建账号的入口，停用即收回全部登录权限。
+日志口径：所有写操作统一通过 core.log_service.write_log 落 operation_log，
+日志只增不改，管理端不提供物理删除入口。
+排班口径：管理员按“医师—日期—时段”建号源，同一医师同一天同一时段只允许一条，
+停诊只改号源状态，不动已有预约。
 会话口径：独立槽位 session['staff_admin_id']（兼容旧共享 staff_id + role_type == 0）。
-所有写操作统一通过 core.log_service.write_log 落 operation_log。
 """
 from datetime import datetime, time, timedelta
 from functools import wraps
 
-from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db import IntegrityError, connection, transaction
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -21,14 +27,24 @@ from core.models import (
 from .paging import paginate  # 列表分页（与号源/预约单列表同一套，30 条一页）
 
 ROLE_ADMIN, ROLE_PATIENT, ROLE_DOCTOR = 0, 1, 2
-ROLE_CN = {ROLE_ADMIN: '管理员', ROLE_PATIENT: '患者', ROLE_DOCTOR: '医生'}
+ROLE_CN = {ROLE_ADMIN: '管理员', ROLE_PATIENT: '患者', ROLE_DOCTOR: '医师'}
+ROLE_OPTIONS = [(ROLE_PATIENT, '患者'), (ROLE_DOCTOR, '医师'), (ROLE_ADMIN, '管理员')]
+# 登录账号（sys_user.phone）按角色分段：1 患者、2 医师、4 管理员，均为 8 位数字
+ROLE_PREFIX = {ROLE_ADMIN: '4', ROLE_PATIENT: '1', ROLE_DOCTOR: '2'}
 
+# 操作人类型与日志表内既有取值一致（患者 / 医生 / 管理员）
 OPERATOR_TYPES = ['患者', '医生', '管理员']
 TARGET_TYPES = ['sys_user', 'patient', 'doctor', 'appointment', 'slot', 'dept']
+OPERATOR_CN = {'患者': '患者', '医生': '医生', '管理员': '管理员'}
 TARGET_CN = {
     'sys_user': '账号', 'patient': '患者档案', 'doctor': '医生档案',
     'appointment': '预约单', 'slot': '号源', 'dept': '科室',
 }
+
+# 表单字段清单，用于回填与逐字段校验
+FORM_KEYS = ['name', 'phone', 'password', 'gender', 'id_card', 'age', 'allergy',
+             'address', 'medical_history', 'dept_id', 'title', 'skill',
+             'is_expert', 'account']
 
 
 # --------------------------------------------------------------------------
@@ -66,6 +82,7 @@ def _common(request, active):
         'active': active,
         'staff_name': request.admin_user.name if request.admin_user else '管理员',
         'staff_account': request.admin_profile.account,
+        'staff_id': request.admin_profile.admin_id,
     }
 
 
@@ -98,6 +115,11 @@ def _department_options():
     return list(Department.objects.all().order_by('dept_id'))
 
 
+def _paginate(request, queryset, size=20):
+    """按 ?page= 分页，复用 adminpanel.paging 的页码窗口与「保留筛选条件」查询串。"""
+    return paginate(request, queryset, page_size=size)
+
+
 # --------------------------------------------------------------------------
 # 首页概览
 # --------------------------------------------------------------------------
@@ -105,23 +127,41 @@ def _department_options():
 def dashboard(request):
     today = timezone.localdate()
     day_start, day_end = _day_range(today)
-    logs = list(OperationLog.objects.order_by('-created_at', '-log_id')[:8])
+    logs = list(OperationLog.objects.order_by('-log_id')[:8])
     log_names = _names({l.operator_id for l in logs})
     for l in logs:
-        l.operator_name = log_names.get(l.operator_id, '未知')
+        l.operator_name = log_names.get(l.operator_id, '账号#%s' % l.operator_id)
         l.time_text = _fmt_show(l.created_at)
+
+    role_counts = dict(
+        SysUser.objects.values_list('role_type').annotate(n=Count('user_id'))
+    )
 
     today_slots = ScheduleSlot.objects.filter(work_date=today)
     today_appts = Appointment.objects.filter(visit_date=today).exclude(status='已取消')
+    week_slots = ScheduleSlot.objects.filter(
+        work_date__gte=today, work_date__lt=today + timedelta(days=7))
 
     ctx = _common(request, 'home')
     ctx.update({
-        'doctor_total': Doctor.objects.count(),
-        'patient_total': Patient.objects.count(),
         'today_slot': today_slots.count(),
         'today_slot_open': today_slots.filter(status=1, remaining_quota__gt=0).count(),
         'today_appt': today_appts.count(),
         'today_picked': today_appts.filter(status='已取号').count(),
+        'week_slot': week_slots.count(),
+        'log_total': OperationLog.objects.count(),
+        'doctor_total': Doctor.objects.count(),
+        'expert_total': Doctor.objects.filter(is_expert=1).count(),
+        'patient_total': Patient.objects.count(),
+        'dept_total': Department.objects.count(),
+        'admin_total': Admin.objects.count(),
+        'today_log': OperationLog.objects.filter(
+            created_at__gte=day_start, created_at__lt=day_end).count(),
+        'disabled_total': SysUser.objects.filter(status=0).count(),
+        'patient_accounts': role_counts.get(ROLE_PATIENT, 0),
+        'doctor_accounts': role_counts.get(ROLE_DOCTOR, 0),
+        'admin_accounts': role_counts.get(ROLE_ADMIN, 0),
+        'account_total': SysUser.objects.count(),
         'recent_logs': logs,
     })
     return render(request, 'adminpanel/dashboard.html', ctx)
@@ -137,25 +177,30 @@ def log_list(request):
     action = request.GET.get('action', '').strip()
     sort = request.GET.get('sort', '').strip()
     date_raw = request.GET.get('date', '').strip()
-    date_value = parse_date(date_raw) if date_raw else None
+    date_from_raw = request.GET.get('date_from', '').strip() or date_raw
+    date_to_raw = request.GET.get('date_to', '').strip() or date_raw
 
     logs = OperationLog.objects.all().order_by('log_id' if sort == 'time_asc' else '-log_id')
-    if operator_type:
+    if operator_type in OPERATOR_TYPES:
         logs = logs.filter(operator_type=operator_type)
-    if target_type:
+    if target_type in TARGET_TYPES:
         logs = logs.filter(target_type=target_type)
     if action:
         logs = logs.filter(action__icontains=action)
-    if date_value:
-        day_start, day_end = _day_range(date_value)
-        logs = logs.filter(created_at__gte=day_start, created_at__lt=day_end)
+
+    date_from = parse_date(date_from_raw) if date_from_raw else None
+    date_to = parse_date(date_to_raw) if date_to_raw else None
+    if date_from:
+        logs = logs.filter(created_at__gte=_day_range(date_from)[0])
+    if date_to:
+        logs = logs.filter(created_at__lt=_day_range(date_to)[1])
 
     page_obj = paginate(request, logs)
-
     rows = list(page_obj.object_list)
     names = _names({l.operator_id for l in rows})
     for l in rows:
-        l.operator_name = names.get(l.operator_id, '未知')
+        l.operator_name = names.get(l.operator_id, '账号#%s（已删除）' % l.operator_id)
+        l.operator_cn = OPERATOR_CN.get(l.operator_type, l.operator_type or '—')
         l.time_text = _fmt_show(l.created_at)
         l.target_cn = TARGET_CN.get(l.target_type, l.target_type or '—')
 
@@ -168,8 +213,9 @@ def log_list(request):
         'target_type': target_type,
         'action': action,
         'sort': sort,
-        'date': date_raw,
-        'operator_types': OPERATOR_TYPES,
+        'date_from': date_from_raw,
+        'date_to': date_to_raw,
+        'operator_types': [{'code': t, 'label': OPERATOR_CN[t]} for t in OPERATOR_TYPES],
         'target_options': [{'code': c, 'label': TARGET_CN[c]} for c in TARGET_TYPES],
     })
     return render(request, 'adminpanel/log_list.html', ctx)
@@ -182,23 +228,65 @@ def _target_detail(log):
     if log.target_type == 'sys_user':
         obj = SysUser.objects.filter(pk=log.target_id).first()
         if obj:
-            return [('姓名', obj.name), ('手机号', obj.phone),
+            return [('姓名', obj.name), ('登录账号', obj.phone),
                     ('角色', ROLE_CN.get(obj.role_type, obj.role_type)),
-                    ('账号状态', '启用' if obj.status == 1 else '停用')]
+                    ('账号状态', '启用' if obj.status == 1 else '停用'),
+                    ('最近登录', _fmt_show(obj.last_login) or '从未登录')]
     if log.target_type == 'doctor':
         obj = Doctor.objects.filter(pk=log.target_id).first()
         if obj:
             dept = Department.objects.filter(dept_id=obj.dept_id).first()
-            return [('医生ID', obj.doctor_id),
+            name = _names({obj.doctor_id}).get(obj.doctor_id, '—')
+            return [('医师ID', obj.doctor_id), ('姓名', name),
                     ('科室', dept.dept_name if dept else '—'),
                     ('职称', obj.title or '—'),
-                    ('擅长', obj.skill or '—')]
+                    ('擅长', obj.skill or '—'),
+                    ('在岗状态', '在岗' if obj.work_status == 1 else '离岗'),
+                    ('号别', '专家' if obj.is_expert == 1 else '普通')]
     if log.target_type == 'patient':
         obj = Patient.objects.filter(pk=log.target_id).first()
         if obj:
-            return [('患者ID', obj.patient_id),
+            name = _names({obj.patient_id}).get(obj.patient_id, '—')
+            return [('患者ID', obj.patient_id), ('姓名', name),
                     ('病历号', obj.medical_no or '—'),
+                    ('身份证号', obj.id_card_no or '—'),
+                    ('性别 / 年龄', '%s / %s' % (obj.gender or '—',
+                                                 obj.age if obj.age is not None else '—')),
+                    ('过敏史', obj.allergy or '—'),
                     ('档案建立时间', _fmt_show(obj.created_at))]
+    if log.target_type == 'appointment':
+        obj = Appointment.objects.filter(pk=log.target_id).first()
+        if obj:
+            patient_name = _names({obj.patient_id}).get(obj.patient_id, '—')
+            doctor_name = _names({obj.doctor_id}).get(obj.doctor_id, '—')
+            dept = Department.objects.filter(pk=obj.dept_id).first()
+            return [('预约单号', obj.appointment_id), ('挂号单号', obj.order_no),
+                    ('患者', patient_name), ('医师', doctor_name),
+                    ('科室', dept.dept_name if dept else '—'),
+                    ('就诊日期 / 时段', '%s / %s' % (obj.visit_date, obj.period)),
+                    ('号别 / 挂号费', '%s / %s' % (obj.reg_type, obj.fee)),
+                    ('就诊序号', obj.queue_no if obj.queue_no is not None else '—'),
+                    ('状态', obj.status),
+                    ('取消时间', _fmt_show(obj.cancel_time) or '—')]
+    if log.target_type == 'slot':
+        obj = ScheduleSlot.objects.filter(pk=log.target_id).first()
+        if obj:
+            doctor_name = _names({obj.doctor_id}).get(obj.doctor_id, '—')
+            return [('号源ID', obj.slot_id), ('医师', doctor_name),
+                    ('出诊日期 / 时段', '%s / %s' % (obj.work_date, obj.period)),
+                    ('号别', obj.reg_type),
+                    ('总量 / 已约 / 剩余', '%s / %s / %s' % (
+                        obj.total_quota, obj.booked_qty, obj.remaining_quota)),
+                    ('挂号费', obj.fee),
+                    ('状态', '可约' if obj.status == 1 else '停诊')]
+    if log.target_type == 'dept':
+        obj = Department.objects.filter(pk=log.target_id).first()
+        if obj:
+            return [('科室ID', obj.dept_id), ('科室名称', obj.dept_name),
+                    ('别名', obj.alias or '—'),
+                    ('擅长描述', obj.description or '—'),
+                    ('疾病关键词', obj.disease_keywords or '—'),
+                    ('状态', '正常' if obj.status == 1 else '停诊')]
     return []
 
 
@@ -209,42 +297,101 @@ def log_detail(request, log_id):
     ctx = _common(request, 'logs')
     ctx.update({
         'log': log,
-        'operator_name': names.get(log.operator_id, '未知'),
+        'operator_name': names.get(log.operator_id, '账号#%s（已删除）' % log.operator_id),
+        'operator_cn': OPERATOR_CN.get(log.operator_type, log.operator_type or '—'),
         'time_text': _fmt_show(log.created_at),
         'target_cn': TARGET_CN.get(log.target_type, log.target_type or '—'),
         'target_detail': _target_detail(log),
+        'target_types': TARGET_TYPES,
     })
     return render(request, 'adminpanel/log_detail.html', ctx)
 
 
 # --------------------------------------------------------------------------
-# 医生账号管理（开通 / 编辑 / 停用）
+# 账号管理（三端开通 / 编辑 / 启停）
 # --------------------------------------------------------------------------
+def _account_rows(users):
+    """给账号列表补角色、档案摘要与在岗状态，批量取档案避免逐行查询。"""
+    ids = [u.user_id for u in users]
+    dept_map = dict(Department.objects.values_list('dept_id', 'dept_name'))
+    doctor_map = {d.doctor_id: d for d in Doctor.objects.filter(doctor_id__in=ids)}
+    patient_map = {p.patient_id: p for p in Patient.objects.filter(patient_id__in=ids)}
+    admin_map = {a.admin_id: a for a in Admin.objects.filter(admin_id__in=ids)}
+
+    for u in users:
+        u.role_cn = ROLE_CN.get(u.role_type, '未知角色')
+        u.status_cn = '启用' if u.status == 1 else '停用'
+        u.is_self = False
+        if u.role_type == ROLE_DOCTOR:
+            profile = doctor_map.get(u.user_id)
+            if profile:
+                u.extra = '%s · %s' % (
+                    dept_map.get(profile.dept_id, '未分配科室'), profile.title or '医师')
+                if profile.is_expert == 1:
+                    u.extra += ' · 专家'
+                u.work_status = profile.work_status
+            else:
+                u.extra = '未建医师档案'
+                u.work_status = None
+        elif u.role_type == ROLE_PATIENT:
+            profile = patient_map.get(u.user_id)
+            u.extra = ('病历号 %s' % profile.medical_no) if profile else '未建患者档案'
+            u.work_status = None
+        elif u.role_type == ROLE_ADMIN:
+            profile = admin_map.get(u.user_id)
+            u.extra = ('登录名 %s' % profile.account) if profile else '未建管理员档案'
+            u.work_status = None
+        else:
+            u.extra = '角色未知'
+            u.work_status = None
+    return users
+
+
 @admin_required
 def account_list(request):
+    role_raw = request.GET.get('role', '').strip()
     status = request.GET.get('status', '').strip()
     keyword = request.GET.get('q', '').strip()
+    role = int(role_raw) if role_raw.isdigit() and int(role_raw) in ROLE_CN else None
 
-    users = SysUser.objects.filter(role_type=ROLE_DOCTOR).order_by('user_id')
+    users = SysUser.objects.all().order_by('user_id')
+    if role is not None:
+        users = users.filter(role_type=role)
     if status in ('0', '1'):
         users = users.filter(status=int(status))
     if keyword:
-        users = users.filter(Q(name__icontains=keyword) | Q(phone__icontains=keyword))
+        # 档案子表与 sys_user 只共享主键、没有外键，按病历号 / 登录名检索先取 ID 集合
+        patient_ids = Patient.objects.filter(
+            medical_no__icontains=keyword).values_list('patient_id', flat=True)
+        admin_ids = Admin.objects.filter(
+            account__icontains=keyword).values_list('admin_id', flat=True)
+        users = users.filter(
+            Q(name__icontains=keyword) | Q(phone__icontains=keyword)
+            | Q(user_id__in=list(patient_ids)) | Q(user_id__in=list(admin_ids))
+        )
 
-    rows = list(users[:300])
-    dept_map = dict(Department.objects.values_list('dept_id', 'dept_name'))
+    total = users.count()
+    page = _paginate(request, users, 20)
+    rows = _account_rows(list(page.object_list))
     for u in rows:
-        profile = Doctor.objects.filter(doctor_id=u.user_id).first()
-        if profile:
-            u.extra = '%s · %s' % (dept_map.get(profile.dept_id, '未分配科室'),
-                                   profile.title or '医师')
-        else:
-            u.extra = '未建医生档案'
+        u.is_self = (u.user_id == request.admin_profile.admin_id)
+
+    role_counts = {r: 0 for r in ROLE_CN}
+    for r, n in SysUser.objects.values_list('role_type').annotate(n=Count('user_id')):
+        role_counts[r] = n
 
     ctx = _common(request, 'accounts')
     ctx.update({
         'rows': rows,
-        'total': users.count(),
+        'page': page,
+        'total': total,
+        'role': role,
+        'role_raw': role_raw,
+        'role_options': ROLE_OPTIONS,
+        'count_patient': role_counts.get(ROLE_PATIENT, 0),
+        'count_doctor': role_counts.get(ROLE_DOCTOR, 0),
+        'count_admin': role_counts.get(ROLE_ADMIN, 0),
+        'count_all': SysUser.objects.count(),
         'status': status,
         'keyword': keyword,
         'ok': request.GET.get('ok', ''),
@@ -253,163 +400,509 @@ def account_list(request):
     return render(request, 'adminpanel/account_list.html', ctx)
 
 
-def _read_doctor_form(post):
-    """校验开通/编辑医生表单，返回 (数据字典, 错误列表)。"""
-    errors = []
-    name = post.get('name', '').strip()
-    phone = post.get('phone', '').strip()
-    password = post.get('password', '').strip()
-    gender = post.get('gender', '').strip()
-    dept_id = post.get('dept_id', '').strip()
-    title = post.get('title', '').strip()
-    skill = post.get('skill', '').strip()
+def _next_medical_no():
+    """生成下一个病历号：BL + 年份 + 4 位序号，与患者自助注册口径一致。"""
+    year = timezone.localdate().year
+    seq = Patient.objects.count() + 1
+    while Patient.objects.filter(medical_no='BL%d%04d' % (year, seq)).exists():
+        seq += 1
+    return 'BL%d%04d' % (year, seq)
 
-    if not name:
+
+def _read_account_form(role, post, user=None):
+    """逐字段校验开通/编辑账号表单，返回 (数据字典, 错误列表)。user 为空表示开通。"""
+    errors = []
+    data = {k: post.get(k, '').strip() for k in FORM_KEYS}
+    data['is_expert'] = 1 if post.get('is_expert') in ('1', 'on') else 0
+
+    if not data['name']:
         errors.append('姓名不能为空')
+
+    phone = data['phone']
     if not (phone.isdigit() and len(phone) == 8):
-        errors.append('工作账号必须是 8 位数字')
-    elif not phone.startswith('2'):
-        errors.append('医生账号首位必须是 2，例如 20000015')
-    if len(password) < 6:
-        errors.append('内部密钥至少 6 位')
-    if not dept_id.isdigit():
-        errors.append('请选择所属科室')
+        errors.append('登录账号必须是 8 位数字')
+    else:
+        prefix = ROLE_PREFIX[role]
+        if not phone.startswith(prefix):
+            errors.append('%s账号首位必须是 %s，例如 %s0000015'
+                          % (ROLE_CN[role], prefix, prefix))
+        duplicated = SysUser.objects.filter(phone=phone)
+        if user is not None:
+            duplicated = duplicated.exclude(pk=user.pk)
+        if duplicated.exists():
+            errors.append('登录账号 %s 已被占用，请换一个' % phone)
 
-    if phone.isdigit() and len(phone) == 8 and SysUser.objects.filter(phone=phone).exists():
-        errors.append('工作账号 %s 已被占用，请换一个' % phone)
+    password = data['password']
+    if user is None:
+        if len(password) < 6:
+            errors.append('登录密钥至少 6 位')
+    elif password and len(password) < 6:
+        errors.append('登录密钥至少 6 位，留空表示不修改')
 
-    return {
-        'name': name,
-        'phone': phone,
-        'password': password,
-        'gender': gender or None,
-        'dept_id': int(dept_id) if dept_id.isdigit() else None,
-        'title': title or None,
-        'skill': skill or None,
-    }, errors
+    if role == ROLE_DOCTOR:
+        if not data['dept_id'].isdigit():
+            errors.append('请选择所属科室')
+        elif not Department.objects.filter(pk=int(data['dept_id'])).exists():
+            errors.append('所选科室不存在，请重新选择')
+
+    if role == ROLE_PATIENT:
+        id_card = data['id_card']
+        if user is not None and not id_card:
+            id_card = Patient.objects.filter(pk=user.pk).values_list(
+                'id_card_no', flat=True).first() or ''
+            data['id_card'] = id_card
+        if not (len(id_card) == 18 and id_card[:17].isdigit()
+                and (id_card[17].isdigit() or id_card[17] in ('X', 'x'))):
+            errors.append('身份证号必须是 18 位，末位可为 X')
+        else:
+            duplicated = Patient.objects.filter(id_card_no=id_card)
+            if user is not None:
+                duplicated = duplicated.exclude(pk=user.pk)
+            if duplicated.exists():
+                errors.append('身份证号 %s 已被登记' % id_card)
+        age = data['age']
+        if age and (not age.isdigit() or not 0 <= int(age) <= 200):
+            errors.append('年龄需在 0–200 之间')
+
+    if role == ROLE_ADMIN:
+        account = data['account']
+        if user is None and not account:
+            account = 'admin'
+        duplicated = Admin.objects.filter(account=account)
+        if user is not None:
+            duplicated = duplicated.exclude(pk=user.pk)
+        if account and duplicated.exists():
+            errors.append('登录名 %s 已被占用，请换一个' % account)
+        data['account'] = account
+
+    return data, errors
 
 
-@admin_required
-def account_form(request):
-    errors = []
-    form = {'name': '', 'phone': '', 'password': '', 'gender': '',
-            'dept_id': '', 'title': '', 'skill': ''}
-
-    if request.method == 'POST':
-        data, errors = _read_doctor_form(request.POST)
-        form = {
-            'name': request.POST.get('name', ''),
-            'phone': request.POST.get('phone', ''),
-            'password': request.POST.get('password', ''),
-            'gender': request.POST.get('gender', ''),
-            'dept_id': request.POST.get('dept_id', ''),
-            'title': request.POST.get('title', ''),
-            'skill': request.POST.get('skill', ''),
-        }
-        if not errors:
-            try:
-                with transaction.atomic():
-                    user = SysUser.objects.create(
-                        name=data['name'], phone=data['phone'],
-                        password=data['password'], role_type=ROLE_DOCTOR, status=1)
-                    Doctor.objects.create(
-                        doctor_id=user.user_id, dept_id=data['dept_id'],
-                        title=data['title'], skill=data['skill'],
-                        gender=data['gender'], work_status=1)
-                    write_log(request.admin_profile.admin_id, '管理员',
-                              '开通账号', 'sys_user', user.user_id)
-            except IntegrityError:
-                errors.append('开通失败：手机号重复或档案表主键冲突，请重试')
-            else:
-                return redirect(reverse('adminpanel:account_list') + '?ok=created')
-
-    ctx = _common(request, 'accounts')
-    ctx.update({'form': form, 'errors': errors, 'departments': _department_options()})
-    return render(request, 'adminpanel/account_form.html', ctx)
+def _fill_form(post):
+    """把提交内容回填到表单字典，供校验失败时重新渲染。"""
+    form = {k: post.get(k, '') for k in FORM_KEYS}
+    if not form['is_expert']:
+        form['is_expert'] = ''
+    return form
 
 
 def _apply_account_status(user, new_status):
-    """改 sys_user.status 并同步医生在岗状态，返回是否启用。"""
+    """改 sys_user.status 并同步医师在岗状态，返回是否启用。"""
     user.status = new_status
     user.save(update_fields=['status'])
-    Doctor.objects.filter(doctor_id=user.user_id).update(
-        work_status=1 if new_status == 1 else 0)
+    if user.role_type == ROLE_DOCTOR:
+        Doctor.objects.filter(doctor_id=user.user_id).update(
+            work_status=1 if new_status == 1 else 0)
     return new_status == 1
 
 
 @admin_required
 def account_edit(request, user_id):
-    """医生账号编辑页：改资料、停用/启用。"""
-    user = get_object_or_404(SysUser, pk=user_id, role_type=ROLE_DOCTOR)
-    profile = Doctor.objects.filter(pk=user_id).first()
+    """账号编辑页：按角色展示档案字段，可改资料与停用/启用。"""
+    user = get_object_or_404(SysUser, pk=user_id)
+    role = user.role_type if user.role_type in ROLE_CN else ROLE_DOCTOR
+    doctor_profile = Doctor.objects.filter(pk=user_id).first()
+    patient_profile = Patient.objects.filter(pk=user_id).first()
+    admin_profile = Admin.objects.filter(pk=user_id).first()
+    is_self = (user.user_id == request.admin_profile.admin_id)
 
     errors = []
     ok = request.GET.get('ok', '')
+    err = request.GET.get('err', '')
 
     if request.method == 'POST':
         action = request.POST.get('action', 'save')
         if action == 'toggle':
+            if is_self:
+                return redirect(reverse('adminpanel:account_edit', args=[user.user_id])
+                                + '?err=self')
             enabled = _apply_account_status(user, 0 if user.status == 1 else 1)
             write_log(request.admin_profile.admin_id, '管理员',
                       '启用账号' if enabled else '停用账号', 'sys_user', user.user_id)
-            return redirect(reverse('adminpanel:account_edit', args=[user.user_id]) + '?ok=toggled')
+            return redirect(reverse('adminpanel:account_edit', args=[user.user_id])
+                            + '?ok=toggled')
         elif action == 'save':
-            data, errors = _read_doctor_form(request.POST)
+            data, errors = _read_account_form(role, request.POST, user=user)
             if not errors:
-                with transaction.atomic():
-                    user.name = data['name']
-                    user.phone = data['phone']
-                    if data['password']:
-                        user.password = data['password']
-                    user.save(update_fields=['name', 'phone', 'password'])
-                    if profile:
-                        profile.dept_id = data['dept_id']
-                        profile.title = data['title']
-                        profile.skill = data['skill']
-                        profile.gender = data['gender']
-                        profile.save(update_fields=['dept_id', 'title', 'skill', 'gender'])
-                    write_log(request.admin_profile.admin_id, '管理员', '修改账号资料',
-                              'sys_user', user.user_id)
-                return redirect(reverse('adminpanel:account_edit', args=[user.user_id]) + '?ok=saved')
+                try:
+                    with transaction.atomic():
+                        user.name = data['name']
+                        user.phone = data['phone']
+                        if data['password']:
+                            user.password = data['password']
+                        user.save(update_fields=['name', 'phone', 'password'])
+                        if role == ROLE_DOCTOR:
+                            profile = doctor_profile or Doctor(
+                                doctor_id=user.user_id, work_status=1)
+                            profile.dept_id = int(data['dept_id'])
+                            profile.title = data['title'] or None
+                            profile.skill = data['skill'] or None
+                            profile.gender = data['gender'] or None
+                            profile.is_expert = data['is_expert']
+                            profile.save()
+                        elif role == ROLE_PATIENT:
+                            profile = patient_profile
+                            if profile is None:
+                                profile = Patient(
+                                    patient_id=user.user_id,
+                                    medical_no=_next_medical_no(),
+                                    created_at=timezone.now())
+                            profile.id_card_no = data['id_card']
+                            profile.gender = data['gender'] or None
+                            profile.age = int(data['age']) if data['age'] else None
+                            profile.allergy = data['allergy'] or None
+                            profile.address = data['address'] or None
+                            profile.medical_history = data['medical_history'] or None
+                            profile.save()
+                        else:
+                            profile = admin_profile
+                            if profile is None:
+                                profile = Admin(admin_id=user.user_id,
+                                                created_at=timezone.now())
+                            profile.account = (data['account'] or profile.account
+                                               or 'admin%s' % user.user_id)
+                            profile.save()
+                        write_log(request.admin_profile.admin_id, '管理员',
+                                  '修改账号资料', 'sys_user', user.user_id)
+                except IntegrityError:
+                    errors.append('保存失败：登录账号、身份证号或登录名重复，请检查后重试')
+                else:
+                    return redirect(reverse('adminpanel:account_edit', args=[user.user_id])
+                                    + '?ok=saved')
 
-    form = {
-        'name': user.name,
-        'phone': user.phone,
-        'gender': (profile.gender if profile else '') or '',
-        'dept_id': str(profile.dept_id) if profile else '',
-        'title': (profile.title if profile else '') or '',
-        'skill': (profile.skill if profile else '') or '',
-    }
-    if request.method == 'POST':
-        form.update({
-            'name': request.POST.get('name', form['name']),
-            'phone': request.POST.get('phone', form['phone']),
-            'gender': request.POST.get('gender', form['gender']),
-            'dept_id': request.POST.get('dept_id', form['dept_id']),
-            'title': request.POST.get('title', form['title']),
-            'skill': request.POST.get('skill', form['skill']),
-        })
+    if request.method == 'POST' and errors:
+        form = _fill_form(request.POST)
+    else:
+        form = {
+            'name': user.name,
+            'phone': user.phone,
+            'password': '',
+            'gender': '',
+            'id_card': patient_profile.id_card_no if patient_profile else '',
+            'age': str(patient_profile.age) if (patient_profile and patient_profile.age is not None) else '',
+            'allergy': (patient_profile.allergy or '') if patient_profile else '',
+            'address': (patient_profile.address or '') if patient_profile else '',
+            'medical_history': (patient_profile.medical_history or '') if patient_profile else '',
+            'dept_id': str(doctor_profile.dept_id) if doctor_profile else '',
+            'title': (doctor_profile.title or '') if doctor_profile else '',
+            'skill': (doctor_profile.skill or '') if doctor_profile else '',
+            'is_expert': '1' if (doctor_profile and doctor_profile.is_expert == 1) else '',
+            'account': admin_profile.account if admin_profile else '',
+        }
+        if doctor_profile and doctor_profile.gender:
+            form['gender'] = doctor_profile.gender
+        elif patient_profile and patient_profile.gender:
+            form['gender'] = patient_profile.gender
 
     ctx = _common(request, 'accounts')
     ctx.update({
         'target': user,
+        'role': role,
+        'role_cn': ROLE_CN.get(role, '未知角色'),
         'form': form,
         'errors': errors,
         'ok': ok,
+        'err': err,
+        'is_self': is_self,
+        'is_create': False,
         'departments': _department_options(),
-        'work_status': profile.work_status if profile else None,
+        'work_status': doctor_profile.work_status if doctor_profile else None,
+        'patient_profile': patient_profile,
+        'admin_profile': admin_profile,
+        'created_text': _fmt_show(patient_profile.created_at) if patient_profile else (
+            _fmt_show(admin_profile.created_at) if admin_profile else ''),
+        'last_login_text': _fmt_show(user.last_login) or '从未登录',
     })
     return render(request, 'adminpanel/account_edit.html', ctx)
 
 
 @admin_required
 def account_toggle(request, user_id):
-    """停用 / 启用医生账号。"""
-    user = get_object_or_404(SysUser, pk=user_id, role_type=ROLE_DOCTOR)
+    """停用 / 启用账号；不允许停用当前登录的管理员账号。"""
+    user = get_object_or_404(SysUser, pk=user_id)
     if request.method != 'POST':
         return redirect(reverse('adminpanel:account_list'))
+    if user.user_id == request.admin_profile.admin_id:
+        return redirect(reverse('adminpanel:account_list') + '?err=self')
 
     enabled = _apply_account_status(user, 0 if user.status == 1 else 1)
     write_log(request.admin_profile.admin_id, '管理员',
               '启用账号' if enabled else '停用账号', 'sys_user', user.user_id)
-    return redirect(reverse('adminpanel:account_list') + '?ok=toggled')
+    role = request.GET.get('role', '')
+    tail = '?ok=toggled' + ('&role=%s' % role if role in ('0', '1', '2') else '')
+    return redirect(reverse('adminpanel:account_list') + tail)
+
+
+# --------------------------------------------------------------------------
+# 履约质量与号源利用（第 8 项打分的两个内生变量，管理员据此调配资源）
+# --------------------------------------------------------------------------
+def _fetch(sql, params=None):
+    """执行只读统计 SQL，返回字典列表（列名取自游标描述）。"""
+    with connection.cursor() as cur:
+        cur.execute(sql, params or [])
+        cols = [c[0] for c in cur.description]
+        return [dict(zip(cols, row)) for row in cur.fetchall()]
+
+
+STATS_TABS = [('doctor', '医生履约'), ('dept', '科室号源利用'), ('patient', '患者就诊与爽约')]
+STATS_RANGES = [('today', '今日'), ('7d', '近 7 天'), ('30d', '近 30 天'), ('month', '本月')]
+
+
+def _preset_range(key, today):
+    """快捷区间的起止日；非快捷值返回 None。"""
+    if key == 'today':
+        return today, today
+    if key == '7d':
+        return today - timedelta(days=6), today
+    if key == '30d':
+        return today - timedelta(days=29), today
+    if key == 'month':
+        return today.replace(day=1), today
+    return None
+
+
+def _rate(part, whole):
+    """百分数，保留一位小数；分母为 0 时返回 None（页面显示横线）。"""
+    part = float(part or 0)
+    whole = float(whole or 0)
+    if not whole:
+        return None
+    return round(part * 100.0 / whole, 1)
+
+
+STATS_BANDS = {
+    'doctor': [('all', '全部履约率'), ('good', '≥ 90%'), ('mid', '60% – 90%'), ('low', '< 60%')],
+    'dept': [('all', '全部使用率'), ('good', '≥ 90%'), ('mid', '60% – 90%'), ('low', '< 60%')],
+    'patient': [('all', '全部爽约率'), ('risk', '≥ 20%'), ('watch', '5% – 20%'), ('low', '< 5%')],
+}
+STATS_SORTS = {
+    'doctor': [('appt', '预约数最多'), ('rate_asc', '履约率最低'), ('no_show', '爽约最多'),
+               ('fee', '挂号费最高')],
+    'dept': [('quota', '总号源最多'), ('rate_desc', '使用率最高'), ('rate_asc', '使用率最低'),
+             ('slot', '时段数最多')],
+    'patient': [('rate_desc', '爽约率最高'), ('appt', '预约数最多'), ('no_show', '爽约次数最多'),
+                ('rate_asc', '爽约率最低')],
+}
+STATS_METRIC = {'doctor': '履约率', 'dept': '使用率', 'patient': '爽约率'}
+STATS_KEYWORD_HINT = {'doctor': '医生姓名或科室', 'dept': '科室名称', 'patient': '患者姓名或病历号'}
+
+
+def _band_ok(tab, rate, band):
+    """按当前页签的百分比指标卡区间；无数据（None）只在“全部”时保留。"""
+    if not band or band == 'all':
+        return True
+    if rate is None:
+        return False
+    if tab == 'patient':
+        if band == 'risk':
+            return rate >= 20
+        if band == 'watch':
+            return 5 <= rate < 20
+        if band == 'low':
+            return rate < 5
+        return True
+    if band == 'good':
+        return rate >= 90
+    if band == 'mid':
+        return 60 <= rate < 90
+    if band == 'low':
+        return rate < 60
+    return True
+
+
+def _match(kw, *fields):
+    """关键字模糊匹配，空关键字视为不过滤。"""
+    if not kw:
+        return True
+    key = kw.lower()
+    return any(key in str(field or '').lower() for field in fields)
+
+
+def _apply_sort(tab, rows, sort):
+    """按当前页签的排序口径重排；未指定时沿用默认顺序。"""
+    if tab == 'doctor':
+        keys = {
+            'appt': lambda r: (-r['appt_cnt'], r['doctor_id']),
+            'rate_asc': lambda r: (r['fulfill_rate'] is None, r['fulfill_rate'] or 0, -r['appt_cnt']),
+            'no_show': lambda r: (-r['no_show_cnt'], -r['appt_cnt'], r['doctor_id']),
+            'fee': lambda r: (-float(r['fee_sum'] or 0), -r['appt_cnt']),
+        }
+    elif tab == 'dept':
+        keys = {
+            'quota': lambda r: (-r['total_quota'], r['dept_id']),
+            'slot': lambda r: (-r['slot_cnt'], r['dept_id']),
+            'rate_desc': lambda r: (r['use_rate'] is None, -(r['use_rate'] or 0), -r['total_quota']),
+            'rate_asc': lambda r: (r['use_rate'] is None, r['use_rate'] or 0, -r['total_quota']),
+        }
+    else:
+        keys = {
+            'rate_desc': lambda r: (r['no_show_rate'] is None, -(r['no_show_rate'] or 0), -r['appt_cnt']),
+            'rate_asc': lambda r: (r['no_show_rate'] is None, r['no_show_rate'] or 0, -r['appt_cnt']),
+            'appt': lambda r: (-r['appt_cnt'], -(r['no_show_rate'] or 0)),
+            'no_show': lambda r: (-r['no_show_cnt'], -r['appt_cnt']),
+        }
+    key_fn = keys.get(sort)
+    return sorted(rows, key=key_fn) if key_fn else rows
+
+
+@admin_required
+def workload(request):
+    today = timezone.localdate()
+    tab = request.GET.get('tab', 'doctor')
+    if tab not in [key for key, _ in STATS_TABS]:
+        tab = 'doctor'
+
+    preset = request.GET.get('range', '').strip()
+    preset_range = _preset_range(preset, today)
+    if preset_range:
+        date_from, date_to = preset_range
+    else:
+        preset = ''
+        date_from = parse_date(request.GET.get('date_from', '').strip() or '') or today
+        date_to = parse_date(request.GET.get('date_to', '').strip() or '') or today
+        if date_from > date_to:
+            date_from, date_to = date_to, date_from
+
+    # 页内筛选条件：科室、关键字、百分比区间、排序，仅在当前页签内生效
+    dept_options = _fetch('SELECT dept_id, dept_name FROM department ORDER BY dept_id')
+    dept_sel = request.GET.get('dept', '').strip()
+    if dept_sel not in {str(r['dept_id']) for r in dept_options}:
+        dept_sel = ''
+    kw = request.GET.get('kw', '').strip()[:30]
+    band_keys = [key for key, _ in STATS_BANDS[tab]]
+    band = request.GET.get('band', '').strip()
+    if band not in band_keys:
+        band = 'all'
+    sort_keys = [key for key, _ in STATS_SORTS[tab]]
+    sort = request.GET.get('sort', '').strip()
+    if sort not in sort_keys:
+        sort = ''
+
+    doctor_rows = _fetch(
+        'SELECT d.doctor_id, u.name AS doctor_name, d.dept_id, dp.dept_name, '
+        '       COUNT(a.appointment_id) AS appt_cnt, '
+        "       COALESCE(SUM(CASE WHEN a.status IN ('已取号', '已就诊') THEN 1 ELSE 0 END), 0) AS checked_cnt, "
+        "       COALESCE(SUM(CASE WHEN a.status = '已就诊' THEN 1 ELSE 0 END), 0) AS visit_cnt, "
+        "       COALESCE(SUM(CASE WHEN a.status = '已取消' THEN 1 ELSE 0 END), 0) AS cancel_cnt, "
+        "       COALESCE(SUM(CASE WHEN a.status = '爽约' THEN 1 ELSE 0 END), 0) AS no_show_cnt, "
+        "       COALESCE(SUM(CASE WHEN a.status <> '已取消' THEN a.fee ELSE 0 END), 0) AS fee_sum "
+        'FROM doctor d '
+        'JOIN sys_user u ON u.user_id = d.doctor_id '
+        'JOIN department dp ON dp.dept_id = d.dept_id '
+        'LEFT JOIN appointment a ON a.doctor_id = d.doctor_id '
+        '     AND a.visit_date BETWEEN %s AND %s '
+        'GROUP BY d.doctor_id, u.name, dp.dept_id, dp.dept_name '
+        'ORDER BY appt_cnt DESC, d.doctor_id',
+        [date_from, date_to])
+    for row in doctor_rows:
+        row['fulfill_rate'] = _rate(row['visit_cnt'], row['visit_cnt'] + row['no_show_cnt'])
+
+    slot_rows = _fetch(
+        "SELECT s.dept_id, dp.dept_name, COUNT(*) AS slot_cnt, SUM(s.total_quota) AS total_quota, "
+        "       SUM(s.booked_qty) AS booked_qty, SUM(s.remaining_quota) AS remaining_quota, "
+        "       SUM(CASE WHEN s.status = 0 THEN 1 ELSE 0 END) AS stop_cnt "
+        'FROM schedule_slot s JOIN department dp ON dp.dept_id = s.dept_id '
+        'WHERE s.work_date BETWEEN %s AND %s '
+        'GROUP BY s.dept_id, dp.dept_name ORDER BY total_quota DESC, s.dept_id',
+        [date_from, date_to])
+    for row in slot_rows:
+        row['use_rate'] = _rate(row['booked_qty'], row['total_quota'])
+
+    dept_rows = _fetch(
+        'SELECT * FROM v_dept_daily_stats WHERE work_date BETWEEN %s AND %s '
+        'ORDER BY work_date DESC, dept_id LIMIT 60',
+        [date_from, date_to])
+    for row in dept_rows:
+        row['use_rate'] = _rate(row['booked_qty'], row['total_quota'])
+
+    patient_rows = _fetch(
+        'SELECT p.patient_id, u.name AS patient_name, p.medical_no, '
+        '       COUNT(a.appointment_id) AS appt_cnt, '
+        "       COALESCE(SUM(CASE WHEN a.status = '已就诊' THEN 1 ELSE 0 END), 0) AS visit_cnt, "
+        "       COALESCE(SUM(CASE WHEN a.status = '爽约' THEN 1 ELSE 0 END), 0) AS no_show_cnt, "
+        "       COALESCE(SUM(CASE WHEN a.status = '已取消' THEN 1 ELSE 0 END), 0) AS cancel_cnt "
+        'FROM patient p '
+        'JOIN sys_user u ON u.user_id = p.patient_id '
+        'LEFT JOIN appointment a ON a.patient_id = p.patient_id '
+        '     AND a.visit_date BETWEEN %s AND %s '
+        'GROUP BY p.patient_id, u.name, p.medical_no',
+        [date_from, date_to])
+    for row in patient_rows:
+        row['no_show_rate'] = _rate(row['no_show_cnt'], row['appt_cnt'] - row['cancel_cnt'])
+    patient_rows.sort(key=lambda r: (r['no_show_rate'] is not None and r['no_show_rate'] > 0,
+                                     r['no_show_rate'] or 0, r['appt_cnt']), reverse=True)
+
+    # 区间全量指标：不受页内筛选影响，指标条与分块标题始终反映整个区间
+    summary = {
+        'appt': sum(r['appt_cnt'] for r in doctor_rows),
+        'visit': sum(r['visit_cnt'] for r in doctor_rows),
+        'no_show': sum(r['no_show_cnt'] for r in doctor_rows),
+        'slot': sum(r['slot_cnt'] for r in slot_rows),
+        'total_quota': sum(r['total_quota'] for r in slot_rows),
+        'booked': sum(r['booked_qty'] for r in slot_rows),
+        'doctor': len(doctor_rows),
+        'dept': len(slot_rows),
+        'patient': len([r for r in patient_rows if r['appt_cnt']]),
+        'days': (date_to - date_from).days + 1,
+    }
+    total_shown = {'doctor': summary['doctor'], 'dept': summary['dept'],
+                   'patient': summary['patient']}
+
+    # 页内筛选：科室、关键字作用于当前页签相关的行，百分比区间只作用于当前页签
+    if dept_sel:
+        doctor_rows = [r for r in doctor_rows if str(r['dept_id']) == dept_sel]
+        slot_rows = [r for r in slot_rows if str(r['dept_id']) == dept_sel]
+        dept_rows = [r for r in dept_rows if str(r['dept_id']) == dept_sel]
+    if kw:
+        doctor_rows = [r for r in doctor_rows if _match(kw, r['doctor_name'], r['dept_name'])]
+        slot_rows = [r for r in slot_rows if _match(kw, r['dept_name'])]
+        dept_rows = [r for r in dept_rows if _match(kw, r['dept_name'])]
+        patient_rows = [r for r in patient_rows
+                        if _match(kw, r['patient_name'], r['medical_no'])]
+
+    if tab == 'doctor':
+        doctor_rows = [r for r in doctor_rows if _band_ok('doctor', r['fulfill_rate'], band)]
+        doctor_rows = _apply_sort('doctor', doctor_rows, sort)
+    elif tab == 'dept':
+        slot_rows = [r for r in slot_rows if _band_ok('dept', r['use_rate'], band)]
+        dept_rows = [r for r in dept_rows if _band_ok('dept', r['use_rate'], band)]
+        slot_rows = _apply_sort('dept', slot_rows, sort)
+    else:
+        patient_rows = [r for r in patient_rows
+                        if _band_ok('patient', r['no_show_rate'], band)]
+        patient_rows = _apply_sort('patient', patient_rows, sort)
+        patient_rows = patient_rows[:20]
+
+    shown_count = {'doctor': len(doctor_rows), 'dept': len(slot_rows),
+                   'patient': len(patient_rows)}[tab]
+    filters_on = bool(dept_sel or kw or band != 'all' or sort)
+
+    ctx = _common(request, 'stats')
+    ctx.update({
+        'tab': tab,
+        'tabs': STATS_TABS,
+        'ranges': STATS_RANGES,
+        'range': preset,
+        'date_from': date_from,
+        'date_to': date_to,
+        'date_from_iso': date_from.isoformat(),
+        'date_to_iso': date_to.isoformat(),
+        'dept_options': dept_options,
+        'dept_sel': dept_sel,
+        'kw': kw,
+        'kw_hint': STATS_KEYWORD_HINT[tab],
+        'bands': STATS_BANDS[tab],
+        'band': band,
+        'sorts': STATS_SORTS[tab],
+        'sort': sort,
+        'metric_label': STATS_METRIC[tab],
+        'shown_count': shown_count,
+        'total_count': total_shown[tab],
+        'filters_on': filters_on,
+        'doctor_rows': doctor_rows,
+        'slot_rows': slot_rows,
+        'dept_rows': dept_rows,
+        'patient_rows': patient_rows,
+        'summary': summary,
+    })
+    return render(request, 'adminpanel/workload.html', ctx)

@@ -2,7 +2,7 @@
 {% load static %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'css/accounts.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'css/accounts.css' %}?v=6">
 
 <div class="his-shell">
     <!-- 最左：图标竖栏 -->
@@ -21,6 +21,11 @@
            href="{% url 'adminpanel:account_list' %}">
             <span class="rail-icon">👥</span>
             <span class="rail-label">账号</span>
+        </a>
+        <a class="his-rail-item {% block menu_stats_active %}{% endblock %}"
+           href="{% url 'adminpanel:workload' %}">
+            <span class="rail-icon">📊</span>
+            <span class="rail-label">统计</span>
         </a>
         {% include 'adminpanel/_rail_registration.html' %}
     </nav>

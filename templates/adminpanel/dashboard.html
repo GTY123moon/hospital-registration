@@ -18,31 +18,82 @@
     </div>
 </div>
 
-<div class="card">
-    <h3>工作概览</h3>
-    <div class="metric-bar">
-        <div class="metric-item">
-            <div class="metric-num">{{ today_slot }}</div>
-            <div class="metric-label">今日号源</div>
-            <div class="metric-sub">其中可约 {{ today_slot_open }} 个时段</div>
-        </div>
-        <div class="metric-item">
-            <div class="metric-num">{{ today_appt }}</div>
-            <div class="metric-label">今日预约单</div>
-            <div class="metric-sub">已取号 {{ today_picked }} 人</div>
-        </div>
-        <div class="metric-item">
-            <div class="metric-num">{{ doctor_total }}</div>
-            <div class="metric-label">医生总数</div>
-            <div class="metric-sub">已开通账号的在岗医生</div>
-        </div>
-        <div class="metric-item">
-            <div class="metric-num">{{ patient_total }}</div>
-            <div class="metric-label">患者总数</div>
-            <div class="metric-sub">已建立健康档案</div>
-        </div>
+<div class="card ov-block">
+    <h3>今日运行 <a class="link-btn" href="{% url 'adminpanel:workload' %}">看统计</a></h3>
+    <div class="ov-row">
+        <a class="ov-cell" href="{% url 'adminpanel:schedule_list' %}">
+            <span class="n">{{ today_slot }}</span>
+            <span class="t">今日号源</span>
+            <span class="s">可约 {{ today_slot_open }} 个时段</span>
+        </a>
+        <a class="ov-cell" href="{% url 'adminpanel:appointment_list' %}">
+            <span class="n">{{ today_appt }}</span>
+            <span class="t">今日预约单</span>
+            <span class="s">已取号 {{ today_picked }} 人</span>
+        </a>
+        <a class="ov-cell" href="{% url 'adminpanel:workload' %}">
+            <span class="n">{{ week_slot }}</span>
+            <span class="t">近 7 天号源</span>
+            <span class="s">号源时段总数</span>
+        </a>
+        <a class="ov-cell" href="{% url 'adminpanel:log_list' %}?date_from={% now 'Y-m-d' %}&amp;date_to={% now 'Y-m-d' %}">
+            <span class="n">{{ today_log }}</span>
+            <span class="t">今日操作日志</span>
+            <span class="s">累计 {{ log_total }} 条</span>
+        </a>
     </div>
 </div>
+
+<div class="card ov-block">
+    <h3>账号 <a class="link-btn" href="{% url 'adminpanel:account_list' %}">账号管理</a></h3>
+    <div class="ov-row">
+        <a class="ov-cell" href="{% url 'adminpanel:account_list' %}">
+            <span class="n">{{ account_total }}</span>
+            <span class="t">账号总数</span>
+            <span class="s">患者与医师自助注册</span>
+        </a>
+        <a class="ov-cell" href="{% url 'adminpanel:account_list' %}?role=2">
+            <span class="n">{{ doctor_accounts }}</span>
+            <span class="t">医师账号</span>
+            <span class="s">含专家 {{ expert_total }} 位</span>
+        </a>
+        <a class="ov-cell" href="{% url 'adminpanel:account_list' %}?role=1">
+            <span class="n">{{ patient_accounts }}</span>
+            <span class="t">患者账号</span>
+            <span class="s">均已建健康档案</span>
+        </a>
+        <a class="ov-cell {% if not disabled_total %}zero{% endif %}"
+           href="{% url 'adminpanel:account_list' %}?status=0">
+            <span class="n">{{ disabled_total }}</span>
+            <span class="t">停用账号</span>
+            <span class="s">{% if disabled_total %}待复核权限{% else %}当前无停用账号{% endif %}</span>
+        </a>
+    </div>
+</div>
+
+<style>
+    .ov-block h3 { margin-bottom: 14px; }
+    .ov-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .ov-cell {
+        display: flex; flex-direction: column; gap: 3px;
+        padding: 2px 20px; border-left: 1px solid var(--border);
+        text-decoration: none; color: inherit; border-radius: 6px;
+        transition: background-color .15s;
+    }
+    .ov-cell:first-child { border-left: none; padding-left: 0; }
+    .ov-cell:hover { background: #f7f9fc; }
+    .ov-cell .n {
+        font-size: 25px; font-weight: 700; line-height: 1.2;
+        color: var(--primary); font-variant-numeric: tabular-nums;
+    }
+    .ov-cell.zero .n { color: #9aa5b4; }
+    .ov-cell .t { font-size: 13px; color: var(--text-2); }
+    .ov-cell .s { font-size: 11px; color: var(--text-muted); }
+    @media (max-width: 820px) {
+        .ov-row { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 18px; }
+        .ov-cell { border-left: none; padding: 0; }
+    }
+</style>
 
 <div class="card">
     <h3>最近操作 <a class="link-btn" href="{% url 'adminpanel:log_list' %}">进入日志审计</a></h3>

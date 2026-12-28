@@ -2099,3 +2099,110 @@ button.link-btn {
     border-color: #b8c6d8;
     color: var(--primary);
 }
+
+/* ---- 账号 / 日志 / 统计页：角色筛选按钮与表单复选框 ---- */
+.role-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.role-chip {
+    padding: 6px 14px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: #fff;
+    color: var(--text-2);
+    font-size: 13px;
+    line-height: 1.6;
+    text-decoration: none;
+    transition: all 0.15s;
+}
+
+.role-chip:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.role-chip.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+}
+
+.form-check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-top: 8px;
+    font-size: 13px;
+    color: var(--text-2);
+}
+
+/* ---- 窄窗口下表格横向滚动，避免列被压成竖排 ---- */
+@media (max-width: 900px) {
+    .his-body .card > table.presc-table {
+        display: block;
+        overflow-x: auto;
+        white-space: nowrap;
+    }
+}
+
+/* ---- 统计页筛选条 ---- */
+.stats-filter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin: 2px 0 14px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #eef2f7;
+}
+.stats-filter .fld {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.stats-filter .fld > span {
+    font-size: 13px;
+    color: #64748b;
+    white-space: nowrap;
+}
+.stats-filter select,
+.stats-filter input[type="text"] {
+    height: 32px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #fff;
+    color: var(--text);
+    font-size: 13px;
+    font-family: inherit;
+    box-sizing: border-box;
+}
+.stats-filter input[type="text"] {
+    width: 180px;
+}
+.stats-filter select:focus,
+.stats-filter input[type="text"]:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(32, 107, 196, 0.12);
+}
+.stats-filter .btn-primary,
+.stats-filter .btn-secondary {
+    min-width: 0;
+    height: 32px;
+    padding: 0 16px;
+    font-size: 13px;
+}
+.stats-filter .stats-filter-hint {
+    margin-left: auto;
+    font-size: 12px;
+    color: #94a3b8;
+}
+@media (max-width: 860px) {
+    .stats-filter .stats-filter-hint { margin-left: 0; }
+    .stats-filter input[type="text"] { width: 100%; }
+}
