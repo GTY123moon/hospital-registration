@@ -7,43 +7,97 @@
 
 {% block main %}
 <style>
-    .pre-card { max-width: 860px; margin: 24px auto; background: #fff;
-        border: 1px solid #e2e8f0; border-radius: 12px; padding: 28px; }
+    .pre-card { max-width: 1000px; margin: 24px auto; background: #fff;
+        border: 1px solid #e2e8f0; border-radius: 14px; padding: 28px 32px; }
     .pre-meta { color: #475569; line-height: 1.9; font-size: 14px; }
-    .pre-tip { background: #fff8e8; color: #92702c; border-radius: 8px;
+    .pre-tip { background: #fff8e8; color: #92702c; border-radius: 10px;
         padding: 12px 16px; margin: 16px 0; font-size: 13px; line-height: 1.7; }
-    .pre-locked { background: #f1f5f9; color: #64748b; border-radius: 8px;
-        padding: 16px; margin: 16px 0; line-height: 1.8; }
-    .disclaimer { margin-top: 22px; color: #94a3b8; font-size: 12px; line-height: 1.7; }
+    .pre-locked { background: #f1f5f9; color: #64748b; border-radius: 10px;
+        padding: 18px; margin: 18px 0; line-height: 1.8; }
+    .disclaimer { margin-top: 18px; color: #94a3b8; font-size: 12px; line-height: 1.7; }
 
-    /* 对话式采集 */
-    .chat { display: flex; flex-direction: column; gap: 16px; margin-top: 18px; }
-    .chat-row { display: flex; gap: 10px; align-items: flex-start; }
+    /* ===== 宽屏聊天窗 ===== */
+    .chat-window {
+        margin-top: 18px;
+        height: min(62vh, 640px);
+        min-height: 380px;
+        overflow-y: auto;
+        background: #f6f9fc;
+        border: 1px solid #e6e9ef;
+        border-radius: 14px;
+        padding: 24px 26px;
+        display: flex;
+        flex-direction: column;
+    }
+    .chat-row { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 20px; }
     .chat-row.user { flex-direction: row-reverse; }
-    .chat-avatar { width: 34px; height: 34px; border-radius: 50%; flex: none;
-        display: flex; align-items: center; justify-content: center; font-size: 17px; }
+    .chat-avatar {
+        width: 38px; height: 38px; border-radius: 50%; flex: none;
+        display: flex; align-items: center; justify-content: center; font-size: 19px;
+    }
     .chat-row.ai .chat-avatar { background: #e0edf7; }
     .chat-row.user .chat-avatar { background: #e2e8f0; }
-    .chat-body { max-width: 72%; }
-    .chat-name { font-size: 12px; color: #64748b; margin-bottom: 4px; }
+    .chat-body { max-width: min(620px, 74%); }
+    .chat-name { font-size: 12px; color: #64748b; margin-bottom: 5px; }
     .chat-row.user .chat-name { text-align: right; }
-    .chat-bubble { padding: 11px 14px; border-radius: 12px; font-size: 14px; line-height: 1.7;
-        white-space: pre-wrap; word-break: break-word; }
-    .ai-bubble { background: #f1f5f9; color: #173b50; border-top-left-radius: 4px; }
-    .user-bubble { background: #2563a8; color: #fff; border-top-right-radius: 4px; }
+    .chat-bubble {
+        padding: 12px 16px; border-radius: 14px; font-size: 14.5px; line-height: 1.75;
+        white-space: pre-wrap; word-break: break-word;
+    }
+    .ai-bubble { background: #fff; color: #1f2937; border: 1px solid #e6e9ef;
+        border-top-left-radius: 4px; }
+    .user-bubble { background: #1685b8; color: #fff; border-top-right-radius: 4px; }
 
-    .composer { margin-top: 20px; border-top: 1px solid #e2e8f0; padding-top: 16px; }
-    .step-progress { font-size: 13px; color: #64748b; margin-bottom: 8px; }
-    .composer textarea { width: 100%; min-height: 76px; border: 1px solid #dce5eb;
-        border-radius: 8px; padding: 12px; font-size: 14px; font-family: inherit;
-        resize: vertical; box-sizing: border-box; }
-    .composer-actions { margin-top: 12px; display: flex; gap: 10px; align-items: center; }
-    .summary { background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 10px;
-        padding: 14px 16px; margin-top: 16px; }
-    .summary-title { font-weight: 600; color: #173b50; margin-bottom: 10px; }
-    .summary-item { display: flex; gap: 8px; font-size: 14px; line-height: 1.8; }
-    .summary-item .k { flex: none; width: 64px; color: #64748b; }
-    .summary-item .v { flex: 1; color: #173b50; white-space: pre-wrap; }
+    .typing .chat-bubble { display: inline-flex; gap: 5px; align-items: center; }
+    .typing .dot { width: 7px; height: 7px; border-radius: 50%; background: #9aa7b4;
+        animation: blink 1.2s infinite ease-in-out; }
+    .typing .dot:nth-child(2) { animation-delay: .2s; }
+    .typing .dot:nth-child(3) { animation-delay: .4s; }
+    @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+
+    /* ===== 底部输入条（聊天式发送） ===== */
+    .composer {
+        margin-top: 14px; display: flex; align-items: flex-end; gap: 12px;
+        border: 1px solid #dce5eb; border-radius: 14px; background: #fff;
+        padding: 10px 12px; transition: border-color .2s;
+    }
+    .composer:focus-within { border-color: #1685b8; }
+    .composer textarea {
+        flex: 1; border: none; resize: none; outline: none;
+        min-height: 44px; max-height: 140px; padding: 11px 8px;
+        font-size: 14.5px; line-height: 1.6; font-family: inherit; color: #1f2937;
+        background: transparent; box-sizing: border-box;
+    }
+    .send-btn {
+        flex: none; border: none; cursor: pointer;
+        background: #1685b8; color: #fff; border-radius: 11px;
+        padding: 12px 26px; font-size: 15px; font-family: inherit;
+        transition: background .2s;
+    }
+    .send-btn:hover { background: #126f99; }
+    .send-btn:disabled { background: #9cc4d6; cursor: not-allowed; }
+    .composer-hint { font-size: 12px; color: #94a3b8; margin-top: 8px; }
+
+    .done-bar {
+        margin-top: 16px; display: none; gap: 12px; justify-content: center; flex-wrap: wrap;
+    }
+    .done-bar.show { display: flex; }
+    .primary-action {
+        background: #1685b8; color: #fff; border: none; border-radius: 11px;
+        padding: 13px 34px; font-size: 15px; cursor: pointer; font-family: inherit;
+    }
+    .primary-action:hover { background: #126f99; }
+    .ghost-action {
+        background: #fff; color: #475569; border: 1px solid #dce5eb; border-radius: 11px;
+        padding: 13px 26px; font-size: 15px; cursor: pointer; font-family: inherit;
+    }
+    .ghost-action:hover { border-color: #1685b8; color: #1685b8; }
+
+    @media (max-width: 720px) {
+        .pre-card { padding: 20px 16px; }
+        .chat-window { padding: 18px 14px; }
+        .chat-body { max-width: 84%; }
+    }
 </style>
 
 <div class="pre-card">
@@ -66,8 +120,8 @@
     {% else %}
 
     <div class="pre-tip">
-        接下来由 AI 预问诊助手分步骤向您询问病史，逐条回答即可。以下内容仅用于生成结构化病史供医生接诊参考，
-        未填写的项目将标注「未提供」，系统不会替您编造病史；提交前可核对原话。
+        AI 预问诊助手会像聊天一样逐项询问病史，您发送的原话会整理成结构化报告供医生接诊参考；
+        未提供的项目将标注「未提供」，系统不会替您编造病史。
     </div>
 
     <form method="post" id="pre-form">
@@ -77,68 +131,79 @@
         <input type="hidden" name="allergy_history" id="f-allergy">
         <input type="hidden" name="past_history" id="f-past">
 
-        <div class="chat" id="chat"></div>
-
-        <div class="composer">
-            <div class="step-progress" id="step-progress"></div>
-            <textarea id="answer-input" placeholder="请输入您的回答"></textarea>
-            <div class="composer-actions">
-                <button class="btn-secondary" type="button" id="btn-prev" hidden>上一步</button>
-                <button class="btn-primary" type="button" id="btn-next">下一步</button>
-                <button class="btn-primary" type="submit" id="btn-submit" hidden>生成预问诊报告</button>
-                <a class="btn-secondary" href="{% url 'accounts:dashboard' %}">返回工作台</a>
-            </div>
+        <div class="chat-window" id="chat-window">
+            <div id="chat"></div>
         </div>
 
-        <div class="summary" id="summary" hidden>
-            <div class="summary-title">信息采集完成，请核对以下原话：</div>
-            <div id="summary-list"></div>
+        <div class="composer" id="composer">
+            <textarea id="answer-input" rows="1"
+                      placeholder="输入回答后点击「发送」，Enter 发送 / Shift+Enter 换行"></textarea>
+            <button type="button" class="send-btn" id="btn-send">发送</button>
+        </div>
+        <div class="composer-hint">Enter 发送，Shift + Enter 换行</div>
+
+        <div class="done-bar" id="done-bar">
+            <button type="submit" class="primary-action" id="btn-submit">生成预问诊报告</button>
+            <button type="button" class="ghost-action" id="btn-restart">重新回答</button>
         </div>
     </form>
 
     {{ form|json_script:"form-data" }}
     <script>
     (function () {
-        var STEPS = [
-            { key: 'chief_complaint', label: '主诉', required: true,
-              question: '请描述您本次就诊最主要的不适是什么？',
+        // 四个病史采集点；AI 一次只问一个，根据患者上一句回答承接后再继续
+        var QUESTIONS = [
+            { key: 'chief_complaint',
+              ask: '您好，我是 AI 预问诊助手。请先描述一下您本次就诊最主要的不适是什么？',
               placeholder: '如：最近经常反酸、饭后腹胀。' },
-            { key: 'present_illness', label: '现病史', required: false,
-              question: '这些症状出现多久了？有没有加重、缓解或其他伴随表现？',
+            { key: 'present_illness',
+              ask: '这种情况出现多久了？有没有加重、缓解，或者疼痛、恶心、发热等伴随表现？',
               placeholder: '如：大约两周，饭后比较明显，无恶心呕吐。' },
-            { key: 'allergy_history', label: '过敏史', required: false,
-              question: '是否有已知药物或食物过敏史？没有请填「无」。',
+            { key: 'allergy_history',
+              ask: '了解了。您有已知的药物或食物过敏史吗？没有可以直接回复“无”。',
               placeholder: '如：青霉素、花粉、海鲜过敏；无则填“无”。' },
-            { key: 'past_history', label: '既往史', required: false,
-              question: '既往是否有疾病、手术经历或长期慢性病？没有请填「无」。',
+            { key: 'past_history',
+              ask: '好的。既往有没有慢性病、手术经历或长期用药？没有可以回复“无”。',
               placeholder: '如：既往有胃炎病史；无则填“无”。' }
         ];
+
+        // 主诉后的承接语：复述患者原话，让追问看起来是顺着回答进行的
+        function followUp(index, answer) {
+            var clip = answer.length > 40 ? answer.slice(0, 40) + '…' : answer;
+            if (index === 0) {
+                return '收到，您提到「' + clip + '」。' + QUESTIONS[1].ask;
+            }
+            return QUESTIONS[index + 1].ask;
+        }
 
         var seed = {};
         try { seed = JSON.parse(document.getElementById('form-data').textContent || '{}'); }
         catch (e) { seed = {}; }
 
-        var answers = STEPS.map(function (s) { return (seed[s.key] || '').trim(); });
-        var cur = 0;
-        var finished = answers.some(function (a) { return a; });
+        var answers = QUESTIONS.map(function (q) { return (seed[q.key] || '').trim(); });
+        var hasHistory = answers.some(function (a) { return a; });
 
         var chat = document.getElementById('chat');
+        var win = document.getElementById('chat-window');
         var input = document.getElementById('answer-input');
-        var progress = document.getElementById('step-progress');
-        var prevBtn = document.getElementById('btn-prev');
-        var nextBtn = document.getElementById('btn-next');
+        var sendBtn = document.getElementById('btn-send');
+        var composer = document.getElementById('composer');
+        var doneBar = document.getElementById('done-bar');
         var submitBtn = document.getElementById('btn-submit');
-        var summaryBox = document.getElementById('summary');
-        var summaryList = document.getElementById('summary-list');
+        var restartBtn = document.getElementById('btn-restart');
 
-        function saveInput() { answers[cur] = input.value.trim(); }
+        var step = 0;
+        var finished = false;
+        var waiting = false;
 
-        function makeRow(type, text) {
+        function scrollBottom() { win.scrollTop = win.scrollHeight; }
+
+        function addRow(role, text) {
             var row = document.createElement('div');
-            row.className = 'chat-row ' + type;
-            var avatar = type === 'ai' ? '🤖' : '🧑';
-            var name = type === 'ai' ? 'AI 预问诊助手' : '我';
-            var bubble = type === 'ai' ? 'ai-bubble' : 'user-bubble';
+            row.className = 'chat-row ' + role;
+            var avatar = role === 'ai' ? '🤖' : '🧑';
+            var name = role === 'ai' ? 'AI 预问诊助手' : '我';
+            var bubble = role === 'ai' ? 'ai-bubble' : 'user-bubble';
             row.innerHTML =
                 '<div class="chat-avatar"></div>' +
                 '<div class="chat-body"><div class="chat-name"></div>' +
@@ -146,76 +211,119 @@
             row.querySelector('.chat-avatar').textContent = avatar;
             row.querySelector('.chat-name').textContent = name;
             row.querySelector('.chat-bubble').textContent = text;
+            chat.appendChild(row);
+            scrollBottom();
             return row;
         }
 
-        function renderSummary() {
-            summaryList.innerHTML = '';
-            STEPS.forEach(function (s, i) {
-                var item = document.createElement('div');
-                item.className = 'summary-item';
-                var v = answers[i] || '未提供';
-                item.innerHTML = '<span class="k"></span><span class="v"></span>';
-                item.querySelector('.k').textContent = s.label;
-                item.querySelector('.v').textContent = v;
-                summaryList.appendChild(item);
-            });
+        function showTyping() {
+            var row = document.createElement('div');
+            row.className = 'chat-row ai typing';
+            row.id = 'typing-row';
+            row.innerHTML =
+                '<div class="chat-avatar">🤖</div>' +
+                '<div class="chat-body"><div class="chat-name">AI 预问诊助手</div>' +
+                '<div class="chat-bubble"><span class="dot"></span>' +
+                '<span class="dot"></span><span class="dot"></span></div></div>';
+            chat.appendChild(row);
+            scrollBottom();
         }
 
-        function render() {
-            // 按步骤成对渲染：AI 提问气泡 + 我的回答气泡（未回答的步骤暂不显示回答）
-            chat.innerHTML = '';
-            STEPS.forEach(function (s, i) {
-                chat.appendChild(makeRow('ai', s.question));
-                if (answers[i]) {
-                    chat.appendChild(makeRow('user', answers[i]));
-                }
-            });
+        function removeTyping() {
+            var t = document.getElementById('typing-row');
+            if (t) { t.parentNode.removeChild(t); }
+        }
 
-            var step = STEPS[cur];
-            input.placeholder = step.placeholder;
-            input.value = answers[cur] || '';
-            progress.textContent = '第 ' + (cur + 1) + ' / ' + STEPS.length + ' 步';
-            prevBtn.hidden = cur === 0;
-            nextBtn.hidden = finished;
-            submitBtn.hidden = !finished;
-            if (finished) { renderSummary(); summaryBox.hidden = false; }
-            chat.scrollTop = chat.scrollHeight;
+        function showDone(updated) {
+            finished = true;
+            composer.style.display = 'none';
+            doneBar.classList.add('show');
+            submitBtn.textContent = updated ? '更新预问诊报告' : '生成预问诊报告';
+        }
+
+        function fillHidden() {
+            document.getElementById('f-chief').value = answers[0] || '';
+            document.getElementById('f-present').value = answers[1] || '';
+            document.getElementById('f-allergy').value = answers[2] || '';
+            document.getElementById('f-past').value = answers[3] || '';
+        }
+
+        function send() {
+            if (waiting || finished) { return; }
+            var text = input.value.trim();
+            if (!text) { input.focus(); return; }
+
+            addRow('user', text);
+            answers[step] = text;
+            input.value = '';
+            input.style.height = 'auto';
+            waiting = true;
+            sendBtn.disabled = true;
+            showTyping();
+
+            var current = step;
+            setTimeout(function () {
+                removeTyping();
+                waiting = false;
+                sendBtn.disabled = false;
+
+                if (current < QUESTIONS.length - 1) {
+                    step = current + 1;
+                    addRow('ai', followUp(current, text));
+                    input.placeholder = QUESTIONS[step].placeholder;
+                    input.focus();
+                } else {
+                    addRow('ai', '病史信息已经收集完成。请点击下方「生成预问诊报告」，'
+                        + '我会把以上内容整理成结构化病史，供接诊医生参考。');
+                    fillHidden();
+                    showDone(false);
+                }
+            }, 620);
+        }
+
+        sendBtn.addEventListener('click', send);
+        input.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                send();
+            }
+        });
+        input.addEventListener('input', function () {
+            input.style.height = 'auto';
+            input.style.height = Math.min(input.scrollHeight, 140) + 'px';
+        });
+
+        restartBtn.addEventListener('click', function () {
+            answers = ['', '', '', ''];
+            step = 0;
+            finished = false;
+            chat.innerHTML = '';
+            doneBar.classList.remove('show');
+            composer.style.display = 'flex';
+            input.placeholder = QUESTIONS[0].placeholder;
+            fillHidden();
+            addRow('ai', QUESTIONS[0].ask);
+            input.focus();
+        });
+
+        document.getElementById('pre-form').addEventListener('submit', fillHidden);
+
+        // 已有报告：按原问答顺序铺成聊天记录，直接允许更新；否则从第一问开始
+        if (hasHistory) {
+            QUESTIONS.forEach(function (q, i) {
+                addRow('ai', q.ask);
+                addRow('user', answers[i] || '（本项未提供）');
+            });
+            step = QUESTIONS.length - 1;
+            fillHidden();
+            addRow('ai', '以上是您之前填写的病史。可直接点击「更新预问诊报告」重新提交，'
+                + '或选择「重新回答」逐项重填。');
+            showDone(true);
+        } else {
+            input.placeholder = QUESTIONS[0].placeholder;
+            addRow('ai', QUESTIONS[0].ask);
             input.focus();
         }
-
-        nextBtn.addEventListener('click', function () {
-            saveInput();
-            var step = STEPS[cur];
-            if (step.required && !answers[cur]) {
-                alert('请先描述本次就诊的主要症状（主诉）');
-                input.focus();
-                return;
-            }
-            if (cur < STEPS.length - 1) {
-                cur += 1;
-            } else {
-                finished = true;
-            }
-            render();
-        });
-
-        prevBtn.addEventListener('click', function () {
-            saveInput();
-            if (cur > 0) { cur -= 1; render(); }
-        });
-
-        document.getElementById('pre-form').addEventListener('submit', function () {
-            saveInput();
-            document.getElementById('f-chief').value = answers[0];
-            document.getElementById('f-present').value = answers[1];
-            document.getElementById('f-allergy').value = answers[2];
-            document.getElementById('f-past').value = answers[3];
-        });
-
-        // 已有报告回填：直接展开完整对话并停在最后一步，便于核对后修改
-        if (finished) { cur = STEPS.length - 1; }
-        render();
     })();
     </script>
     {% endif %}
