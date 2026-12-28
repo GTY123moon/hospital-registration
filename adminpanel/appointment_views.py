@@ -93,7 +93,7 @@ def appointment_list(request):
     for r in rows:
         r.patient_name = names.get(r.patient_id, '患者%d' % r.patient_id)
         r.order_short = '%s…%s' % (r.order_no[:7], r.order_no[-6:]) if len(r.order_no) > 16 else r.order_no
-        r.doctor_name = names.get(r.doctor_id, '医师%d' % r.doctor_id)
+        r.doctor_name = names.get(r.doctor_id, '医生%d' % r.doctor_id)
         r.dept_name = r.dept.dept_name if r.dept_id else '未分配科室'
         r.status_badge = STATUS_BADGE.get(r.status, 'badge-gray')
         r.created_text = _fmt_show(r.created_at)
@@ -109,7 +109,7 @@ def appointment_list(request):
     dept_names = dict(Department.objects.values_list('dept_id', 'dept_name'))
     doctors = [{'doctor_id': d.doctor_id, 'dept_id': d.dept_id,
                 'dept_name': dept_names.get(d.dept_id, '未分配科室'),
-                'name': dnames.get(d.doctor_id, '医师%d' % d.doctor_id)}
+                'name': dnames.get(d.doctor_id, '医生%d' % d.doctor_id)}
                for d in doctor_rows]
 
     ctx = _common(request, 'appointment')
@@ -162,8 +162,8 @@ def appointment_detail(request, appointment_id):
         'slot': appt.slot,
         'patient': patient,
         'patient_name': names.get(appt.patient_id, '患者%d' % appt.patient_id),
-        'doctor_name': names.get(appt.doctor_id, '医师%d' % appt.doctor_id),
-        'doctor_title': (doctor.title if doctor else '') or '医师',
+        'doctor_name': names.get(appt.doctor_id, '医生%d' % appt.doctor_id),
+        'doctor_title': (doctor.title if doctor else '') or '医生',
         'dept_name': appt.dept.dept_name if appt.dept_id else '未分配科室',
         'status_badge': STATUS_BADGE.get(appt.status, 'badge-gray'),
         'created_text': _fmt_show(appt.created_at),
@@ -188,7 +188,7 @@ def _change_candidates(appt):
                  .order_by('work_date', 'period', 'doctor_id')[:100])
     names = _names([s.doctor_id for s in slots])
     for s in slots:
-        s.doctor_name = names.get(s.doctor_id, '医师%d' % s.doctor_id)
+        s.doctor_name = names.get(s.doctor_id, '医生%d' % s.doctor_id)
     return slots
 
 
@@ -215,7 +215,7 @@ def appointment_action(request, appointment_id, mode):
         'mode_text': ACTION_MODE[mode],
         'appt': appt,
         'patient_name': names.get(appt.patient_id, '患者%d' % appt.patient_id),
-        'doctor_name': names.get(appt.doctor_id, '医师%d' % appt.doctor_id),
+        'doctor_name': names.get(appt.doctor_id, '医生%d' % appt.doctor_id),
         'dept_name': appt.dept.dept_name if appt.dept_id else '未分配科室',
         'status_badge': STATUS_BADGE.get(appt.status, 'badge-gray'),
         'visit_text': appt.visit_date.strftime('%Y-%m-%d'),

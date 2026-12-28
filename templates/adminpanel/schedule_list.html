@@ -42,12 +42,12 @@
             {% endfor %}
         </select>
         <select name="doctor_id">
-            <option value="">全部医师</option>
+            <option value="">全部医生</option>
             {% regroup doctors by dept_name as doctor_groups %}
             {% for g in doctor_groups %}
             <optgroup label="{{ g.grouper }}">
                 {% for doc in g.list %}
-                <option value="{{ doc.doctor_id }}" {% if filter.doctor_id == doc.doctor_id|stringformat:'s' %}selected{% endif %}>{{ doc.name }}（{{ doc.reg_type }}）</option>
+                <option value="{{ doc.doctor_id }}" data-dept="{{ doc.dept_id }}" {% if filter.doctor_id == doc.doctor_id|stringformat:'s' %}selected{% endif %}>{{ doc.name }}（{{ doc.reg_type }}）</option>
                 {% endfor %}
             </optgroup>
             {% endfor %}
@@ -78,7 +78,7 @@
     <table class="presc-table">
         <thead>
             <tr>
-                <th>编号</th><th>出诊日期</th><th>时段</th><th>医师 / 科室</th><th>号别</th>
+                <th>编号</th><th>出诊日期</th><th>时段</th><th>医生 / 科室</th><th>号别</th>
                 <th class="align-right">总号源</th><th class="align-right">已预约</th>
                 <th class="align-right">剩余</th><th class="align-right">挂号费</th>
                 <th>状态</th><th>操作</th>
@@ -128,5 +128,7 @@
     </p>
     {% endif %}
 </div>
+
+{% include 'adminpanel/_dept_doctor_filter.html' %}
 
 {% endblock %}

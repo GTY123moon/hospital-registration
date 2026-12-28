@@ -14,14 +14,20 @@
     .date-range { display: inline-flex; align-items: center; gap: 8px; }
     .date-range-sep { font-size: 13px; color: #94a3b8; }
     .date-range .date-field { position: relative; display: inline-block; }
-    .date-range .date-field input[type="date"] { width: 132px; }
+    .date-range .date-field input[type="date"] { width: 148px; }
     .date-range .date-field input::-webkit-datetime-edit { color: transparent; }
     .date-range .date-field input::-webkit-calendar-picker-indicator { opacity: .55; cursor: pointer; }
+    .date-range .date-field input[type="date"]:focus {
+        outline: none; border-color: #206bc4; box-shadow: 0 0 0 3px rgba(32, 107, 196, 0.12);
+    }
     .date-range .date-ghost {
         position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
         font-size: 13px; color: #94a3b8; pointer-events: none; white-space: nowrap;
     }
     .date-range .date-field.has-value .date-ghost { color: #334155; }
+    /* 一旦点进输入框就收起幽灵文字、露出原生年/月/日，避免浏览器的选中高亮压在占位文字上 */
+    .date-range .date-field.is-focus .date-ghost { visibility: hidden; }
+    .date-range .date-field.is-focus input::-webkit-datetime-edit { color: #334155; }
 </style>
 <script>
     (function () {
@@ -40,8 +46,16 @@
                     ghost.textContent = v;
                 }
             }
-            ['change', 'input', 'blur', 'focus'].forEach(function (ev) {
+            ['change', 'input'].forEach(function (ev) {
                 el.addEventListener(ev, sync);
+            });
+            el.addEventListener('focus', function () {
+                wrap.classList.add('is-focus');
+                sync();
+            });
+            el.addEventListener('blur', function () {
+                wrap.classList.remove('is-focus');
+                sync();
             });
             sync();
         });

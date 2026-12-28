@@ -4,7 +4,7 @@
 - 只读写 schedule_slot；本模块不修改 appointment 的任何记录内容；
 - 停诊只把 schedule_slot.status 置 0，不删除号源、不删除预约单（§7.4）；
 - 号别 reg_type 由 doctor.is_expert 带出，表单只读，避免与医生档案双写不一致；
-- 号源科室 dept_id 由医师所属科室带出，不允许另选，避免冗余字段互相矛盾；
+- 号源科室 dept_id 由医生所属科室带出，不允许另选，避免冗余字段互相矛盾；
 - 剩余号源 remaining_quota = total_quota - booked_qty，本模块新增/编辑时按此口径重算；
 - 所有写操作：admin_required + POST + CSRF，并写 operation_log。
 
@@ -46,17 +46,17 @@ def _today():
 
 
 def _doctor_options():
-    """医师下拉数据：doctor + 姓名 + 科室 + 号别，供列表筛选与表单选择。"""
+    """医生下拉数据：doctor + 姓名 + 科室 + 号别，供列表筛选与表单选择。"""
     doctors = list(Doctor.objects.all().order_by('dept_id', 'doctor_id'))
     names = dict(SysUser.objects.filter(
         user_id__in=[d.doctor_id for d in doctors]).values_list('user_id', 'name'))
     depts = dict(Department.objects.values_list('dept_id', 'dept_name'))
     return [{
         'doctor_id': d.doctor_id,
-        'name': names.get(d.doctor_id, '医师%d' % d.doctor_id),
+        'name': names.get(d.doctor_id, '医生%d' % d.doctor_id),
         'dept_id': d.dept_id,
         'dept_name': depts.get(d.dept_id, '未分配科室'),
-        'title': d.title or '医师',
+        'title': d.title or '医生',
         'reg_type': '专家' if d.is_expert == 1 else '普通',
     } for d in doctors]
 
@@ -73,13 +73,13 @@ def _occupied_counts(slot_ids):
 
 
 def _decorate(rows):
-    """给号源行补充展示字段：医师姓名、状态文案、是否可编辑、与预约单的对账结果。"""
+    """给号源行补充展示字段：医生姓名、状态文案、是否可编辑、与预约单的对账结果。"""
     today = _today()
     counts = _occupied_counts([r.slot_id for r in rows])
     names = dict(SysUser.objects.filter(
         user_id__in=[r.doctor_id for r in rows]).values_list('user_id', 'name'))
     for r in rows:
-        r.doctor_name = names.get(r.doctor_id, '医师%d' % r.doctor_id)
+        r.doctor_name = names.get(r.doctor_id, '医生%d' % r.doctor_id)
         r.dept_name = r.dept.dept_name if r.dept_id else '未分配科室'
         r.reg_type_text = '专家' if r.reg_type == '专家' else '普通'
         if r.status == 0:
@@ -200,19 +200,19 @@ def _read_slot_form(post, slot=None):
     doctor = None
     dept = None
     if not doctor_raw.isdigit():
-        errors.append('请选择出诊医师')
+        errors.append('请选择出诊医生')
     else:
         doctor = Doctor.objects.filter(doctor_id=int(doctor_raw)).first()
         if not doctor:
-            errors.append('所选医师不存在')
+            errors.append('所选医生不存在')
         else:
             dept = Department.objects.filter(dept_id=doctor.dept_id).first()
             if not dept:
-                errors.append('该医师尚未分配科室，请先在账号管理中补全')
+                errors.append('该医生尚未分配科室，请先在账号管理中补全')
             elif dept.status != 1:
-                errors.append('医师所属科室「%s」当前为停诊状态，不能新增号源' % dept.dept_name)
+                errors.append('医生所属科室「%s」当前为停诊状态，不能新增号源' % dept.dept_name)
             if dept_raw.isdigit() and int(dept_raw) != doctor.dept_id:
-                errors.append('医师与科室不匹配：号源科室必须与医师所属科室一致')
+                errors.append('医生与科室不匹配：号源科室必须与医生所属科室一致')
 
     work_date = parse_date(date_raw) if date_raw else None
     if not work_date:
@@ -256,7 +256,7 @@ def _read_slot_form(post, slot=None):
         if slot:
             dup = dup.exclude(slot_id=slot.slot_id)
         if dup.exists():
-            errors.append('该医师 %s %s 已有号源记录：同一医师同一天同一时段只能配置一条号源'
+            errors.append('该医生 %s %s 已有号源记录：同一医生同一天同一时段只能配置一条号源'
                           % (work_date, period))
 
     data = {
@@ -272,7 +272,7 @@ def _read_slot_form(post, slot=None):
 
 
 def _form_defaults(request):
-    """新增页默认值：优先用 GET 预填（从列表点“按此医师新增”时用）。"""
+    """新增页默认值：优先用 GET 预填（从列表点“按此医生新增”时用）。"""
     return {
         'dept_id': request.GET.get('dept_id', '').strip(),
         'doctor_id': request.GET.get('doctor_id', '').strip(),
@@ -445,7 +445,7 @@ def schedule_stop(request, slot_id):
         'affected': affected,
         'affected_count': affected_count,
         'doctor_name': (SysUser.objects.filter(user_id=slot.doctor_id)
-                        .values_list('name', flat=True).first() or '医师%d' % slot.doctor_id),
+                        .values_list('name', flat=True).first() or '医生%d' % slot.doctor_id),
         'dept_name': slot.dept.dept_name if slot.dept_id else '未分配科室',
         'date_text': slot.work_date.strftime('%Y-%m-%d'),
     })
