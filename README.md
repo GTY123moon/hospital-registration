@@ -88,10 +88,11 @@ python -m pip install -r requirements.txt
 ```
 mysql -uroot -p < docs/sql/create_tables_reg.sql
 mysql -uroot -p < docs/sql/seed_reg.sql
-mysql -uroot -p < docs/sql/seed_expand.sql
 ```
 
-> 若 `mysql` 未加入 PATH，改用 MySQL 安装目录 `bin\mysql.exe` 的全路径。`create_tables_reg.sql` 自带 `DROP DATABASE` 重建；`seed_reg.sql` 可重复执行（先清空再灌入）。`seed_expand.sql` 为演示数据增量扩充（科室 +6 / 医生 +12 / 患者 +12 / 号源 +36 / 预约 +24 / 预问诊 +19 / 日志补充），在 `seed_reg.sql` 之后执行，不清空既有数据；新增账号密码同为 `demo123456`。该脚本按固定 ID 段插入，重复执行前需先清理本段 ID，避免唯一键/外键冲突。
+> 若 `mysql` 未加入 PATH，改用 MySQL 安装目录 `bin\mysql.exe` 的全路径。`create_tables_reg.sql` 自带 `DROP DATABASE` 重建；`seed_reg.sql` 由 `docs/sql/gen_seed.py` 生成，先清空业务表再灌入，可重复执行。
+>
+> `seed_reg.sql` 演示规模：14 个常见门诊科室、24 位医生、20 位患者、1 位管理员，配套 72 条排班号源、52 条预约单（覆盖预约 / 已取号 / 已就诊 / 爽约 / 已取消）、40 条预问诊病史与操作日志。账号编码（8 位数字，登录名即手机号 / 工作账号）：患者 `10000001` 起连续、医生 `20000001` 起连续、管理员 `30000001`，密码统一 `demo123456`；姓名、身份证、病史均为虚构演示数据。如需调整人员规模或重放数据，改 `gen_seed.py` 清单后执行 `python docs/sql/gen_seed.py --apply` 直接清空重建本机库，并用 `python docs/sql/check_seed.py` 复核号源计数、排队号与外键关联。
 
 3. 填写本机私有配置：把 `medical_platform/local_settings.example.py` 复制为同目录 `local_settings.py`，填入本机 MySQL 密码（AI Key 可选，不填走本地降级）。`local_settings.py` 已被 `.gitignore` 排除，不提交。
 
@@ -113,9 +114,9 @@ python manage.py runserver
 
 ### 演示账号（密码统一 `demo123456`）
 
-- **管理员**：工作账号 `40000000`，内部密钥 `demo123456`。
-- **患者**：手机号 `10000001`（王芳）/ `10000002`（李强），密码 `demo123456`；也可在注册页自助注册新患者。
-- **医生**：工作账号 `20000001`（陈建国）/ `20000002`（赵雪梅），内部密钥 `demo123456`；扩充脚本另含医生 `20000201`–`20000212`、患者 `10000101`–`10000112`，密码相同。
+- **管理员**：工作账号 `30000001`（系统管理员），内部密钥 `demo123456`。
+- **患者**：手机号 `10000001`（王芳）/ `10000002`（李强），密码 `demo123456`；演示患者账号 `10000001`–`10000020`，也可在注册页自助注册新患者。
+- **医生**：工作账号 `20000001`（陈建国）/ `20000002`（周慧敏），内部密钥 `demo123456`；演示医生账号 `20000001`–`20000024`，密码相同。
 
 ## 九、AI 大模型接入（可选，不配也能离线跑）
 
@@ -149,7 +150,7 @@ os.environ.setdefault('AI_MODEL', 'Qwen/Qwen2.5-7B-Instruct')
 
 - 可选依赖：`python -m pip install -r requirements-ai.txt`；模型权重存放在 `local_models/`（已被 `.gitignore` 排除，不进仓库）。
 - 评测样本与脚本：`docs/ai/department_eval.json`、`docs/ai/evaluate.py`，执行 `python docs/ai/evaluate.py` 输出三通道 Top-1 / Top-3 / 覆盖率，结果写入 `docs/ai/eval_result.json`。
-- 说明：当前候选科室仅 3 个，Top-3 区分度有限，扩充候选科室与标注样本后复测；该知识图谱为规则三元组邻接表，不是训练得到的知识图谱嵌入（KGE）模型。
+- 说明：候选科室与 `seed_reg.sql` 中的 14 个门诊科室一致；知识图谱为规则三元组邻接表，不是训练得到的知识图谱嵌入（KGE）模型。
 
 ### 本地语义医生—时段推荐（实验第 8 项，可选依赖）
 
@@ -163,7 +164,7 @@ os.environ.setdefault('AI_MODEL', 'Qwen/Qwen2.5-7B-Instruct')
 
 ### AI 预问诊与结构化病史采集（实验第 10 项）
 
-患者在预约后进入预问诊，分步骤填写主诉、现病史、过敏史、既往史；服务层复用 `core/ai_provider` 通用 OpenAI 兼容接入层，由远程大模型归纳成结构化病史与简洁摘要，写入 `pre_assessment` 表并一对一关联预约单；报告仅供医生接诊参考，医生端查看、采纳 / 修正 / 否决复核由成员 2 在医生工作台实现。
+患者在预约后进入预问诊，由 AI 助手以对话式分步问答逐条采集主诉、现病史、过敏史、既往史（可上一步回看修改，提交前核对原话）；服务层复用 `core/ai_provider` 通用 OpenAI 兼容接入层，由远程大模型归纳成结构化病史与简洁摘要，写入 `pre_assessment` 表并一对一关联预约单；报告仅供医生接诊参考，医生端查看、采纳 / 修正 / 否决复核由成员 2 在医生工作台实现。
 
 - 采集与规整：只取患者原始陈述，患者未提供的项统一标记「未提供」；模型留空 / 缺失时回填原始陈述，**不编造病史、诊断、检查结果或治疗建议**，AI 结果不覆盖患者原始陈述。
 - 降级策略：远程未配置凭据、超时或返回异常 JSON 时，降级为本地结构化文本整理，并在报告与结果中明确标注实际生成来源（远程平台名 / 本地规则降级）。

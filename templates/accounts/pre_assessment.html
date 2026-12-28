@@ -10,17 +10,40 @@
     .pre-card { max-width: 860px; margin: 24px auto; background: #fff;
         border: 1px solid #e2e8f0; border-radius: 12px; padding: 28px; }
     .pre-meta { color: #475569; line-height: 1.9; font-size: 14px; }
-    .step { margin-top: 22px; }
-    .step-label { font-weight: 600; color: #173b50; margin-bottom: 8px; }
-    .step-tip { color: #64748b; font-size: 13px; margin-bottom: 6px; }
-    .form-textarea { width: 100%; min-height: 72px; border: 1px solid #dce5eb;
-        border-radius: 8px; padding: 12px; font-size: 14px; font-family: inherit;
-        resize: vertical; box-sizing: border-box; }
     .pre-tip { background: #fff8e8; color: #92702c; border-radius: 8px;
         padding: 12px 16px; margin: 16px 0; font-size: 13px; line-height: 1.7; }
     .pre-locked { background: #f1f5f9; color: #64748b; border-radius: 8px;
         padding: 16px; margin: 16px 0; line-height: 1.8; }
     .disclaimer { margin-top: 22px; color: #94a3b8; font-size: 12px; line-height: 1.7; }
+
+    /* 对话式采集 */
+    .chat { display: flex; flex-direction: column; gap: 16px; margin-top: 18px; }
+    .chat-row { display: flex; gap: 10px; align-items: flex-start; }
+    .chat-row.user { flex-direction: row-reverse; }
+    .chat-avatar { width: 34px; height: 34px; border-radius: 50%; flex: none;
+        display: flex; align-items: center; justify-content: center; font-size: 17px; }
+    .chat-row.ai .chat-avatar { background: #e0edf7; }
+    .chat-row.user .chat-avatar { background: #e2e8f0; }
+    .chat-body { max-width: 72%; }
+    .chat-name { font-size: 12px; color: #64748b; margin-bottom: 4px; }
+    .chat-row.user .chat-name { text-align: right; }
+    .chat-bubble { padding: 11px 14px; border-radius: 12px; font-size: 14px; line-height: 1.7;
+        white-space: pre-wrap; word-break: break-word; }
+    .ai-bubble { background: #f1f5f9; color: #173b50; border-top-left-radius: 4px; }
+    .user-bubble { background: #2563a8; color: #fff; border-top-right-radius: 4px; }
+
+    .composer { margin-top: 20px; border-top: 1px solid #e2e8f0; padding-top: 16px; }
+    .step-progress { font-size: 13px; color: #64748b; margin-bottom: 8px; }
+    .composer textarea { width: 100%; min-height: 76px; border: 1px solid #dce5eb;
+        border-radius: 8px; padding: 12px; font-size: 14px; font-family: inherit;
+        resize: vertical; box-sizing: border-box; }
+    .composer-actions { margin-top: 12px; display: flex; gap: 10px; align-items: center; }
+    .summary { background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 10px;
+        padding: 14px 16px; margin-top: 16px; }
+    .summary-title { font-weight: 600; color: #173b50; margin-bottom: 10px; }
+    .summary-item { display: flex; gap: 8px; font-size: 14px; line-height: 1.8; }
+    .summary-item .k { flex: none; width: 64px; color: #64748b; }
+    .summary-item .v { flex: 1; color: #173b50; white-space: pre-wrap; }
 </style>
 
 <div class="pre-card">
@@ -43,46 +66,158 @@
     {% else %}
 
     <div class="pre-tip">
-        请按步骤填写本次就诊的相关情况。以下内容仅用于生成结构化病史供医生接诊参考，
-        未填写的项目将标注「未提供」，系统不会替您编造病史；请核对后再提交。
+        接下来由 AI 预问诊助手分步骤向您询问病史，逐条回答即可。以下内容仅用于生成结构化病史供医生接诊参考，
+        未填写的项目将标注「未提供」，系统不会替您编造病史；提交前可核对原话。
     </div>
 
-    <form method="post">
+    <form method="post" id="pre-form">
         {% csrf_token %}
+        <input type="hidden" name="chief_complaint" id="f-chief">
+        <input type="hidden" name="present_illness" id="f-present">
+        <input type="hidden" name="allergy_history" id="f-allergy">
+        <input type="hidden" name="past_history" id="f-past">
 
-        <div class="step">
-            <div class="step-label">1. 主诉（主要症状）</div>
-            <div class="step-tip">请描述本次最主要的不适，如：最近经常反酸、饭后腹胀。</div>
-            <textarea class="form-textarea" name="chief_complaint" required
-                      placeholder="本次就诊的主要症状">{{ form.chief_complaint|default:'' }}</textarea>
+        <div class="chat" id="chat"></div>
+
+        <div class="composer">
+            <div class="step-progress" id="step-progress"></div>
+            <textarea id="answer-input" placeholder="请输入您的回答"></textarea>
+            <div class="composer-actions">
+                <button class="btn-secondary" type="button" id="btn-prev" hidden>上一步</button>
+                <button class="btn-primary" type="button" id="btn-next">下一步</button>
+                <button class="btn-primary" type="submit" id="btn-submit" hidden>生成预问诊报告</button>
+                <a class="btn-secondary" href="{% url 'accounts:dashboard' %}">返回工作台</a>
+            </div>
         </div>
 
-        <div class="step">
-            <div class="step-label">2. 现病史（持续时间与伴随情况）</div>
-            <div class="step-tip">症状出现多久了？有没有加重、缓解或其他伴随表现？</div>
-            <textarea class="form-textarea" name="present_illness"
-                      placeholder="如：大约两周，饭后比较明显，无恶心呕吐。">{{ form.present_illness|default:'' }}</textarea>
-        </div>
-
-        <div class="step">
-            <div class="step-label">3. 过敏史</div>
-            <div class="step-tip">是否有已知药物或食物过敏史；没有则填「无」。</div>
-            <textarea class="form-textarea" name="allergy_history"
-                      placeholder="如：青霉素、花粉、海鲜过敏；无则填“无”。">{{ form.allergy_history|default:'' }}</textarea>
-        </div>
-
-        <div class="step">
-            <div class="step-label">4. 既往史</div>
-            <div class="step-tip">既往疾病、手术经历或长期慢性病；没有则填「无」。</div>
-            <textarea class="form-textarea" name="past_history"
-                      placeholder="如：既往有胃炎病史；无则填“无”。">{{ form.past_history|default:'' }}</textarea>
-        </div>
-
-        <div class="form-actions" style="margin-top:24px;">
-            <button class="btn-primary" type="submit">生成预问诊报告</button>
-            <a class="btn-secondary" href="{% url 'accounts:dashboard' %}">返回工作台</a>
+        <div class="summary" id="summary" hidden>
+            <div class="summary-title">信息采集完成，请核对以下原话：</div>
+            <div id="summary-list"></div>
         </div>
     </form>
+
+    {{ form|json_script:"form-data" }}
+    <script>
+    (function () {
+        var STEPS = [
+            { key: 'chief_complaint', label: '主诉', required: true,
+              question: '请描述您本次就诊最主要的不适是什么？',
+              placeholder: '如：最近经常反酸、饭后腹胀。' },
+            { key: 'present_illness', label: '现病史', required: false,
+              question: '这些症状出现多久了？有没有加重、缓解或其他伴随表现？',
+              placeholder: '如：大约两周，饭后比较明显，无恶心呕吐。' },
+            { key: 'allergy_history', label: '过敏史', required: false,
+              question: '是否有已知药物或食物过敏史？没有请填「无」。',
+              placeholder: '如：青霉素、花粉、海鲜过敏；无则填“无”。' },
+            { key: 'past_history', label: '既往史', required: false,
+              question: '既往是否有疾病、手术经历或长期慢性病？没有请填「无」。',
+              placeholder: '如：既往有胃炎病史；无则填“无”。' }
+        ];
+
+        var seed = {};
+        try { seed = JSON.parse(document.getElementById('form-data').textContent || '{}'); }
+        catch (e) { seed = {}; }
+
+        var answers = STEPS.map(function (s) { return (seed[s.key] || '').trim(); });
+        var cur = 0;
+        var finished = answers.some(function (a) { return a; });
+
+        var chat = document.getElementById('chat');
+        var input = document.getElementById('answer-input');
+        var progress = document.getElementById('step-progress');
+        var prevBtn = document.getElementById('btn-prev');
+        var nextBtn = document.getElementById('btn-next');
+        var submitBtn = document.getElementById('btn-submit');
+        var summaryBox = document.getElementById('summary');
+        var summaryList = document.getElementById('summary-list');
+
+        function saveInput() { answers[cur] = input.value.trim(); }
+
+        function makeRow(type, text) {
+            var row = document.createElement('div');
+            row.className = 'chat-row ' + type;
+            var avatar = type === 'ai' ? '🤖' : '🧑';
+            var name = type === 'ai' ? 'AI 预问诊助手' : '我';
+            var bubble = type === 'ai' ? 'ai-bubble' : 'user-bubble';
+            row.innerHTML =
+                '<div class="chat-avatar"></div>' +
+                '<div class="chat-body"><div class="chat-name"></div>' +
+                '<div class="chat-bubble ' + bubble + '"></div></div>';
+            row.querySelector('.chat-avatar').textContent = avatar;
+            row.querySelector('.chat-name').textContent = name;
+            row.querySelector('.chat-bubble').textContent = text;
+            return row;
+        }
+
+        function renderSummary() {
+            summaryList.innerHTML = '';
+            STEPS.forEach(function (s, i) {
+                var item = document.createElement('div');
+                item.className = 'summary-item';
+                var v = answers[i] || '未提供';
+                item.innerHTML = '<span class="k"></span><span class="v"></span>';
+                item.querySelector('.k').textContent = s.label;
+                item.querySelector('.v').textContent = v;
+                summaryList.appendChild(item);
+            });
+        }
+
+        function render() {
+            // 按步骤成对渲染：AI 提问气泡 + 我的回答气泡（未回答的步骤暂不显示回答）
+            chat.innerHTML = '';
+            STEPS.forEach(function (s, i) {
+                chat.appendChild(makeRow('ai', s.question));
+                if (answers[i]) {
+                    chat.appendChild(makeRow('user', answers[i]));
+                }
+            });
+
+            var step = STEPS[cur];
+            input.placeholder = step.placeholder;
+            input.value = answers[cur] || '';
+            progress.textContent = '第 ' + (cur + 1) + ' / ' + STEPS.length + ' 步';
+            prevBtn.hidden = cur === 0;
+            nextBtn.hidden = finished;
+            submitBtn.hidden = !finished;
+            if (finished) { renderSummary(); summaryBox.hidden = false; }
+            chat.scrollTop = chat.scrollHeight;
+            input.focus();
+        }
+
+        nextBtn.addEventListener('click', function () {
+            saveInput();
+            var step = STEPS[cur];
+            if (step.required && !answers[cur]) {
+                alert('请先描述本次就诊的主要症状（主诉）');
+                input.focus();
+                return;
+            }
+            if (cur < STEPS.length - 1) {
+                cur += 1;
+            } else {
+                finished = true;
+            }
+            render();
+        });
+
+        prevBtn.addEventListener('click', function () {
+            saveInput();
+            if (cur > 0) { cur -= 1; render(); }
+        });
+
+        document.getElementById('pre-form').addEventListener('submit', function () {
+            saveInput();
+            document.getElementById('f-chief').value = answers[0];
+            document.getElementById('f-present').value = answers[1];
+            document.getElementById('f-allergy').value = answers[2];
+            document.getElementById('f-past').value = answers[3];
+        });
+
+        // 已有报告回填：直接展开完整对话并停在最后一步，便于核对后修改
+        if (finished) { cur = STEPS.length - 1; }
+        render();
+    })();
+    </script>
     {% endif %}
 
     <p class="disclaimer">
