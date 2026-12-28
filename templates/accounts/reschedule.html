@@ -1,0 +1,133 @@
+{% extends 'accounts/base.html' %}
+
+{% block title %}修改预约{% endblock %}
+{% block crumb %}我的预约 / 修改预约{% endblock %}
+{% block tab %}修改预约{% endblock %}
+
+{% block main %}
+<style>
+    .reschedule-card {
+        max-width: 820px;
+        margin: 24px auto;
+        background: white;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 28px;
+    }
+
+    .old-appointment {
+        background: #f1f5f9;
+        border-radius: 8px;
+        padding: 20px;
+        line-height: 2;
+        margin: 20px 0;
+        color: #475569;
+    }
+
+    .slot-option {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 16px;
+        border: 1px solid #dce5eb;
+        border-radius: 8px;
+        margin: 12px 0;
+        cursor: pointer;
+    }
+
+    .slot-option:hover {
+        border-color: #1685b8;
+        background: #f5fbff;
+    }
+
+    .slot-option:has(input:checked) {
+        border-color: #1685b8;
+        background: #edf7fc;
+    }
+
+    .slot-content {
+        flex: 1;
+        line-height: 1.8;
+    }
+
+    .slot-meta {
+        color: #64748b;
+        font-size: 14px;
+    }
+
+    .slot-quota {
+        color: #16805d;
+        font-weight: bold;
+    }
+
+    .submit-reschedule {
+        width: 100%;
+        padding: 13px;
+        margin-top: 20px;
+        border: none;
+        border-radius: 6px;
+        background: #1685b8;
+        color: white;
+        cursor: pointer;
+        font-size: 16px;
+    }
+
+    .reschedule-notice {
+        background: #fff8e8;
+        color: #92702c;
+        border-radius: 8px;
+        padding: 15px;
+        margin-top: 20px;
+        line-height: 1.8;
+    }
+</style>
+
+<div class="reschedule-card">
+    <h2>修改预约</h2>
+
+    {% for message in messages %}
+    <p style="color:#dc2626;">{{ message }}</p>
+    {% endfor %}
+
+    <div class="old-appointment">
+        <h3>原预约信息</h3>
+        <div>挂号单号：{{ appointment.order_no }}</div>
+        <div>就诊科室：{{ appointment.dept.dept_name }}</div>
+        <div>预约医生：{{ doctor_name }}</div>
+        <div>就诊日期：{{ appointment.visit_date|date:"Y-m-d" }} {{ appointment.period }}</div>
+        <div>挂号费用：¥{{ appointment.fee }}</div>
+    </div>
+
+    <h3>选择新的预约号源</h3>
+
+    {% if slots %}
+    <form method="post"
+          onsubmit="return confirm('确定修改预约吗？成功后原预约将取消。');">
+        {% csrf_token %}
+        {% for slot in slots %}
+        <label class="slot-option">
+            <input type="radio" name="new_slot_id" value="{{ slot.slot_id }}" required>
+            <div class="slot-content">
+                <strong>{{ slot.dept_name }} · {{ slot.doctor_name }}</strong>
+                <div class="slot-meta">
+                    {{ slot.work_date|date:"Y-m-d" }} · {{ slot.period }} · {{ slot.reg_type }}门诊
+                </div>
+                <div class="slot-quota">剩余 {{ slot.remaining_quota }} 号</div>
+            </div>
+            <strong style="color:#c26927;">¥{{ slot.fee }}</strong>
+        </label>
+        {% endfor %}
+        <div class="reschedule-notice">
+            改约成功后，原预约将自动取消，系统会生成新的挂号单号和就诊序号。若改约失败，原预约仍然有效。
+        </div>
+        <button type="submit" class="submit-reschedule">确认修改预约</button>
+    </form>
+    {% else %}
+    <p>暂无其他可预约号源。</p>
+    {% endif %}
+
+    <p style="text-align:center;margin-top:20px;">
+        <a href="{% url 'accounts:dashboard' %}">返回我的预约</a>
+    </p>
+</div>
+{% endblock %}

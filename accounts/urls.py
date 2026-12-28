@@ -19,4 +19,14 @@ urlpatterns = [
     path('dashboard/', views.dashboard_view, name='dashboard_alt'),
     # 个人中心 / 健康档案
     path('profile/', views.profile_view, name='profile'),
+    # 预约挂号：科室列表、科室下医生与号源
+    path('departments/', views.departments_view, name='departments'),
+    path('departments/<int:dept_id>/schedules/', views.schedules_view, name='schedules'),
+    # 预约确认 / 提交预约
+    path('booking/<int:slot_id>/', views.booking_view, name='booking'),
+    path('booking/<int:slot_id>/submit/', views.booking_submit_view, name='booking_submit'),
+    # 取消预约
+    path('appointments/<int:appointment_id>/cancel/', views.cancel_appointment_view, name='cancel_appointment'),
+    # 修改预约（改约）
+    path('appointments/<int:appointment_id>/reschedule/', views.reschedule_view, name='reschedule'),
 ]

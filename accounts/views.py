@@ -5,12 +5,21 @@
 """
 
 from django.db import transaction
+from django.db.models import F
 from django.shortcuts import render, redirect
 from django.urls import reverse
 from django.utils import timezone
+from django.contrib import messages
+from django.views.decorators.http import require_POST, require_http_methods
 
-from core.models import SysUser, Patient, Doctor, Admin
+from core.models import (
+    SysUser, Patient, Doctor, Admin,
+    Department, ScheduleSlot, Appointment
+)
 from core.log_service import write_log
+from core.booking_service import (
+    create_appointment, cancel_appointment, reschedule_appointment, BookingError
+)
 
 
 # 职工角色（医生 / 管理员）内部密钥登录口径：工作账号沿用手机号，
@@ -28,14 +37,23 @@ STAFF_ROLES = {
 
 
 def _current_patient(request):
-    """从会话取当前登录患者；未登录、档案不存在或账号异常返回 None。"""
+    """获取当前有效的患者身份。
+
+    除校验患者档案外，还复查 sys_user 的角色与启用状态：
+    账号被停用或会话角色异常时，一律视为未登录，避免旧会话继续挂号。
+    """
     pid = request.session.get('patient_id')
     if not isinstance(pid, int):
         return None
-    try:
-        return Patient.objects.get(patient_id=pid)
-    except Patient.DoesNotExist:
+    if request.session.get('role_type') != 1:
         return None
+    if not SysUser.objects.filter(
+        user_id=pid,
+        role_type=1,
+        status=1
+    ).exists():
+        return None
+    return Patient.objects.filter(patient_id=pid).first()
 
 
 def _format_time(dt):
@@ -225,24 +243,66 @@ def register_view(request):
 # ---------------------------------------------------------------------------
 
 def dashboard_view(request):
+    """患者工作台：个人信息及本人预约记录。"""
     patient = _current_patient(request)
     if not patient:
         return redirect('accounts:login')
 
-    user = SysUser.objects.filter(user_id=patient.patient_id).first()
+    user = SysUser.objects.filter(
+        user_id=patient.patient_id
+    ).first()
+
+    # 查询当前患者的全部预约记录
+    appointments = Appointment.objects.filter(
+        patient_id=patient.patient_id
+    ).select_related(
+        'dept', 'doctor'
+    ).order_by('-created_at', '-appointment_id')
+
+    appointment_list = []
+    for appointment in appointments:
+        appointment_list.append({
+            'appointment_id': appointment.appointment_id,
+            'order_no': appointment.order_no,
+            'doctor_name': _user_name(appointment.doctor_id),
+            'dept_name': appointment.dept.dept_name,
+            'visit_date': appointment.visit_date,
+            'period': appointment.period,
+            'reg_type': appointment.reg_type,
+            'queue_no': appointment.queue_no,
+            'fee': appointment.fee,
+            'status': appointment.status,
+            'cancel_time': appointment.cancel_time,
+            'created_at': appointment.created_at,
+            # 只有未来日期且处于预约状态才可以取消
+            'can_cancel': (
+                appointment.status == '预约'
+                and appointment.visit_date > timezone.localdate()
+            ),
+        })
+
     context = {
         'patient': {
             'name': _user_name(patient.patient_id),
             'phone': user.phone if user else '',
             'medical_no': patient.medical_no,
             'gender': patient.gender or '未填写',
-            'age': patient.age if patient.age is not None else '未填写',
+            'age': (
+                patient.age
+                if patient.age is not None
+                else '未填写'
+            ),
             'allergy': patient.allergy or '无记录',
             'address': patient.address or '未填写',
             'history': patient.medical_history or '无记录',
         },
+        'appointments': appointment_list,
     }
-    return render(request, 'accounts/dashboard.html', context)
+    return render(
+        request,
+        'accounts/dashboard.html',
+        context
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -315,3 +375,274 @@ def profile_view(request):
         'form': form, 'medical_no': patient.medical_no,
         'saved': request.GET.get('saved') == '1',
     })
+
+
+# ---------------------------------------------------------------------------
+# 患者预约挂号：科室查询、医生号源查询
+# ---------------------------------------------------------------------------
+
+def departments_view(request):
+    """查询正常开放的门诊科室。"""
+    patient = _current_patient(request)
+    if not patient:
+        return redirect('accounts:login')
+
+    departments = Department.objects.filter(
+        status=1
+    ).order_by('dept_id')
+
+    return render(request, 'accounts/departments.html', {
+        'departments': departments,
+    })
+
+
+def schedules_view(request, dept_id):
+    """查询指定科室的可预约号源。"""
+    patient = _current_patient(request)
+    if not patient:
+        return redirect('accounts:login')
+
+    department = Department.objects.filter(
+        dept_id=dept_id,
+        status=1
+    ).first()
+
+    if not department:
+        return redirect('accounts:departments')
+
+    active_doctors = SysUser.objects.filter(
+        role_type=2,
+        status=1
+    ).values_list('user_id', flat=True)
+
+    slots = ScheduleSlot.objects.filter(
+        dept_id=dept_id,
+        doctor__dept_id=dept_id,
+        doctor_id__in=active_doctors,
+        status=1,
+        remaining_quota__gt=0,
+        work_date__gt=timezone.localdate()
+    ).select_related(
+        'doctor', 'dept'
+    ).order_by('work_date', 'period', 'slot_id')
+
+    schedule_list = []
+    for slot in slots:
+        schedule_list.append({
+            'slot_id': slot.slot_id,
+            'doctor_name': _user_name(slot.doctor_id),
+            'title': slot.doctor.title,
+            'skill': slot.doctor.skill,
+            'work_date': slot.work_date,
+            'period': slot.period,
+            'reg_type': slot.reg_type,
+            'remaining_quota': slot.remaining_quota,
+            'fee': slot.fee,
+        })
+
+    return render(request, 'accounts/schedules.html', {
+        'department': department,
+        'schedules': schedule_list,
+    })
+
+
+# ---------------------------------------------------------------------------
+# 预约确认 / 提交预约
+# ---------------------------------------------------------------------------
+
+def booking_view(request, slot_id):
+    """预约确认页面。"""
+    patient = _current_patient(request)
+    if not patient:
+        return redirect('accounts:login')
+
+    slot = ScheduleSlot.objects.filter(
+        slot_id=slot_id,
+        status=1,
+        remaining_quota__gt=0,
+        work_date__gt=timezone.localdate()
+    ).select_related('doctor', 'dept').first()
+
+    if not slot:
+        return redirect('accounts:departments')
+
+    return render(request, 'accounts/booking.html', {
+        'patient': patient,
+        'patient_name': _user_name(patient.patient_id),
+        'slot': slot,
+        'doctor_name': _user_name(slot.doctor_id),
+    })
+
+
+@require_POST
+def booking_submit_view(request, slot_id):
+    """提交预约挂号。"""
+    patient = _current_patient(request)
+    if not patient:
+        return redirect('accounts:login')
+
+    try:
+        appointment = create_appointment(
+            patient_id=patient.patient_id,
+            slot_id=slot_id
+        )
+    except BookingError as exc:
+        return render(
+            request,
+            'accounts/booking_result.html',
+            {
+                'success': False,
+                'message': str(exc),
+            }
+        )
+
+    return render(
+        request,
+        'accounts/booking_result.html',
+        {
+            'success': True,
+            'appointment': appointment,
+            'doctor_name': _user_name(appointment.doctor_id),
+        }
+    )
+
+
+# ---------------------------------------------------------------------------
+# 取消预约
+# ---------------------------------------------------------------------------
+
+@require_POST
+def cancel_appointment_view(request, appointment_id):
+    """提交患者取消预约申请。"""
+    patient = _current_patient(request)
+    if not patient:
+        return redirect('accounts:login')
+
+    try:
+        cancel_appointment(
+            patient_id=patient.patient_id,
+            appointment_id=appointment_id
+        )
+        messages.success(
+            request,
+            '预约已取消，号源已恢复。'
+        )
+    except BookingError as exc:
+        messages.error(request, str(exc))
+
+    return redirect('accounts:dashboard')
+
+
+# ---------------------------------------------------------------------------
+# 修改预约（改约）
+# ---------------------------------------------------------------------------
+
+@require_http_methods(['GET', 'POST'])
+def reschedule_view(request, appointment_id):
+    """患者修改预约。"""
+    patient = _current_patient(request)
+    if not patient:
+        return redirect('accounts:login')
+
+    appointment = Appointment.objects.filter(
+        appointment_id=appointment_id,
+        patient_id=patient.patient_id
+    ).select_related(
+        'dept', 'doctor'
+    ).first()
+
+    if not appointment:
+        messages.error(request, '预约不存在或无权操作')
+        return redirect('accounts:dashboard')
+
+    if (
+        appointment.status != '预约'
+        or appointment.visit_date <= timezone.localdate()
+    ):
+        messages.error(request, '当前预约不允许修改')
+        return redirect('accounts:dashboard')
+
+    # POST：提交改约
+    if request.method == 'POST':
+        try:
+            new_slot_id = int(
+                request.POST.get('new_slot_id', '')
+            )
+            if not 0 < new_slot_id <= 9223372036854775807:
+                raise ValueError
+        except (ValueError, TypeError):
+            messages.error(request, '请选择有效的新号源')
+            return redirect(
+                'accounts:reschedule',
+                appointment_id=appointment_id
+            )
+
+        try:
+            new_appointment = reschedule_appointment(
+                patient_id=patient.patient_id,
+                appointment_id=appointment_id,
+                new_slot_id=new_slot_id
+            )
+            messages.success(
+                request,
+                '改约成功，新挂号单号：' + new_appointment.order_no
+            )
+        except BookingError as exc:
+            messages.error(
+                request,
+                '改约失败：' + str(exc)
+            )
+
+        return redirect('accounts:dashboard')
+
+    # GET：查询可以改约的新号源
+    active_doctors = SysUser.objects.filter(
+        role_type=2,
+        status=1
+    ).values_list('user_id', flat=True)
+
+    occupied_slots = Appointment.objects.filter(
+        patient_id=patient.patient_id
+    ).exclude(
+        status='已取消'
+    ).values_list('slot_id', flat=True)
+
+    slots = ScheduleSlot.objects.filter(
+        status=1,
+        dept__status=1,
+        doctor_id__in=active_doctors,
+        doctor__dept_id=F('dept_id'),
+        remaining_quota__gt=0,
+        work_date__gt=timezone.localdate()
+    ).exclude(
+        slot_id__in=occupied_slots
+    ).select_related(
+        'doctor', 'dept'
+    ).order_by(
+        'work_date', 'dept_id', 'period', 'slot_id'
+    )
+
+    slot_list = []
+    for slot in slots:
+        slot_list.append({
+            'slot_id': slot.slot_id,
+            'doctor_name': _user_name(slot.doctor_id),
+            'dept_name': slot.dept.dept_name,
+            'work_date': slot.work_date,
+            'period': slot.period,
+            'reg_type': slot.reg_type,
+            'remaining_quota': slot.remaining_quota,
+            'fee': slot.fee,
+        })
+
+    return render(
+        request,
+        'accounts/reschedule.html',
+        {
+            'appointment': appointment,
+            'doctor_name': _user_name(
+                appointment.doctor_id
+            ),
+            'slots': slot_list,
+        }
+    )
