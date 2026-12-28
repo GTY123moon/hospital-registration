@@ -6,11 +6,13 @@
 
 from django.urls import path
 
-from . import views
+from . import register, views
 
 app_name = 'doctor'
 
 urlpatterns = [
+    # 医生自主注册（未登录可访问，注册后即可用工作账号登录）
+    path('register/', register.register, name='register'),
     # 工作台（登录后由 accounts:staff_login 重定向到此）
     path('', views.workbench, name='dashboard'),
     # 接诊详情：患者档案 + 预问诊摘要 + AI 复核建议

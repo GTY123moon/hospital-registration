@@ -1,0 +1,106 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}医生注册 · 门诊预约挂号系统{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{% static 'css/accounts.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'css/micro_slats_bg.css' %}?v=1">
+
+<div class="login-wrap split">
+    <div class="micro-slats-bg" data-micro-slats aria-hidden="true"
+         data-preset="swell" data-color="#1f65d8" data-glint-color="#5b87cc" data-background-color="#45b0b7"
+         data-slat-width="10" data-slat-height="25" data-gap="3" data-roundness="0.75"
+         data-interactive="true" data-cursor-strength="1" data-cursor-size="40"
+         data-swirl="0" data-trail="1.4" data-lean="0" data-intro="true"></div>
+    <div class="login-side">
+        <div class="login-side-panel">
+            <div class="login-logo">门诊预约挂号系统</div>
+            <div class="login-slogan">医生自助注册 · 注册成功后即可用工作账号与内部密钥登录接诊台。</div>
+            {% include 'accounts/_login_art.html' %}
+        </div>
+    </div>
+    <div class="login-card login-card--register" style="max-height:88vh;overflow-y:auto;">
+        <h1>医生注册</h1>
+        <p class="sub">注册即启用，待管理员安排出诊后患者才可预约</p>
+
+        {% if errors %}
+        <div class="form-error">
+            {% for e in errors %}<div>{{ e }}</div>{% endfor %}
+        </div>
+        {% endif %}
+
+        <form method="post" action="{% url 'doctor:register' %}">
+            {% csrf_token %}
+            <div class="form-group">
+                <label>姓名</label>
+                <input type="text" name="name" value="{{ form.name }}" maxlength="100"
+                       placeholder="请填写与工牌一致的真实姓名" required>
+            </div>
+            <div class="form-group">
+                <label>工作账号（8 位数字，首位为 2）</label>
+                <input type="text" name="phone" value="{{ form.phone }}" maxlength="8"
+                       inputmode="numeric" placeholder="例如 20000015" required>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>内部密钥</label>
+                    <input type="password" name="password" placeholder="至少 6 位" required>
+                </div>
+                <div class="form-group">
+                    <label>确认内部密钥</label>
+                    <input type="password" name="password2" placeholder="再输入一次" required>
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>所属科室</label>
+                    <select name="dept_id" required>
+                        <option value="" disabled {% if not form.dept_id %}selected{% endif %}>请选择科室</option>
+                        {% for d in departments %}
+                        <option value="{{ d.dept_id }}"
+                            {% if form.dept_id == d.dept_id|stringformat:'s' %}selected{% endif %}>{{ d.dept_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>职称</label>
+                    <select name="title">
+                        <option value="">暂不填写</option>
+                        {% for t in title_choices %}
+                        <option value="{{ t }}" {% if form.title == t %}selected{% endif %}>{{ t }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>擅长方向</label>
+                    <input type="text" name="skill" value="{{ form.skill }}" maxlength="200"
+                           placeholder="如 消化道溃疡、胃食管反流">
+                </div>
+                <div class="form-group">
+                    <label>性别</label>
+                    <select name="gender">
+                        <option value="">暂不填写</option>
+                        {% for g in gender_choices %}
+                        <option value="{{ g }}" {% if form.gender == g %}selected{% endif %}>{{ g }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <p class="login-tip">号别默认为普通号；专家号别与出诊排班由管理员核定后生效。</p>
+
+            <button class="btn-primary btn-block" type="submit">提交注册</button>
+        </form>
+
+        <div class="login-foot">
+            <a href="{% url 'accounts:staff_login' 'doctor' %}">已有账号，去登录</a>
+            &nbsp;·&nbsp;
+            <a href="{% url 'accounts:role_select' %}">返回身份选择</a>
+        </div>
+    </div>
+</div>
+<script type="module" src="{% static 'js/micro_slats_bg.js' %}"></script>
+{% endblock %}
