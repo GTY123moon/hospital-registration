@@ -70,7 +70,7 @@
             <option value="1" {% if filter.status == '1' %}selected{% endif %}>可约</option>
             <option value="0" {% if filter.status == '0' %}selected{% endif %}>停诊</option>
         </select>
-        {% include 'adminpanel/_date_range.html' with name_from='date_from' name_to='date_to' value_from=filter.date_from value_to=filter.date_to empty_from='起始日期' empty_to='结束日期' %}
+        {% include 'adminpanel/_date_range_cn.html' with from_name='date_from' to_name='date_to' from_value=filter.date_from to_value=filter.date_to %}
         <button class="btn-primary" type="submit">筛选</button>
         <a class="btn-secondary" href="{% url 'adminpanel:schedule_list' %}?scope={{ scope }}">重置</a>
     </form>

@@ -103,6 +103,26 @@ mysql -uroot -p < docs/sql/seed_reg.sql
 
 切换前可用 `python manage.py dumpdata core -o 备份.json` 备份业务数据。两套脚本都会清理 `10000000` / `20000000` 号段的医患及其预约、号源、日志后重建；千级集不生成预问诊病史，其历史预约单号为 `REG` + 随机串，患者端新挂号仍按“账号 + 年月日时分秒”生成可读单号。管理员口径：精简集为 `30000001`；千级集另建可登录的门诊管理员 `40000001`（账号 `outpatient_admin`），`40000000` 仅作为排班日志的系统操作人、默认不可登录；`30000001` 若已存在则两套数据下均可登录，密码统一 `demo123456`。
 
+建表之后还要建统计视图（管理端「统计」页依赖，缺了会报 `1146 Table 'v_dept_daily_stats' doesn't exist`），可重复执行：
+
+```
+mysql -uroot -p < docs/sql/create_views.sql
+```
+
+> 需要和答辩演示一致的全量数据（10 科室 / 45 医生 / 260 患者 / 480 号源 / 1000+ 预约单）时，再顺序导入两份演示数据：
+
+```
+mysql -uroot -p < docs/sql/seed_demo_base_data.sql
+mysql -uroot -p < docs/sql/seed_slots_appointments.sql
+```
+
+> **预问诊数据要单独补。** 演示数据脚本只清空 `pre_assessment` 表、不生成记录，所以导完库以后该表是空的：医生端接诊详情只会出现"无预问诊记录"，AI 摘要、风险分级、复核结论都无法演示。补数脚本（按科室模板生成，含高危/中低危两档，保留空记录分支）：
+
+```
+.venv\Scripts\python.exe docs\sql\seed_pre_assessment.py          # 先预览
+.venv\Scripts\python.exe docs\sql\seed_pre_assessment.py --apply  # 确认后写库
+```
+
 3. 填写本机私有配置：把 `medical_platform/local_settings.example.py` 复制为同目录 `local_settings.py`，填入本机 MySQL 密码（AI Key 可选，不填走本地降级）。`local_settings.py` 已被 `.gitignore` 排除，不提交。
 
 4. 初始化 Django 内置框架表：业务 9 张表由 SQL 直建（`managed=False`），**不要**执行 `makemigrations`；首次启动前执行一次：
