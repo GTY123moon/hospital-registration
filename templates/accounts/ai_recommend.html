@@ -96,6 +96,17 @@
         margin-top: 6px;
     }
 
+    .result-reason {
+        margin-top: 10px;
+        background: #eef7fb;
+        border-left: 3px solid #1685b8;
+        color: #2b6a86;
+        border-radius: 6px;
+        padding: 9px 12px;
+        font-size: 13px;
+        line-height: 1.7;
+    }
+
     .result-actions {
         margin-top: 14px;
     }
@@ -155,6 +166,9 @@
                     {% if item.k_score is not None %}｜关键词/图谱分 {{ item.k_score }}{% endif %}
                     {% if item.v_score is not None %}｜语义相似度 {{ item.v_score }}{% endif %}
                 </div>
+                {% if item.reason %}
+                <div class="result-reason">推荐理由：{{ item.reason }}</div>
+                {% endif %}
                 {% if item.matched_keywords %}
                 <div class="result-meta">匹配关键词：{{ item.matched_keywords|join:'、' }}</div>
                 {% endif %}

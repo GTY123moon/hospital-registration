@@ -104,3 +104,106 @@ def assess_risk(symptom: str) -> dict:
     if remote:
         return {**remote, 'source': provider_label()}
     return {**_local_assess(symptom), 'source': '本地规则降级'}
+
+
+# ---------------------------------------------------------------------
+# 多轮引导式问诊：AI 按维度逐轮追问，信息足够或达到上限后收尾
+# ---------------------------------------------------------------------
+
+# 兜底追问维度：(主题, 识别关键词, 问题)。远程模型不可用时按此清单推进。
+GUIDE_TOPICS = [
+    ('主诉部位', ['哪里', '部位', '位置', '哪个', '哪儿', '头', '胸', '腹', '胃', '肚子',
+                '腰', '背', '肩', '颈', '腿', '膝', '喉', '咽', '鼻', '牙', '皮肤'],
+     '您好，我是 AI 预问诊助手。请先描述一下本次最主要的不适，具体在什么位置？'),
+    ('时长起病', ['多久', '几天', '小时', '持续', '起病', '时间', '开始', '昨天', '今天', '反复'],
+     '这种情况持续多久了？是突然出现，还是时好时坏、反复发作？'),
+    ('性质伴随', ['钝痛', '刺痛', '胀痛', '绞痛', '灼痛', '怎么个', '感觉', '疼', '痛', '麻',
+                '胀', '酸', '痒', '晕', '咳', '喘', '痰', '恶心', '呕吐', '腹泻', '发热', '发烧'],
+     '不适是什么性质（如胀痛、刺痛、灼痛）？有没有恶心、发热、咳嗽等伴随表现？'),
+    ('诱因外伤', ['吃', '饮食', '诱因', '劳累', '食物', '饮酒', '喝酒', '受凉', '运动', '熬夜',
+                '外伤', '磕碰', '摔', '扭'],
+     '发病前后有没有特殊饮食、受凉、劳累、熬夜，或磕碰、剧烈运动等诱因？'),
+    ('过敏史', ['过敏', '青霉素', '头孢', '海鲜', '花粉', '药物', '皮疹'],
+     '您有已知的药物或食物过敏史吗？没有可以直接回复“无”。'),
+    ('既往史', ['既往', '病史', '慢性病', '高血压', '糖尿病', '心脏病', '胃炎', '手术',
+              '长期用药', '吃药', '作息'],
+     '既往有没有慢性病、手术史或长期用药？近期作息怎么样？没有可以回复“无”。'),
+]
+
+# 最多追问轮数（按患者发言计），达到后强制收尾，避免无限追问
+MAX_GUIDE_ROUNDS = len(GUIDE_TOPICS)
+
+# 收尾提示：后端判定信息已足够时返回给前端的固定话术
+GUIDE_FINISH_TEXT = ('病史信息已基本收集完整。请点击下方「生成预问诊报告」，'
+                     '我会把我们的对话整理成结构化病史，供接诊医生参考。')
+
+
+def guide_history_text(qa: list[dict]) -> str:
+    """把问答历史拼成可读文本；qa=[{'role':'患者'/'AI','text':...}, ...]。"""
+    lines = []
+    for item in qa:
+        role = '患者' if item.get('role') == '患者' else 'AI'
+        lines.append(f"{role}：{item.get('text', '')}")
+    return '\n'.join(lines)
+
+
+def _as_bool(value) -> bool:
+    """把模型返回的布尔值归一化；字符串 "false"/"0" 不能被当成 True。"""
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return False
+    if isinstance(value, (int, float)):
+        return value != 0
+    return str(value).strip().lower() in ('true', '1', 'yes', 'y', '是')
+
+
+def _local_guide_next(qa: list[dict]) -> dict:
+    """本地兜底：按维度清单顺序推进，跳过患者已答、AI 已问过的维度。"""
+    patient_text = ' '.join(i.get('text', '') for i in qa if i.get('role') == '患者')
+    ai_text = ' '.join(i.get('text', '') for i in qa if i.get('role') == 'AI')
+    for _topic, keywords, question in GUIDE_TOPICS:
+        if any(k in patient_text for k in keywords):
+            continue  # 该维度患者回答中已出现相关信息
+        if question in ai_text:
+            continue  # 该题已经问过，不重复追问
+        return {'question': question, 'done': False, 'source': '本地清单兜底'}
+    return {'question': '', 'done': True, 'source': '本地清单兜底'}
+
+
+def _remote_guide_next(qa: list[dict], timeout: int = 10) -> dict | None:
+    """远程模型结合完整问答历史决定下一问；失败或返回异常时返回 None。"""
+    system_prompt = (
+        '你是门诊预问诊助手，通过多轮对话逐步收集病史，只做信息采集，不做诊断、不开药。'
+        '需要关注的维度：不适部位、持续时间与起病、性质与伴随症状、诱因/饮食/外伤、'
+        '过敏史、既往史与长期用药。先通读问答历史，患者已经回答清楚的维度不要重复追问，'
+        '每轮只针对仍缺失的最关键一项，用一句口语化中文提问。'
+        '仅输出 JSON：{"question": "下一个问题", "done": true或false, '
+        '"missing": ["仍缺失维度"]}。信息已足够或患者明确表示没有更多补充时，'
+        '令 done=true 且 question 留空。'
+    )
+    content = chat_completion(
+        messages=[
+            {'role': 'system', 'content': system_prompt},
+            {'role': 'user', 'content': guide_history_text(qa) or '（尚无回答）'},
+        ],
+        temperature=0.3, timeout=timeout)
+    parsed = _parse_model_json(content)
+    if not parsed:
+        return None
+    done = _as_bool(parsed.get('done'))
+    question = str(parsed.get('question') or '').strip()
+    if not done and not question:
+        return None
+    return {'question': question, 'done': done, 'source': provider_label()}
+
+
+def next_guide_question(qa: list[dict]) -> dict:
+    """逐轮下一问统一入口：远程动态追问优先，失败降级本地维度清单。
+
+    返回 question / done / source。
+    """
+    remote = _remote_guide_next(qa)
+    if remote:
+        return remote
+    return _local_guide_next(qa)

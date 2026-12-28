@@ -22,7 +22,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from core.ai_provider import chat_completion, provider_label, is_configured
-from core.ai_service import assess_risk
+from core.ai_service import assess_risk, guide_history_text
 from core.recommendation_service import recommend as recommend_dept
 from core.models import SysUser, Appointment, PreAssessment
 from core.log_service import write_log
@@ -300,3 +300,114 @@ def submit_or_update(patient_id: int, appointment_id: int, raw: dict) -> PreAsse
 
     # 事务内重新校验预约与复核状态，再写入 / 更新
     return _persist(patient_id, appointment_id, built)
+
+
+# ---------------------------------------------------------------------------
+# 多轮对话采集：从问答历史抽取四段病史
+# ---------------------------------------------------------------------------
+
+# 纯否定/无信息回答，作为主诉时视为无效
+_EMPTY_ANSWERS = {'', '无', '没有', '没', '无不适', '没有不适', '暂无', '正常'}
+
+
+def _classify_topic(ai_question: str) -> str:
+    """根据上一条 AI 问题判断患者回答属于哪个病史字段。"""
+    q = ai_question or ''
+    if '过敏' in q:
+        return 'allergy_history'
+    if any(k in q for k in ('既往', '慢性病', '手术', '长期用药', '作息', '用药')):
+        return 'past_history'
+    if any(k in q for k in ('多久', '持续', '性质', '伴随', '诱因', '饮食',
+                            '外伤', '起病', '反复发作', '表现')):
+        return 'present_illness'
+    return 'chief_complaint'
+
+
+def _extract_records_local(qa: list[dict]) -> dict:
+    """无模型时按“AI 问的维度”把患者回答归并到四段；只做归类，不编造内容。"""
+    buckets = {key: [] for key in FIELD_LABELS}
+    last_question = ''
+    for item in qa:
+        role = item.get('role')
+        text = _clean(item.get('text'))
+        if not text:
+            continue
+        if role == 'AI':
+            last_question = text
+            continue
+        if role != '患者':
+            continue
+        field = _classify_topic(last_question)
+        buckets[field].append(text)
+
+    records = {}
+    for key, parts in buckets.items():
+        value = '；'.join(parts).strip('； ')
+        records[key] = value
+
+    # 主诉若只有“无/没有”，视为未提供有效主诉，交给上层报错提示补充
+    chief = records['chief_complaint'].strip('。.!！?？ ')
+    if chief in _EMPTY_ANSWERS:
+        records['chief_complaint'] = ''
+    return records
+
+
+def _extract_records_remote(qa: list[dict], timeout: int = 18) -> dict | None:
+    """让模型从完整对话中抽取四段病史；未配置或解析失败返回 None。"""
+    if not is_configured():
+        return None
+    system_prompt = (
+        '你是门诊预问诊信息抽取助手。下面是患者与预问诊助手的多轮对话，'
+        '请只依据患者明确说过的内容，抽取为四个字段：'
+        'chief_complaint（主诉：最主要的不适与部位）、'
+        'present_illness（现病史：持续时间、性质、诱因、伴随表现）、'
+        'allergy_history（过敏史）、past_history（既往史、慢性病、手术、长期用药）。'
+        '患者未提及的字段填空字符串，不要推断、不要编造，不要输出诊断或用药建议。'
+        '仅输出 JSON。'
+    )
+    content = chat_completion(
+        messages=[
+            {'role': 'system', 'content': system_prompt},
+            {'role': 'user', 'content': guide_history_text(qa)},
+        ],
+        temperature=0.1, timeout=timeout)
+    parsed = _parse_model_json(content)
+    if not parsed:
+        return None
+
+    result = {}
+    for key in FIELD_LABELS:
+        value = _clean(parsed.get(key))
+        result[key] = value
+    # 四个字段全空通常意味着返回异常，交给本地兜底
+    if not any(result.values()):
+        return None
+    return result
+
+
+def extract_records_from_chat(qa: list[dict]) -> dict:
+    """对话历史 -> 四段病史；远程优先，缺失字段用本地归类补齐。"""
+    qa = qa if isinstance(qa, list) else []
+    local = _extract_records_local(qa)
+    remote = _extract_records_remote(qa)
+    if not remote:
+        return local
+    # 模型漏抽的字段用本地归类兜底，避免把已有信息误标成“未提供”
+    for key in FIELD_LABELS:
+        if not remote.get(key) and local.get(key):
+            remote[key] = local[key]
+    return remote
+
+
+def submit_chat(patient_id: int, appointment_id: int, qa: list[dict]) -> PreAssessment:
+    """多轮对话结束后提交：抽取四段病史，再走原有校验、结构化与落库流程。"""
+    has_answer = any(
+        item.get('role') == '患者' and _clean(item.get('text'))
+        and _clean(item.get('text')).strip('。.!！?？ ') not in _EMPTY_ANSWERS
+        for item in (qa or [])
+    )
+    if not has_answer:
+        raise PreAssessmentError('请先描述您的不适，再生成预问诊报告。')
+
+    records = extract_records_from_chat(qa)
+    return submit_or_update(patient_id, appointment_id, records)

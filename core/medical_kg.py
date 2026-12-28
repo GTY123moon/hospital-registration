@@ -43,6 +43,14 @@ CATEGORY_TO_GENERIC = {
     '神经系统疾病': '神经内科',
 }
 
+# 通用科室 → 本院科室名称/别名核心匹配词（“中间锚点”的最后一跳）。
+# 用于解决患者口语/旧科室名与本院标准科室名的异构，例如“胃肠科/脾胃科”→“消化内科”。
+GENERIC_DEPT_TERMS = {
+    '消化内科': ('消化', '胃肠', '脾胃', '肝胆'),
+    '骨科': ('骨科', '骨伤', '运动医学', '创伤', '关节', '颈肩', '腰腿'),
+    '神经内科': ('神经内科', '神经科', '脑病', '脑血管'),
+}
+
 # 图谱中已知的全部症状词（标准词 + 同义词）
 KNOWN_SYMPTOMS = sorted(
     set(SYMPTOM_TO_CATEGORY.keys()) | set(SYNONYMS.keys()),
@@ -117,3 +125,42 @@ def categories_for_symptoms(symptoms: list[str]) -> dict[str, list[str]]:
         if sym not in mapping[generic]:
             mapping[generic].append(sym)
     return mapping
+
+
+def generic_for_symptom(symptom: str) -> str | None:
+    """症状对应的通用科室锚点；未收录的症状返回 None。"""
+    category = SYMPTOM_TO_CATEGORY.get(symptom)
+    return CATEGORY_TO_GENERIC.get(category) if category else None
+
+
+def match_generic_dept(generic: str, dept_text: str) -> bool:
+    """判断通用科室锚点能否落到某个本院科室文本（名称/别名/简介）上。
+
+    优先使用 GENERIC_DEPT_TERMS 的异构同义词；未配置词表时退化为通用名直接匹配。
+    """
+    if not generic:
+        return False
+    text = dept_text or ''
+    terms = GENERIC_DEPT_TERMS.get(generic) or (generic,)
+    return any(term and term in text for term in terms)
+
+
+def resolve_dept_path(symptom: str, dept_name: str, dept_alias: str = '') -> str | None:
+    """返回“症状→疾病类别→通用科室→本院科室”的完整图谱路径。
+
+    若该症状无法经中间锚点映射到给定本院科室，返回 None。该路径用于
+    推荐理由展示，以及多科室语义接近时的歧义消解。
+    """
+    category = SYMPTOM_TO_CATEGORY.get(symptom)
+    generic = CATEGORY_TO_GENERIC.get(category) if category else None
+    if not generic:
+        return None
+    dept_text = f'{dept_name or ""} {dept_alias or ""}'
+    if not match_generic_dept(generic, dept_text):
+        return None
+    nodes = [symptom, category, generic, dept_name]
+    deduped: list[str] = []
+    for node in nodes:
+        if node and (not deduped or deduped[-1] != node):
+            deduped.append(node)
+    return ' → '.join(deduped)

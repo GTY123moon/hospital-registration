@@ -39,6 +39,8 @@ urlpatterns = [
     # AI 预问诊与结构化病史采集（第 10 项）
     path('appointments/<int:appointment_id>/pre-assessment/',
          views.pre_assessment_view, name='pre_assessment'),
+    path('appointments/<int:appointment_id>/pre-assessment/chat/',
+         views.pre_assessment_chat_view, name='pre_assessment_chat'),
     path('appointments/<int:appointment_id>/pre-assessment/detail/',
          views.pre_assessment_detail_view, name='pre_assessment_detail'),
 ]

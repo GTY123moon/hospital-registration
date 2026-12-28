@@ -367,9 +367,11 @@ def _build_reason(hits, q_score, att, info_insufficient) -> str:
     else:
         parts.append('剩余名额较少')
     if att['neutral']:
-        parts.append('历史样本不足，履约分取中性值')
+        parts.append('历史样本不足，履约/爽约分取中性值')
     else:
-        parts.append(f"历史终态记录 {att['total']} 条，履约率 {att['h']:.0%}")
+        parts.append(
+            f"历史终态记录 {att['total']} 条，履约率 {att['h']:.0%}、"
+            f"爽约率 {att['r']:.0%}")
     if info_insufficient:
         parts.append('医生擅长方向资料待补充')
     return '；'.join(p for p in parts if p)

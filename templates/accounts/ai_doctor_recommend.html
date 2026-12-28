@@ -243,7 +243,10 @@
                 <div class="score-cell">擅长方向匹配 <b>{{ item.m_score|floatformat:1 }}</b></div>
                 <div class="score-cell">号源充裕度 <b>{{ item.q_score|floatformat:1 }}</b></div>
                 <div class="score-cell">历史履约 <b>{{ item.h_score|floatformat:1 }}</b>
-                    {% if item.attendance_neutral %}<span class="tag tag-warn">样本不足，中性分</span>{% endif %}
+                    <span style="display:block;font-size:12px;color:#8a93a6;font-weight:400;">
+                        爽约率 {% widthratio item.r_score 1 100 %}%
+                        {% if item.attendance_neutral %}· 样本不足取中性{% endif %}
+                    </span>
                 </div>
             </div>
 

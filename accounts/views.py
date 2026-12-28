@@ -10,6 +10,7 @@ from django.db import transaction
 from django.db.models import F
 from django.shortcuts import render, redirect
 from django.urls import reverse
+from django.http import JsonResponse
 from django.utils import timezone
 from django.contrib import messages
 from django.views.decorators.http import require_POST, require_http_methods
@@ -24,8 +25,11 @@ from core.booking_service import (
 )
 from core.recommendation_service import recommend
 from core.doctor_recommendation_service import recommend_doctors
+from core.ai_service import (
+    GUIDE_TOPICS, GUIDE_FINISH_TEXT, MAX_GUIDE_ROUNDS, next_guide_question,
+)
 from core.pre_assessment_service import (
-    PreAssessmentError, submit_or_update, get_my_report, MISSING
+    PreAssessmentError, submit_or_update, submit_chat, get_my_report, MISSING
 )
 
 
@@ -854,6 +858,11 @@ def _pre_report_state(appointment, report):
             'can_edit': can_edit}
 
 
+def _pre_qa_key(appointment_id):
+    """进行中多轮问诊在 session 中的键（按预约隔离，不新增数据表）。"""
+    return f'pre_qa_{appointment_id}'
+
+
 @require_http_methods(['GET', 'POST'])
 def pre_assessment_view(request, appointment_id):
     """填写 / 修改预问诊病史，生成并保存结构化报告。
@@ -896,6 +905,8 @@ def pre_assessment_view(request, appointment_id):
                     'appointment': appointment, 'report': report,
                     'form': raw, 'state': state, 'error': str(exc),
                     'doctor_name': doctor_name,
+                    'first_question': GUIDE_TOPICS[0][2],
+                    'qa_seed': request.session.get(_pre_qa_key(appointment_id), []),
                 })
 
     # GET：已有报告时回填原话，便于患者核对后修改
@@ -912,8 +923,100 @@ def pre_assessment_view(request, appointment_id):
             'appointment': appointment, 'report': report,
             'form': form, 'state': state, 'error': None,
             'doctor_name': doctor_name,
+            'first_question': GUIDE_TOPICS[0][2],
+            'qa_seed': request.session.get(_pre_qa_key(appointment_id), []),
         }
     )
+
+
+@require_http_methods(['POST'])
+def pre_assessment_chat_view(request, appointment_id):
+    """多轮预问诊逐轮接口（JSON）。
+
+    - action=answer：存患者回答，返回后端动态生成的下一问（模型优先，规则兜底）；
+    - action=finish：把整段对话抽取为四段病史并落库，返回报告详情地址；
+    - action=reset：清空本轮进行中的会话。
+    问答过程只存 session，不写操作日志（日志不记录病情原文）。
+    """
+    patient = _current_patient(request)
+    if not patient:
+        return JsonResponse({'ok': False, 'error': '登录已失效，请重新登录。'}, status=401)
+
+    appointment = _my_appointment(patient, appointment_id)
+    if not appointment:
+        return JsonResponse({'ok': False, 'error': '预约不存在或无权操作。'}, status=404)
+
+    report = get_my_report(patient.patient_id, appointment_id)
+    state = _pre_report_state(appointment, report)
+    if not state['can_edit']:
+        return JsonResponse({'ok': False, 'error': '当前预约状态不能填写或修改预问诊。'},
+                            status=403)
+
+    try:
+        payload = json.loads(request.body.decode('utf-8') or '{}')
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        payload = request.POST
+
+    action = (payload.get('action') or 'answer').strip()
+    key = _pre_qa_key(appointment_id)
+
+    if action == 'reset':
+        request.session.pop(key, None)
+        return JsonResponse({'ok': True})
+
+    if action == 'finish':
+        qa = request.session.get(key, [])
+        try:
+            submit_chat(patient.patient_id, appointment_id, qa)
+        except PreAssessmentError as exc:
+            return JsonResponse({'ok': False, 'error': str(exc)}, status=400)
+        request.session.pop(key, None)
+        return JsonResponse({
+            'ok': True,
+            'redirect': reverse('accounts:pre_assessment_detail',
+                                args=[appointment_id]),
+        })
+
+    message = (payload.get('message') or '').strip()
+    if not message:
+        return JsonResponse({'ok': False, 'error': '请输入内容后再发送。'}, status=400)
+    if len(message) > 2000:
+        return JsonResponse({'ok': False, 'error': '单次描述请控制在 2000 字以内。'},
+                            status=400)
+
+    qa = request.session.get(key, [])
+    if not qa:
+        # 首轮补回落库的第一问，保证问答历史完整
+        qa.append({'role': 'AI', 'text': GUIDE_TOPICS[0][2]})
+    qa.append({'role': '患者', 'text': message})
+    patient_turns = sum(1 for item in qa if item.get('role') == '患者')
+
+    done = False
+    if patient_turns >= MAX_GUIDE_ROUNDS:
+        reply = GUIDE_FINISH_TEXT
+        done = True
+    else:
+        nxt = next_guide_question(qa)
+        question = (nxt.get('question') or '').strip()
+        if nxt.get('done') or not question:
+            reply = GUIDE_FINISH_TEXT
+            done = True
+        else:
+            reply = question
+
+    # 收尾提示作为最后一条 AI 消息入会话，刷新后仍能看到
+    if not (qa and qa[-1].get('role') == 'AI' and qa[-1].get('text') == reply):
+        qa.append({'role': 'AI', 'text': reply})
+
+    request.session[key] = qa
+    request.session.modified = True
+    return JsonResponse({
+        'ok': True,
+        'reply': reply,
+        'done': done,
+        'rounds': patient_turns,
+        'max_rounds': MAX_GUIDE_ROUNDS,
+    })
 
 
 def pre_assessment_detail_view(request, appointment_id):

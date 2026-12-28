@@ -124,7 +124,24 @@ def recommend(text: str, departments=None, top_n: int = 3) -> dict:
 
     results = []
     for dept in departments:
-        k_score, hits = _keyword_score(dept, symptoms)
+        _, direct_hits = _keyword_score(dept, symptoms)
+        dept_alias = getattr(dept, 'alias', '') or ''
+
+        # 知识图谱锚点通道：症状→疾病类别→通用科室→本院科室。
+        # 以“疾病—通用科室”为中间锚点解决名称异构（如“胃肠科/脾胃科”→消化内科），
+        # 即使症状词没有直接出现在科室简介里，也能经关系路径落位到本院科室。
+        anchor_paths = []
+        anchor_symptoms = []
+        for sym in symptoms:
+            path = medical_kg.resolve_dept_path(sym, dept.dept_name, dept_alias)
+            if path:
+                anchor_symptoms.append(sym)
+                anchor_paths.append(path)
+
+        # 关键词直接命中与图谱锚点命中合并为 KG 证据
+        matched = list(dict.fromkeys(direct_hits + anchor_symptoms))
+        k_score = len(matched) / len(symptoms) if symptoms else 0.0
+
         v_score = None
         if semantic_ok:
             if query_vector is None:
@@ -149,20 +166,41 @@ def recommend(text: str, departments=None, top_n: int = 3) -> dict:
         if score < SCORE_THRESHOLD:
             continue
 
-        # 图谱路径：取命中症状中第一条可在图谱落位到本科室的路径
-        paths = [p for p in (medical_kg.kg_path(s) for s in hits) if p]
+        # 关系路径：优先展示到本院科室的完整锚点路径，其次“症状→类别→通用科室”短路径
+        paths = list(anchor_paths)
+        for sym in matched:
+            if not any(sym in p for p in paths):
+                short_path = medical_kg.kg_path(sym)
+                if short_path:
+                    paths.append(short_path)
+        primary_path = paths[0] if paths else None
+
+        reason_parts = []
+        if anchor_paths:
+            reason_parts.append('知识图谱映射：' + anchor_paths[0])
+        elif matched:
+            reason_parts.append(
+                '症状词「%s」与科室诊疗范围匹配' % '、'.join(matched[:4]))
+        if v_score is not None:
+            reason_parts.append('语义相似度 %.2f' % v_score)
+        reason = '；'.join(reason_parts) or '与科室诊疗范围相关'
+
         results.append({
             'dept_id': dept.dept_id,
             'dept_name': dept.dept_name,
             'score': round(score, 4),
             'k_score': round(k_score, 4),
             'v_score': round(v_score, 4) if v_score is not None else None,
-            'matched_keywords': hits,
-            'kg_path': paths[0] if paths else None,
+            'matched_keywords': matched,
+            'kg_path': primary_path,
+            'kg_paths': paths,
+            'kg_anchor': bool(anchor_paths),
+            'reason': reason,
             'channel': channel,
         })
 
-    results.sort(key=lambda x: x['score'], reverse=True)
+    # 综合分降序；分数持平时有明确 KG 锚点路径的科室优先，用于模糊主诉的歧义消解
+    results.sort(key=lambda x: (-x['score'], 0 if x['kg_anchor'] else 1))
     results = results[:top_n]
 
     return {

@@ -7,11 +7,16 @@
 
 {% block main %}
 <style>
-    .pre-card { max-width: 1000px; margin: 24px auto; background: #fff;
+    .pre-card { background: #fff;
         border: 1px solid #e2e8f0; border-radius: 14px; padding: 28px 32px; }
     .pre-meta { color: #475569; line-height: 1.9; font-size: 14px; }
-    .pre-tip { background: #fff8e8; color: #92702c; border-radius: 10px;
+    .pre-tip { background: #eef7fb; color: #2b6a86; border-radius: 10px;
         padding: 12px 16px; margin: 16px 0; font-size: 13px; line-height: 1.7; }
+    .pre-report-note { background: #f0f9f4; color: #1f7a55; border: 1px solid #cdeedd;
+        border-radius: 10px; padding: 12px 16px; margin: 14px 0 0; font-size: 13px;
+        line-height: 1.7; display: flex; justify-content: space-between; gap: 16px;
+        align-items: center; flex-wrap: wrap; }
+    .pre-report-note a { color: #126f99; font-weight: 600; text-decoration: none; }
     .pre-locked { background: #f1f5f9; color: #64748b; border-radius: 10px;
         padding: 18px; margin: 18px 0; line-height: 1.8; }
     .disclaimer { margin-top: 18px; color: #94a3b8; font-size: 12px; line-height: 1.7; }
@@ -19,8 +24,8 @@
     /* ===== 宽屏聊天窗 ===== */
     .chat-window {
         margin-top: 18px;
-        height: min(62vh, 640px);
-        min-height: 380px;
+        height: min(60vh, 620px);
+        min-height: 360px;
         overflow-y: auto;
         background: #f6f9fc;
         border: 1px solid #e6e9ef;
@@ -37,7 +42,7 @@
     }
     .chat-row.ai .chat-avatar { background: #e0edf7; }
     .chat-row.user .chat-avatar { background: #e2e8f0; }
-    .chat-body { max-width: min(620px, 74%); }
+    .chat-body { max-width: min(680px, 76%); }
     .chat-name { font-size: 12px; color: #64748b; margin-bottom: 5px; }
     .chat-row.user .chat-name { text-align: right; }
     .chat-bubble {
@@ -55,13 +60,14 @@
     .typing .dot:nth-child(3) { animation-delay: .4s; }
     @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
 
-    /* ===== 底部输入条（聊天式发送） ===== */
+    /* ===== 底部输入条 ===== */
     .composer {
         margin-top: 14px; display: flex; align-items: flex-end; gap: 12px;
         border: 1px solid #dce5eb; border-radius: 14px; background: #fff;
         padding: 10px 12px; transition: border-color .2s;
     }
     .composer:focus-within { border-color: #1685b8; }
+    .composer.disabled { background: #f4f7f9; }
     .composer textarea {
         flex: 1; border: none; resize: none; outline: none;
         min-height: 44px; max-height: 140px; padding: 11px 8px;
@@ -71,12 +77,13 @@
     .send-btn {
         flex: none; border: none; cursor: pointer;
         background: #1685b8; color: #fff; border-radius: 11px;
-        padding: 12px 26px; font-size: 15px; font-family: inherit;
+        padding: 12px 30px; font-size: 15px; font-family: inherit;
         transition: background .2s;
     }
     .send-btn:hover { background: #126f99; }
     .send-btn:disabled { background: #9cc4d6; cursor: not-allowed; }
     .composer-hint { font-size: 12px; color: #94a3b8; margin-top: 8px; }
+    .chat-error { color: #d23b40; font-size: 13px; margin-top: 8px; min-height: 18px; }
 
     .done-bar {
         margin-top: 16px; display: none; gap: 12px; justify-content: center; flex-wrap: wrap;
@@ -87,6 +94,7 @@
         padding: 13px 34px; font-size: 15px; cursor: pointer; font-family: inherit;
     }
     .primary-action:hover { background: #126f99; }
+    .primary-action:disabled { background: #9cc4d6; cursor: not-allowed; }
     .ghost-action {
         background: #fff; color: #475569; border: 1px solid #dce5eb; border-radius: 11px;
         padding: 13px 26px; font-size: 15px; cursor: pointer; font-family: inherit;
@@ -96,12 +104,12 @@
     @media (max-width: 720px) {
         .pre-card { padding: 20px 16px; }
         .chat-window { padding: 18px 14px; }
-        .chat-body { max-width: 84%; }
+        .chat-body { max-width: 86%; }
     }
 </style>
 
 <div class="pre-card">
-    <h2>AI 预问诊 · 病史信息采集</h2>
+    <h2>AI 预问诊 · 对话式病史采集</h2>
     <div class="pre-meta">
         就诊科室：{{ appointment.dept.dept_name }} ｜ 接诊医生：{{ doctor_name }}<br>
         就诊日期：{{ appointment.visit_date|date:"Y-m-d" }} ｜ 时段：{{ appointment.period }}
@@ -120,16 +128,19 @@
     {% else %}
 
     <div class="pre-tip">
-        AI 预问诊助手会像聊天一样逐项询问病史，您发送的原话会整理成结构化报告供医生接诊参考；
-        未提供的项目将标注「未提供」，系统不会替您编造病史。
+        AI 会结合您前面的回答逐轮追问，覆盖不适部位、持续时间、伴随表现、诱因、过敏史与既往史；
+        您发送的原话最终会整理成结构化报告供医生参考，未提及的项目标注「未提供」，系统不会替您编造病史。
     </div>
 
-    <form method="post" id="pre-form">
+    {% if report %}
+    <div class="pre-report-note">
+        <span>您已生成过一版预问诊报告。继续对话并重新生成，会覆盖当前<strong>尚未经医生复核</strong>的内容。</span>
+        <a href="{% url 'accounts:pre_assessment_detail' appointment.appointment_id %}">查看当前报告 ›</a>
+    </div>
+    {% endif %}
+
+    <form id="pre-form" onsubmit="return false;">
         {% csrf_token %}
-        <input type="hidden" name="chief_complaint" id="f-chief">
-        <input type="hidden" name="present_illness" id="f-present">
-        <input type="hidden" name="allergy_history" id="f-allergy">
-        <input type="hidden" name="past_history" id="f-past">
 
         <div class="chat-window" id="chat-window">
             <div id="chat"></div>
@@ -140,48 +151,29 @@
                       placeholder="输入回答后点击「发送」，Enter 发送 / Shift+Enter 换行"></textarea>
             <button type="button" class="send-btn" id="btn-send">发送</button>
         </div>
-        <div class="composer-hint">Enter 发送，Shift + Enter 换行</div>
+        <div class="composer-hint">Enter 发送，Shift + Enter 换行；AI 回答由模型实时生成，繁忙时自动切换为标准问诊清单。</div>
+        <div class="chat-error" id="chat-error"></div>
 
         <div class="done-bar" id="done-bar">
-            <button type="submit" class="primary-action" id="btn-submit">生成预问诊报告</button>
+            <button type="button" class="primary-action" id="btn-finish">生成预问诊报告</button>
             <button type="button" class="ghost-action" id="btn-restart">重新回答</button>
         </div>
     </form>
 
-    {{ form|json_script:"form-data" }}
+    {{ first_question|json_script:"first-question" }}
+    {{ qa_seed|json_script:"qa-seed" }}
+
     <script>
     (function () {
-        // 四个病史采集点；AI 一次只问一个，根据患者上一句回答承接后再继续
-        var QUESTIONS = [
-            { key: 'chief_complaint',
-              ask: '您好，我是 AI 预问诊助手。请先描述一下您本次就诊最主要的不适是什么？',
-              placeholder: '如：最近经常反酸、饭后腹胀。' },
-            { key: 'present_illness',
-              ask: '这种情况出现多久了？有没有加重、缓解，或者疼痛、恶心、发热等伴随表现？',
-              placeholder: '如：大约两周，饭后比较明显，无恶心呕吐。' },
-            { key: 'allergy_history',
-              ask: '了解了。您有已知的药物或食物过敏史吗？没有可以直接回复“无”。',
-              placeholder: '如：青霉素、花粉、海鲜过敏；无则填“无”。' },
-            { key: 'past_history',
-              ask: '好的。既往有没有慢性病、手术经历或长期用药？没有可以回复“无”。',
-              placeholder: '如：既往有胃炎病史；无则填“无”。' }
-        ];
+        var ENDPOINT = "{% url 'accounts:pre_assessment_chat' appointment.appointment_id %}";
+        var DETAIL_URL = "{% url 'accounts:pre_assessment_detail' appointment.appointment_id %}";
 
-        // 主诉后的承接语：复述患者原话，让追问看起来是顺着回答进行的
-        function followUp(index, answer) {
-            var clip = answer.length > 40 ? answer.slice(0, 40) + '…' : answer;
-            if (index === 0) {
-                return '收到，您提到「' + clip + '」。' + QUESTIONS[1].ask;
-            }
-            return QUESTIONS[index + 1].ask;
-        }
-
-        var seed = {};
-        try { seed = JSON.parse(document.getElementById('form-data').textContent || '{}'); }
-        catch (e) { seed = {}; }
-
-        var answers = QUESTIONS.map(function (q) { return (seed[q.key] || '').trim(); });
-        var hasHistory = answers.some(function (a) { return a; });
+        var FIRST_QUESTION = JSON.parse(
+            document.getElementById('first-question').textContent || '""');
+        var seed = [];
+        try {
+            seed = JSON.parse(document.getElementById('qa-seed').textContent || '[]');
+        } catch (e) { seed = []; }
 
         var chat = document.getElementById('chat');
         var win = document.getElementById('chat-window');
@@ -189,21 +181,24 @@
         var sendBtn = document.getElementById('btn-send');
         var composer = document.getElementById('composer');
         var doneBar = document.getElementById('done-bar');
-        var submitBtn = document.getElementById('btn-submit');
+        var finishBtn = document.getElementById('btn-finish');
         var restartBtn = document.getElementById('btn-restart');
+        var errorBox = document.getElementById('chat-error');
+        var csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
 
-        var step = 0;
+        var busy = false;
         var finished = false;
-        var waiting = false;
 
         function scrollBottom() { win.scrollTop = win.scrollHeight; }
+        function showError(msg) { errorBox.textContent = msg || ''; }
 
         function addRow(role, text) {
+            var isUser = role === 'user';
             var row = document.createElement('div');
-            row.className = 'chat-row ' + role;
-            var avatar = role === 'ai' ? '🤖' : '🧑';
-            var name = role === 'ai' ? 'AI 预问诊助手' : '我';
-            var bubble = role === 'ai' ? 'ai-bubble' : 'user-bubble';
+            row.className = 'chat-row ' + (isUser ? 'user' : 'ai');
+            var avatar = isUser ? '🧑' : '🤖';
+            var name = isUser ? '我' : 'AI 预问诊助手';
+            var bubble = isUser ? 'user-bubble' : 'ai-bubble';
             row.innerHTML =
                 '<div class="chat-avatar"></div>' +
                 '<div class="chat-body"><div class="chat-name"></div>' +
@@ -234,54 +229,108 @@
             if (t) { t.parentNode.removeChild(t); }
         }
 
-        function showDone(updated) {
+        function setFinished() {
             finished = true;
-            composer.style.display = 'none';
+            composer.classList.add('disabled');
+            input.disabled = true;
+            sendBtn.disabled = true;
             doneBar.classList.add('show');
-            submitBtn.textContent = updated ? '更新预问诊报告' : '生成预问诊报告';
+            finishBtn.disabled = false;
+            finishBtn.textContent = '生成预问诊报告';
         }
 
-        function fillHidden() {
-            document.getElementById('f-chief').value = answers[0] || '';
-            document.getElementById('f-present').value = answers[1] || '';
-            document.getElementById('f-allergy').value = answers[2] || '';
-            document.getElementById('f-past').value = answers[3] || '';
+        function setSending(on) {
+            busy = on;
+            sendBtn.disabled = on;
+        }
+
+        function postJSON(body) {
+            return fetch(ENDPOINT, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken,
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: JSON.stringify(body)
+            }).then(function (resp) {
+                return resp.json().then(function (data) {
+                    return { status: resp.status, data: data };
+                });
+            });
         }
 
         function send() {
-            if (waiting || finished) { return; }
+            if (busy || finished) { return; }
             var text = input.value.trim();
             if (!text) { input.focus(); return; }
+            showError('');
 
             addRow('user', text);
-            answers[step] = text;
             input.value = '';
             input.style.height = 'auto';
-            waiting = true;
-            sendBtn.disabled = true;
+            setSending(true);
             showTyping();
 
-            var current = step;
-            setTimeout(function () {
-                removeTyping();
-                waiting = false;
-                sendBtn.disabled = false;
-
-                if (current < QUESTIONS.length - 1) {
-                    step = current + 1;
-                    addRow('ai', followUp(current, text));
-                    input.placeholder = QUESTIONS[step].placeholder;
+            postJSON({ action: 'answer', message: text })
+                .then(function (r) {
+                    removeTyping();
+                    setSending(false);
+                    if (!r.data.ok) {
+                        showError(r.data.error || '发送失败，请重试。');
+                        return;
+                    }
+                    addRow('ai', r.data.reply);
+                    if (r.data.done) { setFinished(); }
                     input.focus();
-                } else {
-                    addRow('ai', '病史信息已经收集完成。请点击下方「生成预问诊报告」，'
-                        + '我会把以上内容整理成结构化病史，供接诊医生参考。');
-                    fillHidden();
-                    showDone(false);
-                }
-            }, 620);
+                })
+                .catch(function () {
+                    removeTyping();
+                    setSending(false);
+                    showError('网络异常或服务暂时不可用，请稍后重试。');
+                });
+        }
+
+        function finishReport() {
+            if (busy) { return; }
+            showError('');
+            finishBtn.disabled = true;
+            finishBtn.textContent = '正在整理报告…';
+            postJSON({ action: 'finish' })
+                .then(function (r) {
+                    if (r.data.ok && r.data.redirect) {
+                        window.location.href = r.data.redirect;
+                        return;
+                    }
+                    finishBtn.disabled = false;
+                    finishBtn.textContent = '生成预问诊报告';
+                    showError(r.data.error || '生成失败，请补充主诉后重试。');
+                })
+                .catch(function () {
+                    finishBtn.disabled = false;
+                    finishBtn.textContent = '生成预问诊报告';
+                    showError('网络异常，请稍后重试。');
+                });
+        }
+
+        function restart() {
+            if (busy) { return; }
+            postJSON({ action: 'reset' }).finally(function () {
+                chat.innerHTML = '';
+                doneBar.classList.remove('show');
+                composer.classList.remove('disabled');
+                input.disabled = false;
+                sendBtn.disabled = false;
+                finished = false;
+                showError('');
+                addRow('ai', FIRST_QUESTION);
+                input.focus();
+            });
         }
 
         sendBtn.addEventListener('click', send);
+        finishBtn.addEventListener('click', finishReport);
+        restartBtn.addEventListener('click', restart);
         input.addEventListener('keydown', function (e) {
             if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
@@ -293,35 +342,19 @@
             input.style.height = Math.min(input.scrollHeight, 140) + 'px';
         });
 
-        restartBtn.addEventListener('click', function () {
-            answers = ['', '', '', ''];
-            step = 0;
-            finished = false;
-            chat.innerHTML = '';
-            doneBar.classList.remove('show');
-            composer.style.display = 'flex';
-            input.placeholder = QUESTIONS[0].placeholder;
-            fillHidden();
-            addRow('ai', QUESTIONS[0].ask);
-            input.focus();
-        });
-
-        document.getElementById('pre-form').addEventListener('submit', fillHidden);
-
-        // 已有报告：按原问答顺序铺成聊天记录，直接允许更新；否则从第一问开始
-        if (hasHistory) {
-            QUESTIONS.forEach(function (q, i) {
-                addRow('ai', q.ask);
-                addRow('user', answers[i] || '（本项未提供）');
+        // 初始化：刷新后优先恢复未完成会话，否则从第一问开始
+        if (Array.isArray(seed) && seed.length) {
+            seed.forEach(function (m) {
+                addRow(m.role === '患者' ? 'user' : 'ai', m.text || '');
             });
-            step = QUESTIONS.length - 1;
-            fillHidden();
-            addRow('ai', '以上是您之前填写的病史。可直接点击「更新预问诊报告」重新提交，'
-                + '或选择「重新回答」逐项重填。');
-            showDone(true);
+            var last = seed[seed.length - 1];
+            if (last && last.role === 'AI' && /生成预问诊报告/.test(last.text || '')) {
+                setFinished();
+            } else {
+                input.focus();
+            }
         } else {
-            input.placeholder = QUESTIONS[0].placeholder;
-            addRow('ai', QUESTIONS[0].ask);
+            addRow('ai', FIRST_QUESTION);
             input.focus();
         }
     })();
@@ -329,7 +362,7 @@
     {% endif %}
 
     <p class="disclaimer">
-        说明：预问诊由 AI 对您填写的原话做结构化整理，仅作为医生接诊前的参考，
+        说明：预问诊由 AI 结合对话做结构化整理，仅作为医生接诊前的参考，
         不构成诊断、用药或治疗意见；最终判断以医生面诊为准。
     </p>
 </div>
