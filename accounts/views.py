@@ -21,6 +21,7 @@ from core.booking_service import (
     create_appointment, cancel_appointment, reschedule_appointment, BookingError
 )
 from core.recommendation_service import recommend
+from core.doctor_recommendation_service import recommend_doctors
 
 
 # 职工角色（医生 / 管理员）内部密钥登录口径：工作账号沿用手机号，
@@ -669,4 +670,43 @@ def ai_recommend_view(request):
         request,
         'accounts/ai_recommend.html',
         {'result': result, 'symptom': symptom}
+    )
+
+
+# ---------------------------------------------------------------------------
+# AI 医生—时段推荐（实验第 8 项）
+# ---------------------------------------------------------------------------
+
+@require_http_methods(['GET', 'POST'])
+def ai_doctor_recommend_view(request):
+    """患者输入症状（可附带推荐科室），返回融合排序的医生—时段号源推荐。
+
+    主诉只通过 POST 提交，不放进 URL；推荐仅排序展示，不生成预约、不扣减号源。
+    """
+    patient = _current_patient(request)
+    if not patient:
+        return redirect('accounts:login')
+
+    result = None
+    symptom = ''
+    dept_id = None
+
+    if request.method == 'POST':
+        symptom = request.POST.get('symptom', '').strip()
+        dept_raw = request.POST.get('dept_id', '').strip()
+        dept_id = int(dept_raw) if dept_raw.isdigit() else None
+        result = recommend_doctors(
+            symptom,
+            patient_id=patient.patient_id,
+            dept_id=dept_id,
+        )
+    else:
+        # 从科室推荐页跳转时可带科室 ID（GET 查询参数仅传科室，不传主诉）
+        dept_raw = request.GET.get('dept_id', '').strip()
+        dept_id = int(dept_raw) if dept_raw.isdigit() else None
+
+    return render(
+        request,
+        'accounts/ai_doctor_recommend.html',
+        {'result': result, 'symptom': symptom, 'dept_id': dept_id}
     )

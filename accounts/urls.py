@@ -31,4 +31,6 @@ urlpatterns = [
     path('appointments/<int:appointment_id>/reschedule/', views.reschedule_view, name='reschedule'),
     # AI 智能科室推荐
     path('ai-recommend/', views.ai_recommend_view, name='ai_recommend'),
+    # AI 医生—时段推荐（第 8 项）
+    path('ai-recommend/doctors/', views.ai_doctor_recommend_view, name='ai_doctor_recommend'),
 ]

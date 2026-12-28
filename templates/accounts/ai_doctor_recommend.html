@@ -1,0 +1,275 @@
+{% extends 'accounts/base.html' %}
+
+{% block title %}AI 医生时段推荐 · 门诊预约挂号系统{% endblock %}
+{% block crumb %}AI 智能导诊 / 医生时段推荐{% endblock %}
+{% block tab %}智能推荐{% endblock %}
+
+{% block main %}
+<style>
+    .ai-card {
+        max-width: 860px;
+        margin: 24px auto;
+        background: white;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 28px;
+    }
+
+    .ai-input {
+        width: 100%;
+        min-height: 88px;
+        border: 1px solid #dce5eb;
+        border-radius: 8px;
+        padding: 14px;
+        font-size: 14px;
+        font-family: inherit;
+        resize: vertical;
+        box-sizing: border-box;
+    }
+
+    .ai-submit {
+        margin-top: 14px;
+        background: #1685b8;
+        color: white;
+        border: none;
+        border-radius: 8px;
+        padding: 12px 26px;
+        font-size: 15px;
+        cursor: pointer;
+    }
+
+    .risk-banner {
+        background: #fef2f2;
+        border-left: 4px solid #dc2626;
+        color: #b91c1c;
+        border-radius: 8px;
+        padding: 14px 16px;
+        margin: 16px 0;
+        line-height: 1.7;
+    }
+
+    .degraded-tip {
+        background: #fff8e8;
+        color: #92702c;
+        border-radius: 8px;
+        padding: 12px 16px;
+        margin: 16px 0;
+        font-size: 13px;
+    }
+
+    .result-item {
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 20px;
+        margin-top: 16px;
+    }
+
+    .result-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .result-name {
+        font-size: 17px;
+        font-weight: 600;
+        color: #173b50;
+    }
+
+    .result-sub {
+        color: #64748b;
+        font-size: 13px;
+        margin-top: 4px;
+    }
+
+    .score-badge {
+        color: #16805d;
+        font-weight: 700;
+        font-size: 18px;
+    }
+
+    .score-grid {
+        display: flex;
+        gap: 24px;
+        margin-top: 12px;
+        flex-wrap: wrap;
+    }
+
+    .score-cell {
+        font-size: 13px;
+        color: #475569;
+    }
+
+    .score-cell b {
+        color: #173b50;
+    }
+
+    .slot-line {
+        margin-top: 12px;
+        color: #173b50;
+        font-size: 14px;
+        line-height: 1.8;
+    }
+
+    .fee {
+        color: #c26927;
+        font-weight: 600;
+    }
+
+    .tag {
+        display: inline-block;
+        background: #eef4f8;
+        color: #527187;
+        border-radius: 5px;
+        padding: 2px 8px;
+        font-size: 12px;
+        margin-left: 6px;
+    }
+
+    .tag-warn {
+        background: #fff8e8;
+        color: #92702c;
+    }
+
+    .result-meta {
+        color: #64748b;
+        font-size: 13px;
+        margin-top: 8px;
+        line-height: 1.7;
+    }
+
+    .result-actions {
+        margin-top: 14px;
+    }
+
+    .book-btn {
+        display: inline-block;
+        background: #1685b8;
+        color: white;
+        padding: 9px 18px;
+        border-radius: 6px;
+        text-decoration: none;
+        font-size: 13px;
+    }
+
+    .empty-tip {
+        color: #64748b;
+        padding: 16px 4px;
+    }
+
+    .disclaimer {
+        margin-top: 22px;
+        color: #94a3b8;
+        font-size: 12px;
+        line-height: 1.7;
+    }
+
+    .dept-select {
+        margin-top: 12px;
+    }
+
+    .dept-select select {
+        border: 1px solid #dce5eb;
+        border-radius: 8px;
+        padding: 8px 10px;
+        font-size: 14px;
+    }
+</style>
+
+<div class="ai-card">
+    <h2>AI 医生与时段推荐</h2>
+    <p style="color:#64748b;line-height:1.7;">在推荐科室范围内，结合医生擅长方向、号源充裕度与历史履约情况，辅助选择可预约的医生和就诊时段。</p>
+
+    {% if result and result.risk.level == '高危' %}
+    <div class="risk-banner">
+        <strong>风险提示：</strong>{{ result.risk.notice }}
+        {% if result.risk.matched %}（关注表现：{{ result.risk.matched }}）{% endif %}
+    </div>
+    {% endif %}
+
+    {% if result and result.degraded %}
+    <div class="degraded-tip">
+        语义向量模型当前不可用，本次擅长方向匹配由关键词规则生成，未使用语义相似度通道。
+    </div>
+    {% endif %}
+
+    <form method="post">
+        {% csrf_token %}
+        <textarea class="ai-input" name="symptom"
+                  placeholder="请描述你的主要症状，如：最近经常反酸、饭后腹胀。">{{ symptom }}</textarea>
+        {% if result and result.dept_results %}
+        <div class="dept-select">
+            <label style="color:#475569;font-size:13px;">限定推荐科室（可选）：</label>
+            <select name="dept_id">
+                <option value="">全部推荐科室</option>
+                {% for d in result.dept_results %}
+                <option value="{{ d.dept_id }}" {% if dept_id == d.dept_id %}selected{% endif %}>
+                    {{ d.dept_name }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+        {% elif dept_id %}
+        <input type="hidden" name="dept_id" value="{{ dept_id }}">
+        {% endif %}
+        <button type="submit" class="ai-submit">推荐医生与时段</button>
+    </form>
+
+    {% if result %}
+    <div class="result-meta">
+        算法来源：
+        {% if result.model_label %}本地融合排序（擅长方向语义模型：{{ result.model_label }}），权重 0.65 匹配 / 0.25 充裕度 / 0.10 履约{% else %}关键词规则降级（语义模型不可用）{% endif %}
+    </div>
+
+    {% if result.results %}
+    <div style="margin-top:20px;">
+        {% for item in result.results %}
+        <div class="result-item">
+            <div class="result-head">
+                <div>
+                    <div class="result-name">
+                        {{ item.doctor_name }}
+                        <span class="tag">{{ item.title }}</span>
+                        {% if item.info_insufficient %}<span class="tag tag-warn">擅长资料待补充</span>{% endif %}
+                    </div>
+                    <div class="result-sub">{{ item.dept_name }} · {{ item.skill|default:'擅长方向资料待补充' }}</div>
+                </div>
+                <span class="score-badge">{{ item.score|floatformat:2 }}</span>
+            </div>
+
+            <div class="score-grid">
+                <div class="score-cell">擅长方向匹配 <b>{{ item.m_score|floatformat:1 }}</b></div>
+                <div class="score-cell">号源充裕度 <b>{{ item.q_score|floatformat:1 }}</b></div>
+                <div class="score-cell">历史履约 <b>{{ item.h_score|floatformat:1 }}</b>
+                    {% if item.attendance_neutral %}<span class="tag tag-warn">样本不足，中性分</span>{% endif %}
+                </div>
+            </div>
+
+            <div class="slot-line">
+                {{ item.work_date|date:"Y-m-d" }} · {{ item.period }} · {{ item.reg_type }}门诊
+                ｜剩余 {{ item.remaining_quota }} 号 / 共 {{ item.total_quota }} 号
+                ｜<span class="fee">¥{{ item.fee }}</span>
+            </div>
+
+            {% if item.matched_keywords %}
+            <div class="result-meta">匹配关键词：{{ item.matched_keywords|join:'、' }}</div>
+            {% endif %}
+            <div class="result-meta">推荐理由：{{ item.reason }}</div>
+
+            <div class="result-actions">
+                <a class="book-btn" href="{% url 'accounts:booking' item.slot_id %}">预约挂号</a>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p class="empty-tip">{{ result.empty_reason }}</p>
+    {% endif %}
+    {% endif %}
+
+    <p class="disclaimer">
+        说明：推荐仅作为挂号选择参考，不构成医学诊断、用药或治疗意见；号源数量来自当前数据，语义匹配分与排序为初始融合方案，最终以医生面诊与实际号源为准。
+    </p>
+</div>
+{% endblock %}

@@ -1,0 +1,31 @@
+{
+  "model": "sentence-transformers/paraphrase-multilingual-mpnet-base-v2",
+  "semantic_available": true,
+  "weight_m": 0.65,
+  "weight_q": 0.25,
+  "weight_h": 0.1,
+  "labeled_samples": 7,
+  "total_samples": 9,
+  "candidate_departments": [
+    "消化内科",
+    "骨科",
+    "神经内科"
+  ],
+  "note": "医生/号源/履约为脚本内合成数据，仅检验排序算法行为，不代表真实医疗适配；当前候选科室仅 3 个，Top-3 区分度有限，扩充候选与样本后复测。",
+  "summary": {
+    "semantic": {
+      "label": "纯语义排序",
+      "ACC@1": 1.0,
+      "ACC@3": 1.0,
+      "coverage": 1.0,
+      "false_pick_on_null": 2
+    },
+    "fused": {
+      "label": "号源驱动融合排序",
+      "ACC@1": 1.0,
+      "ACC@3": 1.0,
+      "coverage": 1.0,
+      "false_pick_on_null": 2
+    }
+  }
+}

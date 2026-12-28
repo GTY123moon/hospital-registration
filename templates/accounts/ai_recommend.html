@@ -166,6 +166,11 @@
                               padding:9px 18px;border-radius:6px;text-decoration:none;font-size:13px;">
                         查看科室医生号源
                     </a>
+                    <a href="{% url 'accounts:ai_doctor_recommend' %}?dept_id={{ item.dept_id }}"
+                       style="display:inline-block;margin-left:10px;background:#16805d;color:white;
+                              padding:9px 18px;border-radius:6px;text-decoration:none;font-size:13px;">
+                        AI 推荐医生与时段
+                    </a>
                 </div>
             </div>
             {% endfor %}
