@@ -1,4 +1,5 @@
 {% extends 'accounts/base.html' %}
+{% load static %}
 
 {% block title %}医生号源查询{% endblock %}
 {% block menu_booking_active %}active{% endblock %}
@@ -6,92 +7,107 @@
 {% block tab %}医生号源{% endblock %}
 
 {% block main %}
-<style>
-    .schedule-card {
-        background: white;
-        border: 1px solid #e2e8f0;
-        border-radius: 12px;
-        padding: 24px;
-        margin-bottom: 18px;
-    }
+<link rel="stylesheet" href="{% static 'css/registration.css' %}?v=1">
 
-    .doctor-name {
-        color: #173b50;
-        font-size: 20px;
-        font-weight: bold;
-    }
+<div class="reg-page">
+  <div class="reg-workspace">
 
-    .doctor-title {
-        color: #64748b;
-        margin-left: 12px;
-    }
+    <!-- 左：科室导航 -->
+    <aside class="reg-aside">
+      <div class="reg-aside-title">就诊科室</div>
+      <div class="reg-aside-search">
+        <input type="text" id="dept-filter" placeholder="搜索科室名称" autocomplete="off">
+      </div>
+      <nav class="reg-dept-list" id="dept-list">
+        {% for d in departments %}
+        <a class="reg-dept-item {% if d.dept_id == department.dept_id %}active{% endif %}"
+           data-name="{{ d.dept_name }}"
+           href="{% url 'accounts:schedules' d.dept_id %}">
+          <span>{{ d.dept_name }}</span>
+          <span class="reg-dept-arrow">›</span>
+        </a>
+        {% endfor %}
+      </nav>
+    </aside>
 
-    .doctor-skill {
-        color: #64748b;
-        margin: 12px 0;
-    }
+    <!-- 右：科室信息 + 医生号源 -->
+    <section>
+      <div class="reg-head">
+        <div>
+          <h2>{{ department.dept_name }}</h2>
+          <p>{{ department.description|default:"请选择医生与就诊时段，号源信息实时更新。" }}</p>
+        </div>
+        <div class="reg-head-meta">可约号源 <b>{{ schedules|length }}</b> 个</div>
+      </div>
 
-    .schedule-info {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 20px;
-        border-top: 1px solid #e2e8f0;
-        padding-top: 16px;
-    }
+      {% for g in doctor_groups %}
+      <div class="reg-doctor">
+        <div class="reg-doctor-head">
+          <span class="reg-avatar">{{ g.doctor_name|slice:":1" }}</span>
+          <div class="reg-doc-main">
+            <div class="reg-doc-name">
+              {{ g.doctor_name }}
+              <span class="reg-doc-title">{{ g.title|default:"医师" }}</span>
+              {% if g.is_expert or g.slots.0.reg_type == "专家" %}
+              <span class="reg-tag reg-tag-expert">专家</span>
+              {% else %}
+              <span class="reg-tag reg-tag-normal">普通门诊</span>
+              {% endif %}
+            </div>
+            <div class="reg-skill">擅长：{{ g.skill|default:"暂无详细介绍" }}</div>
+          </div>
+        </div>
 
-    .quota {
-        color: #16805d;
-        font-weight: bold;
-    }
+        <div class="reg-slots">
+          <div class="reg-slot-th">
+            <span>就诊日期</span>
+            <span>时段</span>
+            <span>门诊类型</span>
+            <span>挂号费</span>
+            <span>剩余号源</span>
+            <span style="text-align:right;">操作</span>
+          </div>
+          {% for s in g.slots %}
+          <div class="reg-slot-row">
+            <span class="reg-date-main">
+              {{ s.work_date|date:"Y-m-d" }}<span class="reg-date-week">{{ s.weekday }}</span>
+            </span>
+            <span>{{ s.period }}</span>
+            <span class="{% if s.reg_type == '专家' %}reg-type-expert{% endif %}">{{ s.reg_type }}门诊</span>
+            <span class="reg-fee">¥{{ s.fee }}</span>
+            <span class="{% if s.remaining_quota <= 5 %}reg-quota-low{% else %}reg-quota-ok{% endif %}">
+              剩 {{ s.remaining_quota }} 号
+            </span>
+            <span style="text-align:right;">
+              <a class="reg-btn" href="{% url 'accounts:booking' s.slot_id %}">预约</a>
+            </span>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% empty %}
+      <div class="reg-empty">
+        <h3>该科室暂无可预约号源</h3>
+        <p>请选择左侧其他科室，或稍后再来查看排班更新。</p>
+      </div>
+      {% endfor %}
+    </section>
 
-    .fee {
-        color: #c26927;
-        font-size: 18px;
-        font-weight: bold;
-    }
-
-    .reserve-btn {
-        margin-left: auto;
-        background: #1685b8;
-        color: white;
-        border: none;
-        padding: 10px 20px;
-        border-radius: 6px;
-        opacity: 1;
-        text-decoration: none;
-        cursor: pointer;
-    }
-</style>
-
-<div class="topbar">
-    <div>
-        <h2>{{ department.dept_name }}</h2>
-        <span class="user-info">请选择医生及就诊时段</span>
-    </div>
-    <a href="{% url 'accounts:departments' %}">返回科室列表</a>
+  </div>
 </div>
 
-{% for slot in schedules %}
-<div class="schedule-card">
-    <div>
-        <span class="doctor-name">{{ slot.doctor_name }}</span>
-        <span class="doctor-title">{{ slot.title|default:"医师" }}</span>
-    </div>
-    <p class="doctor-skill">擅长：{{ slot.skill|default:"暂无介绍" }}</p>
-    <div class="schedule-info">
-        <span>日期：{{ slot.work_date|date:"Y-m-d" }}</span>
-        <span>时段：{{ slot.period }}</span>
-        <span>{{ slot.reg_type }}门诊</span>
-        <span class="quota">剩余 {{ slot.remaining_quota }} 号</span>
-        <span class="fee">¥{{ slot.fee }}</span>
-        <a class="reserve-btn" href="{% url 'accounts:booking' slot.slot_id %}">预约挂号</a>
-    </div>
-</div>
-{% empty %}
-<div class="card">
-    <h3>暂无可预约号源</h3>
-    <p>请选择其他科室或稍后再试。</p>
-</div>
-{% endfor %}
+<script>
+(function () {
+  var input = document.getElementById('dept-filter');
+  var items = Array.prototype.slice.call(document.querySelectorAll('.reg-dept-item'));
+  if (!input) return;
+  input.addEventListener('input', function () {
+    var kw = input.value.trim().toLowerCase();
+    items.forEach(function (it) {
+      var name = (it.dataset.name || '').toLowerCase();
+      it.style.display = (!kw || name.indexOf(kw) !== -1) ? '' : 'none';
+    });
+  });
+})();
+</script>
 {% endblock %}

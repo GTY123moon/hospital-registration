@@ -524,23 +524,44 @@ def schedules_view(request, dept_id):
         'doctor', 'dept'
     ).order_by('work_date', 'period', 'slot_id')
 
+    weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
     schedule_list = []
+    doctor_group_map = {}
     for slot in slots:
-        schedule_list.append({
+        item = {
             'slot_id': slot.slot_id,
             'doctor_name': _user_name(slot.doctor_id),
             'title': slot.doctor.title,
             'skill': slot.doctor.skill,
+            'is_expert': bool(getattr(slot.doctor, 'is_expert', 0)),
             'work_date': slot.work_date,
+            'weekday': weekdays[slot.work_date.weekday()],
             'period': slot.period,
             'reg_type': slot.reg_type,
             'remaining_quota': slot.remaining_quota,
             'fee': slot.fee,
+        }
+        schedule_list.append(item)
+
+        group = doctor_group_map.setdefault(slot.doctor_id, {
+            'doctor_id': slot.doctor_id,
+            'doctor_name': item['doctor_name'],
+            'title': item['title'],
+            'skill': item['skill'],
+            'is_expert': item['is_expert'],
+            'slots': [],
         })
+        group['slots'].append(item)
+
+    departments = Department.objects.filter(
+        status=1
+    ).order_by('dept_id')
 
     return render(request, 'accounts/schedules.html', {
         'department': department,
+        'departments': departments,
         'schedules': schedule_list,
+        'doctor_groups': list(doctor_group_map.values()),
     })
 
 

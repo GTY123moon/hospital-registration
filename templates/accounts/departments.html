@@ -1,98 +1,67 @@
 {% extends 'accounts/base.html' %}
+{% load static %}
 
-{% block title %}预约挂号 · 门诊预约挂号系统{% endblock %}
+{% block title %}选择科室 · 门诊预约挂号系统{% endblock %}
 {% block menu_booking_active %}active{% endblock %}
-{% block crumb %}预约挂号{% endblock %}
+{% block crumb %}预约挂号 / 选择科室{% endblock %}
 {% block tab %}选择科室{% endblock %}
 
 {% block main %}
-<style>
-    .dept-wrap { max-width: 860px; margin: 24px auto; }
-    .dept-head h2 { color: var(--text); margin: 0 0 6px; }
-    .dept-head .user-info { color: var(--text-muted); }
+<link rel="stylesheet" href="{% static 'css/registration.css' %}?v=1">
 
-    .dept-search { position: relative; margin: 18px 0 20px; }
-    .dept-search input {
-        width: 100%; padding: 12px 44px 12px 16px;
-        border: 1px solid var(--border); border-radius: 10px;
-        background: #fff; font-size: 14px; font-family: inherit;
-        box-sizing: border-box; color: var(--text);
-    }
-    .dept-search input:focus { outline: none; border-color: var(--primary); }
-    .dept-search .search-icon {
-        position: absolute; right: 16px; top: 50%; transform: translateY(-50%);
-        color: var(--text-muted); font-size: 16px;
-    }
-
-    .dept-list { display: flex; flex-direction: column; gap: 12px; }
-    .dept-row {
-        display: flex; align-items: center; justify-content: space-between; gap: 16px;
-        background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-        padding: 18px 22px; transition: border-color 0.2s, box-shadow 0.2s;
-    }
-    .dept-row:hover { border-color: var(--primary); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06); }
-    .dept-info { min-width: 0; }
-    .dept-info h3 { color: var(--text); margin: 0 0 6px; font-size: 16px; }
-    .dept-info p { color: var(--text-muted); margin: 0; font-size: 13px; line-height: 1.7; }
-    .dept-link {
-        color: var(--primary); text-decoration: none; font-size: 14px;
-        white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;
-    }
-    .dept-link:hover { text-decoration: underline; }
-    .dept-empty { color: var(--text-muted); text-align: center; padding: 30px 0; }
-</style>
-
-<div class="dept-wrap">
-    <div class="dept-head">
-        <h2>预约挂号</h2>
-        <span class="user-info">请选择就诊科室</span>
+<div class="reg-page">
+  <div class="reg-head" style="margin-bottom:14px;">
+    <div>
+      <h2>选择就诊科室</h2>
+      <p>已知所需科室可直接进入号源选择；不确定时可返回使用 AI 智能推荐。</p>
     </div>
+    <div class="reg-head-meta">共 <b>{{ departments|length }}</b> 个开放科室</div>
+  </div>
 
-    <div class="dept-search">
-        <input type="text" id="dept-search" placeholder="搜索科室名称" autocomplete="off">
-        <span class="search-icon">🔍</span>
+  <div class="reg-toolbar">
+    <input type="text" id="dept-search" placeholder="搜索科室名称或诊疗范围" autocomplete="off">
+  </div>
+
+  <div class="reg-dept-grid" id="dept-grid" style="margin-top:14px;">
+    {% for dept in departments %}
+    <a class="reg-dept-card dept-row"
+       data-name="{{ dept.dept_name }}"
+       data-desc="{{ dept.description|default:'' }}"
+       href="{% url 'accounts:schedules' dept.dept_id %}">
+      <h3>{{ dept.dept_name }}</h3>
+      <p>{{ dept.description|default:"门诊科室，点击查看医生与可约号源。" }}</p>
+      <span class="reg-dept-go">查看号源 ›</span>
+    </a>
+    {% empty %}
+    <div class="reg-empty" style="grid-column:1/-1;">
+      <h3>暂无开放科室</h3>
+      <p>请稍后再试，或联系门诊管理员确认排班。</p>
     </div>
+    {% endfor %}
+  </div>
 
-    <div class="dept-list" id="dept-list">
-        {% for dept in departments %}
-        <div class="dept-row" data-name="{{ dept.dept_name }}"
-             data-desc="{{ dept.description|default:'' }}">
-            <div class="dept-info">
-                <h3>{{ dept.dept_name }}</h3>
-                <p>{{ dept.description|default:"门诊科室" }}</p>
-            </div>
-            <a class="dept-link" href="{% url 'accounts:schedules' dept.dept_id %}">
-                查看号源 <span>›</span>
-            </a>
-        </div>
-        {% empty %}
-        <div class="dept-empty">暂无开放科室，请稍后再试。</div>
-        {% endfor %}
-    </div>
-
-    <div class="dept-empty" id="dept-empty" hidden>未找到匹配的科室，换个关键词试试。</div>
+  <div class="reg-empty" id="dept-empty" hidden style="margin-top:14px;">
+    未找到匹配的科室，换个关键词试试。
+  </div>
 </div>
 
 <script>
 (function () {
-    var input = document.getElementById('dept-search');
-    var rows = Array.prototype.slice.call(document.querySelectorAll('.dept-row'));
-    var empty = document.getElementById('dept-empty');
-
-    function filter() {
-        var kw = input.value.trim().toLowerCase();
-        var visible = 0;
-        rows.forEach(function (row) {
-            var text = (row.dataset.name + ' ' + row.dataset.desc).toLowerCase();
-            var show = !kw || text.indexOf(kw) !== -1;
-            row.style.display = show ? '' : 'none';
-            if (show) { visible += 1; }
-        });
-        empty.hidden = visible !== 0;
-    }
-
-    input.addEventListener('input', filter);
-    filter();
+  var input = document.getElementById('dept-search');
+  var rows = Array.prototype.slice.call(document.querySelectorAll('.dept-row'));
+  var empty = document.getElementById('dept-empty');
+  function filter() {
+    var kw = input.value.trim().toLowerCase();
+    var visible = 0;
+    rows.forEach(function (row) {
+      var text = (row.dataset.name + ' ' + row.dataset.desc).toLowerCase();
+      var show = !kw || text.indexOf(kw) !== -1;
+      row.style.display = show ? '' : 'none';
+      if (show) { visible += 1; }
+    });
+    empty.hidden = visible !== 0;
+  }
+  input.addEventListener('input', filter);
 })();
 </script>
 {% endblock %}

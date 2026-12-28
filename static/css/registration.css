@@ -1,0 +1,309 @@
+/* ==========================================================================
+   患者端挂号流程 · HIS / Element 风格宽屏组件（挂号工作台、科室选择、确认单）
+   仅作用于 .reg-page 作用域，不影响首页、我的预约、预问诊等既有页面。
+   主色沿用全站医疗蓝 --primary，圆角/密度/表格行对齐后台管理端观感。
+   ========================================================================== */
+
+.reg-page { --reg-blue: var(--primary, #1685b8); }
+
+/* ---- 双栏工作台：左科室导航 + 右号源 ---- */
+.reg-workspace {
+    display: grid;
+    grid-template-columns: 248px minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+}
+
+.reg-aside {
+    background: #fff;
+    border: 1px solid var(--border, #e6e9ef);
+    border-radius: 10px;
+    overflow: hidden;
+    position: sticky;
+    top: 78px;
+}
+.reg-aside-title {
+    padding: 14px 16px 10px;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text, #1f2937);
+}
+.reg-aside-search { padding: 0 12px 10px; }
+.reg-aside-search input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 9px 12px;
+    border: 1px solid var(--border, #e6e9ef);
+    border-radius: 6px;
+    font-size: 13px;
+    font-family: inherit;
+    color: var(--text, #1f2937);
+    background: #fff;
+}
+.reg-aside-search input:focus {
+    outline: none;
+    border-color: var(--reg-blue);
+    box-shadow: 0 0 0 2px rgba(22, 133, 184, .12);
+}
+.reg-dept-list {
+    max-height: calc(100vh - 230px);
+    overflow-y: auto;
+    padding: 4px 8px 10px;
+}
+.reg-dept-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    margin-bottom: 2px;
+    border-radius: 7px;
+    font-size: 14px;
+    color: var(--text-2, #4a5568);
+    text-decoration: none;
+    cursor: pointer;
+    transition: background .15s, color .15s;
+}
+.reg-dept-item:hover { background: var(--primary-light, #e7f3f8); color: var(--primary-dark, #126f99); }
+.reg-dept-item.active {
+    background: var(--reg-blue);
+    color: #fff;
+    font-weight: 600;
+}
+.reg-dept-item .reg-dept-arrow { opacity: .55; font-size: 15px; }
+
+/* ---- 右侧科室头 ---- */
+.reg-head {
+    background: #fff;
+    border: 1px solid var(--border, #e6e9ef);
+    border-radius: 10px;
+    padding: 18px 22px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+.reg-head h2 { margin: 0 0 6px; font-size: 21px; color: var(--text, #1f2937); }
+.reg-head p { margin: 0; font-size: 13px; color: var(--text-muted, #8a93a6); line-height: 1.7; }
+.reg-head-meta { font-size: 13px; color: var(--text-muted, #8a93a6); white-space: nowrap; }
+.reg-head-meta b { color: var(--reg-blue); font-size: 16px; }
+
+/* ---- 医生分组卡 ---- */
+.reg-doctor {
+    background: #fff;
+    border: 1px solid var(--border, #e6e9ef);
+    border-radius: 10px;
+    margin-top: 14px;
+    overflow: hidden;
+}
+.reg-doctor-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 18px 22px 14px;
+}
+.reg-avatar {
+    flex: none;
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    background: var(--primary-light, #e7f3f8);
+    color: var(--primary-dark, #126f99);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    font-weight: 700;
+}
+.reg-doc-main { min-width: 0; }
+.reg-doc-name { font-size: 17px; font-weight: 700; color: var(--text, #1f2937); }
+.reg-doc-title { font-size: 13px; color: var(--text-muted, #8a93a6); margin-left: 10px; font-weight: 400; }
+.reg-tag {
+    display: inline-block;
+    font-size: 12px;
+    line-height: 1;
+    padding: 4px 8px;
+    border-radius: 4px;
+    margin-left: 8px;
+    vertical-align: 2px;
+}
+.reg-tag-expert { background: #eaf4ff; color: #2f80ed; border: 1px solid #cfe4ff; }
+.reg-tag-normal { background: #f1f5f9; color: #64748b; border: 1px solid #e2e8f0; }
+.reg-skill { margin-top: 5px; font-size: 13px; color: var(--text-muted, #8a93a6); line-height: 1.6; }
+
+/* ---- 号源行（表头 + 数据网格） ---- */
+.reg-slots { border-top: 1px solid var(--border, #e6e9ef); }
+.reg-slot-th,
+.reg-slot-row {
+    display: grid;
+    grid-template-columns: 1.5fr .8fr .9fr 1fr 1fr auto;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 22px;
+}
+.reg-slot-th {
+    background: #f8fafc;
+    color: #94a3b8;
+    font-size: 12px;
+    font-weight: 600;
+}
+.reg-slot-row {
+    border-top: 1px solid #f1f5f9;
+    font-size: 14px;
+    color: var(--text-2, #4a5568);
+    transition: background .15s;
+}
+.reg-slot-row:hover { background: #f7fbfd; }
+.reg-date-main { color: var(--text, #1f2937); font-weight: 600; }
+.reg-date-week { color: var(--text-muted, #8a93a6); font-size: 12px; margin-left: 8px; font-weight: 400; }
+.reg-type-expert { color: #2f80ed; }
+.reg-quota-ok { color: var(--green, #16805d); font-weight: 600; }
+.reg-quota-low { color: #e08a1e; font-weight: 600; }
+.reg-fee { color: #d4691f; font-weight: 700; }
+.reg-btn {
+    display: inline-block;
+    background: var(--reg-blue);
+    color: #fff !important;
+    text-decoration: none;
+    border: none;
+    border-radius: 6px;
+    padding: 8px 20px;
+    font-size: 13px;
+    line-height: 1.4;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background .15s;
+}
+.reg-btn:hover { background: var(--primary-dark, #126f99); }
+.reg-btn-block { width: 100%; text-align: center; padding: 12px; font-size: 15px; }
+
+.reg-empty {
+    background: #fff;
+    border: 1px dashed var(--border, #e6e9ef);
+    border-radius: 10px;
+    padding: 56px 20px;
+    text-align: center;
+    color: var(--text-muted, #8a93a6);
+}
+.reg-empty h3 { color: var(--text-2, #4a5568); margin: 0 0 8px; }
+
+/* ---- 科室选择卡片网格 ---- */
+.reg-dept-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 14px;
+}
+.reg-dept-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    background: #fff;
+    border: 1px solid var(--border, #e6e9ef);
+    border-radius: 10px;
+    padding: 20px 22px;
+    text-decoration: none;
+    transition: border-color .18s, box-shadow .18s, transform .18s;
+}
+.reg-dept-card:hover {
+    border-color: var(--reg-blue);
+    box-shadow: 0 8px 22px rgba(22, 133, 184, .12);
+    transform: translateY(-2px);
+}
+.reg-dept-card h3 { margin: 0; font-size: 16px; color: var(--text, #1f2937); }
+.reg-dept-card p {
+    margin: 0; font-size: 13px; line-height: 1.7;
+    color: var(--text-muted, #8a93a6);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.reg-dept-card .reg-dept-go {
+    margin-top: auto; padding-top: 6px;
+    font-size: 13px; color: var(--reg-blue); font-weight: 600;
+}
+.reg-toolbar {
+    background: #fff;
+    border: 1px solid var(--border, #e6e9ef);
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin-bottom: 4px;
+}
+.reg-toolbar input {
+    width: 100%; box-sizing: border-box;
+    padding: 10px 14px;
+    border: 1px solid var(--border, #e6e9ef);
+    border-radius: 6px; font-size: 14px; font-family: inherit;
+}
+.reg-toolbar input:focus {
+    outline: none; border-color: var(--reg-blue);
+    box-shadow: 0 0 0 2px rgba(22, 133, 184, .12);
+}
+
+/* ---- 确认单：宽屏两列描述 ---- */
+.his-body > .reg-confirm {
+    max-width: 920px !important;
+    margin: 8px auto 0 !important;
+    background: #fff;
+    border: 1px solid var(--border, #e6e9ef);
+    border-radius: 10px;
+    padding: 30px 34px;
+}
+.reg-confirm h2 { margin: 0 0 4px; font-size: 21px; color: var(--text, #1f2937); }
+.reg-confirm .reg-sub { color: var(--text-muted, #8a93a6); font-size: 13px; margin-bottom: 22px; }
+.reg-desc {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border: 1px solid var(--border, #e6e9ef);
+    border-radius: 8px;
+    overflow: hidden;
+}
+.reg-desc-item {
+    display: flex;
+    border-bottom: 1px solid #eef2f6;
+    min-width: 0;
+}
+.reg-desc-item:nth-child(odd) { border-right: 1px solid #eef2f6; }
+.reg-desc-item .k {
+    flex: none; width: 96px;
+    background: #f8fafc;
+    color: #64748b;
+    font-size: 13px;
+    padding: 14px 16px;
+}
+.reg-desc-item .v {
+    padding: 14px 16px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text, #1f2937);
+    min-width: 0;
+}
+.reg-fee-big { color: #d4691f !important; font-size: 17px; }
+.reg-notice {
+    background: #f0f7fb;
+    color: #527187;
+    padding: 13px 16px;
+    border-radius: 8px;
+    margin: 18px 0 22px;
+    font-size: 13px;
+    line-height: 1.8;
+}
+.reg-actions { display: flex; align-items: center; gap: 16px; }
+.reg-actions form { flex: 1; }
+.reg-back { color: var(--text-muted, #8a93a6); text-decoration: none; font-size: 13px; white-space: nowrap; }
+.reg-back:hover { color: var(--reg-blue); }
+
+@media (max-width: 992px) {
+    .reg-workspace { grid-template-columns: 1fr; }
+    .reg-aside { position: static; }
+    .reg-dept-list { max-height: 220px; }
+    .reg-desc { grid-template-columns: 1fr; }
+    .reg-desc-item:nth-child(odd) { border-right: none; }
+}
+@media (max-width: 720px) {
+    .reg-slot-th { display: none; }
+    .reg-slot-row {
+        grid-template-columns: 1fr 1fr;
+        gap: 8px 12px;
+        padding: 14px 18px;
+    }
+    .reg-slot-row .reg-btn { justify-self: start; }
+}
