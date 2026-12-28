@@ -1,0 +1,73 @@
+{% extends 'accounts/base.html' %}
+
+{% block title %}预约挂号 · 门诊预约挂号系统{% endblock %}
+{% block crumb %}预约挂号{% endblock %}
+{% block tab %}选择科室{% endblock %}
+
+{% block main %}
+<style>
+    .department-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 20px;
+        margin-top: 24px;
+    }
+
+    .department-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 24px;
+        transition: 0.2s;
+    }
+
+    .department-card:hover {
+        border-color: #1685b8;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+    }
+
+    .department-card h3 {
+        color: #173b50;
+        margin-bottom: 12px;
+    }
+
+    .department-card p {
+        color: #64748b;
+        line-height: 1.8;
+        min-height: 55px;
+    }
+
+    .booking-btn {
+        display: inline-block;
+        padding: 10px 20px;
+        background: #1685b8;
+        color: white;
+        border-radius: 6px;
+        text-decoration: none;
+        margin-top: 15px;
+    }
+</style>
+
+<div class="topbar">
+    <div>
+        <h2>预约挂号</h2>
+        <span class="user-info">请选择您需要就诊的科室</span>
+    </div>
+</div>
+
+<div class="department-grid">
+    {% for dept in departments %}
+    <div class="department-card">
+        <h3>{{ dept.dept_name }}</h3>
+        <p>{{ dept.description|default:"门诊科室" }}</p>
+        <a class="booking-btn" href="{% url 'accounts:schedules' dept.dept_id %}">
+            查看医生与号源
+        </a>
+    </div>
+    {% empty %}
+    <div class="card">
+        暂无开放科室，请稍后再试。
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}

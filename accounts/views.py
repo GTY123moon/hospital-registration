@@ -9,7 +9,10 @@ from django.shortcuts import render, redirect
 from django.urls import reverse
 from django.utils import timezone
 
-from core.models import SysUser, Patient, Doctor, Admin
+from core.models import (
+    SysUser, Patient, Doctor, Admin,
+    Department, ScheduleSlot
+)
 from core.log_service import write_log
 
 
@@ -323,4 +326,73 @@ def profile_view(request):
     return render(request, 'accounts/profile.html', {
         'form': form, 'medical_no': patient.medical_no,
         'saved': request.GET.get('saved') == '1',
+    })
+
+
+# ---------------------------------------------------------------------------
+# 患者预约挂号：科室查询、医生号源查询
+# ---------------------------------------------------------------------------
+
+def departments_view(request):
+    """查询正常开放的门诊科室。"""
+    patient = _current_patient(request)
+    if not patient:
+        return redirect('accounts:login')
+
+    departments = Department.objects.filter(
+        status=1
+    ).order_by('dept_id')
+
+    return render(request, 'accounts/departments.html', {
+        'departments': departments,
+    })
+
+
+def schedules_view(request, dept_id):
+    """查询指定科室的可预约号源。"""
+    patient = _current_patient(request)
+    if not patient:
+        return redirect('accounts:login')
+
+    department = Department.objects.filter(
+        dept_id=dept_id,
+        status=1
+    ).first()
+
+    if not department:
+        return redirect('accounts:departments')
+
+    active_doctors = SysUser.objects.filter(
+        role_type=2,
+        status=1
+    ).values_list('user_id', flat=True)
+
+    slots = ScheduleSlot.objects.filter(
+        dept_id=dept_id,
+        doctor__dept_id=dept_id,
+        doctor_id__in=active_doctors,
+        status=1,
+        remaining_quota__gt=0,
+        work_date__gt=timezone.localdate()
+    ).select_related(
+        'doctor', 'dept'
+    ).order_by('work_date', 'period', 'slot_id')
+
+    schedule_list = []
+    for slot in slots:
+        schedule_list.append({
+            'slot_id': slot.slot_id,
+            'doctor_name': _user_name(slot.doctor_id),
+            'title': slot.doctor.title,
+            'skill': slot.doctor.skill,
+            'work_date': slot.work_date,
+            'period': slot.period,
+            'reg_type': slot.reg_type,
+            'remaining_quota': slot.remaining_quota,
+            'fee': slot.fee,
+        })
+
+    return render(request, 'accounts/schedules.html', {
+        'department': department,
+        'schedules': schedule_list,
     })

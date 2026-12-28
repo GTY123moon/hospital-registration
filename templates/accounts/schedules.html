@@ -1,0 +1,94 @@
+{% extends 'accounts/base.html' %}
+
+{% block title %}医生号源查询{% endblock %}
+{% block crumb %}预约挂号 / 医生号源{% endblock %}
+{% block tab %}医生号源{% endblock %}
+
+{% block main %}
+<style>
+    .schedule-card {
+        background: white;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 24px;
+        margin-bottom: 18px;
+    }
+
+    .doctor-name {
+        color: #173b50;
+        font-size: 20px;
+        font-weight: bold;
+    }
+
+    .doctor-title {
+        color: #64748b;
+        margin-left: 12px;
+    }
+
+    .doctor-skill {
+        color: #64748b;
+        margin: 12px 0;
+    }
+
+    .schedule-info {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 20px;
+        border-top: 1px solid #e2e8f0;
+        padding-top: 16px;
+    }
+
+    .quota {
+        color: #16805d;
+        font-weight: bold;
+    }
+
+    .fee {
+        color: #c26927;
+        font-size: 18px;
+        font-weight: bold;
+    }
+
+    .reserve-btn {
+        margin-left: auto;
+        background: #1685b8;
+        color: white;
+        border: none;
+        padding: 10px 20px;
+        border-radius: 6px;
+        opacity: 0.6;
+    }
+</style>
+
+<div class="topbar">
+    <div>
+        <h2>{{ department.dept_name }}</h2>
+        <span class="user-info">请选择医生及就诊时段</span>
+    </div>
+    <a href="{% url 'accounts:departments' %}">返回科室列表</a>
+</div>
+
+{% for slot in schedules %}
+<div class="schedule-card">
+    <div>
+        <span class="doctor-name">{{ slot.doctor_name }}</span>
+        <span class="doctor-title">{{ slot.title|default:"医师" }}</span>
+    </div>
+    <p class="doctor-skill">擅长：{{ slot.skill|default:"暂无介绍" }}</p>
+    <div class="schedule-info">
+        <span>日期：{{ slot.work_date|date:"Y-m-d" }}</span>
+        <span>时段：{{ slot.period }}</span>
+        <span>{{ slot.reg_type }}门诊</span>
+        <span class="quota">剩余 {{ slot.remaining_quota }} 号</span>
+        <span class="fee">¥{{ slot.fee }}</span>
+        <button class="reserve-btn" disabled>预约挂号（待接入）</button>
+    </div>
+</div>
+{% empty %}
+<div class="card">
+    <h3>暂无可预约号源</h3>
+    <p>请选择其他科室或稍后再试。</p>
+</div>
+{% endfor %}
+{% endblock %}
