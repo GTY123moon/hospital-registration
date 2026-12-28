@@ -294,3 +294,17 @@
         display: none;
     }
 }
+
+/* ===== 宽屏化：业务卡片铺满工作区 =====
+ * 各流程页历史上用“max-width + margin:auto”做居中窄列，且在纵向 flex 的
+ * .his-body 中未显式给宽，flex 自动外边距会让卡片按内容收缩，大屏右侧留白过多。
+ * 这里统一让 .his-body 的直接子容器占满内容宽度；上下间距仍沿用各页原设定。
+ * 仅影响患者端工作台外壳，医生/管理员端使用各自布局，不受影响。
+ */
+.his-body > * {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+}
