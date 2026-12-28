@@ -470,6 +470,15 @@ def profile_view(request):
 # 患者预约挂号：科室查询、医生号源查询
 # ---------------------------------------------------------------------------
 
+def booking_entry_view(request):
+    """挂号方式选择：自主选科室挂号，或走 AI 智能导诊推荐科室/医生。"""
+    patient = _current_patient(request)
+    if not patient:
+        return redirect('accounts:login')
+
+    return render(request, 'accounts/booking_entry.html')
+
+
 def departments_view(request):
     """查询正常开放的门诊科室。"""
     patient = _current_patient(request)

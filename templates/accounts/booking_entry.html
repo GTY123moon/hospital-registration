@@ -1,0 +1,101 @@
+{% extends 'accounts/base.html' %}
+
+{% block title %}选择挂号方式 · 门诊预约挂号系统{% endblock %}
+{% block menu_booking_active %}active{% endblock %}
+{% block crumb %}预约挂号{% endblock %}
+{% block tab %}挂号方式{% endblock %}
+
+{% block main %}
+<style>
+    .choice-wrap { max-width: 860px; margin: 24px auto; }
+    .choice-head h2 { color: var(--text); margin: 0 0 6px; font-size: 24px; }
+    .choice-head .sub { color: var(--text-muted); font-size: 14px; }
+
+    .choice-list { display: flex; flex-direction: column; gap: 16px; margin-top: 24px; }
+
+    .choice-card {
+        display: flex; align-items: center; gap: 22px;
+        background: var(--card); border: 1px solid var(--border);
+        border-radius: 16px; padding: 26px 28px;
+        text-decoration: none; color: inherit;
+        transition: transform .2s, box-shadow .2s, border-color .2s;
+    }
+    .choice-card:hover {
+        transform: translateY(-2px);
+        border-color: var(--primary);
+        box-shadow: 0 10px 28px rgba(22, 133, 184, .12);
+    }
+
+    .choice-icon {
+        flex: none; width: 64px; height: 64px; border-radius: 18px;
+        display: flex; align-items: center; justify-content: center;
+        background: var(--primary-light); color: var(--primary);
+        transition: background .2s, color .2s;
+    }
+    .choice-icon svg { width: 32px; height: 32px; }
+    .choice-card:hover .choice-icon {
+        background: linear-gradient(135deg, #1685b8 0%, #126f99 100%);
+        color: #fff;
+    }
+    .choice-icon--ai { background: #e9f7f1; color: #16805d; }
+    .choice-card--ai:hover .choice-icon--ai {
+        background: linear-gradient(135deg, #1f9d74 0%, #127a58 100%);
+        color: #fff;
+    }
+
+    .choice-body { flex: 1; min-width: 0; }
+    .choice-title { font-size: 19px; font-weight: 700; color: var(--text); margin: 0 0 8px; }
+    .choice-desc { font-size: 14px; color: var(--text-2, #4a5568); line-height: 1.7; margin: 0; }
+
+    .choice-arrow {
+        flex: none; color: var(--primary); font-size: 26px; line-height: 1;
+        opacity: .55; transition: transform .2s, opacity .2s;
+    }
+    .choice-card:hover .choice-arrow { opacity: 1; transform: translateX(4px); }
+
+    @media (max-width: 640px) {
+        .choice-card { padding: 20px; gap: 16px; }
+        .choice-icon { width: 52px; height: 52px; border-radius: 14px; }
+        .choice-icon svg { width: 26px; height: 26px; }
+        .choice-title { font-size: 17px; }
+    }
+</style>
+
+<div class="choice-wrap">
+    <div class="choice-head">
+        <h2>请选择挂号方式</h2>
+        <span class="sub">已知科室可直接自主挂号；不确定挂哪个科时，可让 AI 根据症状辅助推荐。</span>
+    </div>
+
+    <div class="choice-list">
+        <a class="choice-card" href="{% url 'accounts:departments' %}">
+            <span class="choice-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                     stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 5h18l-7 8v5l-4 2v-7L3 5z"/>
+                </svg>
+            </span>
+            <span class="choice-body">
+                <p class="choice-title">自主预约挂号</p>
+                <p class="choice-desc">我知道需要就诊的科室，自行选择科室、医生与就诊时段。</p>
+            </span>
+            <span class="choice-arrow">›</span>
+        </a>
+
+        <a class="choice-card choice-card--ai" href="{% url 'accounts:ai_recommend' %}">
+            <span class="choice-icon choice-icon--ai" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                     stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/>
+                    <path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z"/>
+                </svg>
+            </span>
+            <span class="choice-body">
+                <p class="choice-title">AI 智能预约挂号</p>
+                <p class="choice-desc">根据症状描述辅助推荐科室、医生与可约时段，再确认挂号。</p>
+            </span>
+            <span class="choice-arrow">›</span>
+        </a>
+    </div>
+</div>
+{% endblock %}

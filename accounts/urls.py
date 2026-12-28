@@ -19,7 +19,8 @@ urlpatterns = [
     path('dashboard/', views.dashboard_view, name='dashboard_alt'),
     # 个人中心 / 健康档案
     path('profile/', views.profile_view, name='profile'),
-    # 预约挂号：科室列表、科室下医生与号源
+    # 预约挂号：挂号方式选择、科室列表、科室下医生与号源
+    path('booking/entry/', views.booking_entry_view, name='booking_entry'),
     path('departments/', views.departments_view, name='departments'),
     path('departments/<int:dept_id>/schedules/', views.schedules_view, name='schedules'),
     # 预约确认 / 提交预约

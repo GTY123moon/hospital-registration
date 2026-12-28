@@ -20,22 +20,55 @@
 {% endfor %}
 {% endif %}
 
-<div class="entry-grid" style="grid-template-columns:1fr 1fr;">
-    <a class="entry-card" href="{% url 'accounts:departments' %}">
-        <div class="entry-icon">📅</div>
-        <div class="entry-body">
-            <div class="entry-title">预约挂号</div>
-            <div class="entry-desc">自主选择科室、医生与可约号源，完成在线预约。</div>
-        </div>
-    </a>
-    <a class="entry-card" href="{% url 'accounts:ai_recommend' %}">
-        <div class="entry-icon">🤖</div>
-        <div class="entry-body">
-            <div class="entry-title">AI 智能导诊</div>
-            <div class="entry-desc">根据症状描述辅助推荐就诊科室（仅供参考，不构成诊断）。</div>
-        </div>
-    </a>
-</div>
+<style>
+    .booking-hero {
+        display: flex; align-items: center; gap: 22px;
+        background: var(--card, #fff); border: 1px solid var(--border, #e6e9ef);
+        border-radius: 16px; padding: 26px 28px; margin-bottom: 16px;
+        text-decoration: none; color: inherit;
+        transition: transform .2s, box-shadow .2s, border-color .2s;
+    }
+    .booking-hero:hover {
+        transform: translateY(-2px); border-color: var(--primary, #1685b8);
+        box-shadow: 0 10px 28px rgba(22, 133, 184, .12);
+    }
+    .hero-icon {
+        flex: none; width: 64px; height: 64px; border-radius: 18px;
+        display: flex; align-items: center; justify-content: center;
+        background: linear-gradient(135deg, #1685b8 0%, #126f99 100%); color: #fff;
+    }
+    .hero-icon svg { width: 32px; height: 32px; }
+    .hero-body { flex: 1; min-width: 0; }
+    .hero-title { display: block; font-size: 19px; font-weight: 700;
+        color: var(--text, #1f2937); margin-bottom: 8px; }
+    .hero-desc { display: block; font-size: 14px; line-height: 1.7;
+        color: var(--text-2, #4a5568); }
+    .hero-btn {
+        flex: none; background: var(--primary, #1685b8); color: #fff;
+        padding: 11px 22px; border-radius: 10px; font-size: 14px; white-space: nowrap;
+    }
+    @media (max-width: 640px) {
+        .booking-hero { flex-wrap: wrap; padding: 20px; gap: 16px; }
+        .hero-icon { width: 52px; height: 52px; border-radius: 14px; }
+        .hero-icon svg { width: 26px; height: 26px; }
+        .hero-btn { width: 100%; text-align: center; }
+    }
+</style>
+
+<a class="booking-hero" href="{% url 'accounts:booking_entry' %}">
+    <span class="hero-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="18" rx="2"/>
+            <path d="M16 2v4M8 2v4M3 10h18"/>
+        </svg>
+    </span>
+    <span class="hero-body">
+        <span class="hero-title">预约挂号</span>
+        <span class="hero-desc">自主选择科室、医生与可约号源；不确定挂哪个科时，也可让 AI 根据症状智能推荐。</span>
+    </span>
+    <span class="hero-btn">开始挂号 ›</span>
+</a>
 
 <div class="stat-grid" style="grid-template-columns:1fr 1fr;">
     <a class="stat-card" href="{% url 'accounts:appointments' %}?status=waiting" style="text-decoration:none;">
