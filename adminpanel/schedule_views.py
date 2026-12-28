@@ -24,6 +24,7 @@ from django.utils.dateparse import parse_date
 from core.log_service import write_log
 from core.models import Appointment, Department, Doctor, ScheduleSlot, SysUser
 
+from .paging import paginate, qs_with
 from .views import _common, _fmt_show, admin_required
 
 PERIODS = ['上午', '下午']
@@ -128,19 +129,36 @@ def schedule_list(request):
     if date_to:
         qs = qs.filter(work_date__lte=date_to)
 
+    # 分「今天及以后 / 已过期 / 全部」三个视图，默认只看今天及以后（管理员日常关心未来排班）
+    scope = request.GET.get('scope', '').strip()
+    if scope not in ('future', 'past', 'all'):
+        scope = 'future'
+    count_future = qs.filter(work_date__gte=today).count()
+    count_past = qs.filter(work_date__lt=today).count()
+    if scope == 'future':
+        qs = qs.filter(work_date__gte=today).order_by('work_date', 'doctor_id', 'period')
+    elif scope == 'past':
+        qs = qs.filter(work_date__lt=today).order_by('-work_date', 'doctor_id', 'period')
+    else:
+        qs = qs.order_by('-work_date', 'doctor_id', 'period')
+
     agg = qs.aggregate(total=Sum('total_quota'), booked=Sum('booked_qty'),
                        remaining=Sum('remaining_quota'))
     total = qs.count()
-    rows = list(qs.order_by('work_date', 'period', 'doctor_id')[:300])
-    # 今天及以后按日期升序在前，过期号源倒序排在后面，避免一进页面全是过期记录
-    rows = ([r for r in rows if r.work_date >= today] +
-            sorted([r for r in rows if r.work_date < today],
-                   key=lambda r: (r.work_date, r.period, r.doctor_id), reverse=True))
+    page_obj = paginate(request, qs)
+    rows = list(page_obj.object_list)
     _decorate(rows)
 
     ctx = _common(request, 'schedule')
     ctx.update({
         'rows': rows,
+        'page_obj': page_obj,
+        'scope': scope,
+        'count_future': count_future,
+        'count_past': count_past,
+        'tab_future': qs_with(request, scope='future'),
+        'tab_past': qs_with(request, scope='past'),
+        'tab_all': qs_with(request, scope='all'),
         'total': total,
         'sum_total': agg['total'] or 0,
         'sum_booked': agg['booked'] or 0,

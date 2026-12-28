@@ -20,6 +20,7 @@ from core.models import (
     Appointment, Department, Doctor, OperationLog, Patient, ScheduleSlot, SysUser,
 )
 
+from .paging import paginate
 from .views import _common, _fmt_show, admin_required
 
 STATUS_LIST = ['预约', '已取号', '已就诊', '已取消', '爽约']
@@ -85,7 +86,8 @@ def appointment_list(request):
 
     agg = qs.aggregate(sum_fee=Sum('fee'))
     total = qs.count()
-    rows = list(qs.order_by('-created_at', '-appointment_id')[:300])
+    page_obj = paginate(request, qs.order_by('-created_at', '-appointment_id'))
+    rows = list(page_obj.object_list)
 
     names = _names([r.patient_id for r in rows] + [r.doctor_id for r in rows])
     for r in rows:
@@ -104,13 +106,16 @@ def appointment_list(request):
     status_counts = [(s, by_status.get(s, 0)) for s in STATUS_LIST]
     doctor_rows = list(Doctor.objects.order_by('dept_id', 'doctor_id'))
     dnames = _names([d.doctor_id for d in doctor_rows])
+    dept_names = dict(Department.objects.values_list('dept_id', 'dept_name'))
     doctors = [{'doctor_id': d.doctor_id, 'dept_id': d.dept_id,
+                'dept_name': dept_names.get(d.dept_id, '未分配科室'),
                 'name': dnames.get(d.doctor_id, '医师%d' % d.doctor_id)}
                for d in doctor_rows]
 
     ctx = _common(request, 'appointment')
     ctx.update({
         'rows': rows,
+        'page_obj': page_obj,
         'total': total,
         'sum_fee': agg['sum_fee'] or 0,
         'by_status': by_status,

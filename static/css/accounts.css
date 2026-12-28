@@ -1761,3 +1761,95 @@ button.link-btn {
         padding: 0;
     }
 }
+
+/* ── 成员3：号源/预约单列表的分组标签与分页 ───────────────────────── */
+.sub-tabs {
+    display: flex;
+    gap: 22px;
+    padding: 0 2px 12px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 14px;
+}
+
+.sub-tabs a {
+    font-size: 15px;
+    color: var(--text-2);
+    text-decoration: none;
+    padding-bottom: 8px;
+    border-bottom: 2px solid transparent;
+}
+
+.sub-tabs a:hover {
+    color: var(--primary);
+}
+
+.sub-tabs a.active {
+    color: var(--primary);
+    font-weight: 600;
+    border-bottom-color: var(--primary);
+}
+
+.sub-tabs a b {
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-left: 2px;
+}
+
+.sub-tabs a.active b {
+    color: var(--primary);
+}
+
+.pager {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 14px 2px 2px;
+}
+
+.pager-info {
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+.pager-links {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.page-btn {
+    display: inline-block;
+    min-width: 34px;
+    padding: 5px 10px;
+    font-size: 13px;
+    text-align: center;
+    color: var(--text-2);
+    text-decoration: none;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #fff;
+}
+
+.page-btn:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.page-btn.current {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+    font-weight: 600;
+}
+
+.page-btn.disabled {
+    color: #c3c8d0;
+    background: #f7f8fa;
+}
+
+.page-gap {
+    color: var(--text-muted);
+    padding: 0 2px;
+}
