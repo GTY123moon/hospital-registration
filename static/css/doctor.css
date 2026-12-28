@@ -257,6 +257,36 @@
     margin-top: 6px;
 }
 
+/* 我的出诊安排：一行一个时段，日期 / 时段 / 余量 / 费用 / 状态横向对齐 */
+.schedule-item {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    margin-top: 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: #fbfcfe;
+    font-size: 13px;
+}
+.schedule-item.is-today {
+    border-color: #b9d4ff;
+    background: #f4f8ff;
+}
+.sch-date {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 168px;
+}
+.sch-day { font-weight: 600; font-size: 14px; }
+.sch-week { color: var(--text-muted); font-size: 12px; }
+.sch-period { min-width: 96px; }
+.sch-quota { min-width: 108px; color: var(--text-muted); }
+.sch-quota b { color: #1f9d55; font-size: 15px; }
+.sch-fee { min-width: 96px; color: var(--text-muted); }
+
 /* 复核提交结果弹窗：点「关闭并返回工作台」或右上角 × 都回工作台 */
 .modal-mask {
     position: fixed;

@@ -11,6 +11,7 @@ AI 只产出复核建议，最终结论由医生本人选择并留痕，AI 结�
     profile             个人出诊资料维护
 """
 
+from datetime import timedelta
 from functools import wraps
 
 from django.contrib import messages
@@ -22,7 +23,9 @@ from core.ai_config import health as ai_health
 from core.ai_provider import is_configured as ai_is_configured
 from core.ai_provider import provider_label
 from core.log_service import write_log
-from core.models import Appointment, Doctor, Patient, PreAssessment, SysUser
+from core.models import (
+    Appointment, Doctor, Patient, PreAssessment, ScheduleSlot, SysUser
+)
 
 from . import ai_client
 
@@ -45,6 +48,10 @@ REVIEW_CHOICES = ('已采纳', '已修正', '已否决')
 # 和「待复核」（有预问诊但没结论）、「无预问诊」（患者没提交）区分开。
 REVIEW_SHORT = {'已采纳': '采纳', '已修正': '修正', '已否决': '否决'}
 REVIEW_STATE_BADGE = {'已采纳': 'badge-green', '已修正': 'badge-orange', '已否决': 'badge-red'}
+
+# 出诊安排：星期中文名与号源状态展示
+WEEKDAY_CN = ('周一', '周二', '周三', '周四', '周五', '周六', '周日')
+SLOT_STATE_BADGE = {'可预约': 'badge-green', '已约满': 'badge-orange', '停诊': 'badge-gray'}
 
 
 # ---------------------------------------------------------------------
@@ -171,6 +178,43 @@ def _build_rows(appts, today):
     return rows
 
 
+def _schedule_rows(doctor_id, today, days=30, limit=20):
+    """本人未来出诊安排：按日期与时段排序，停诊与约满也列出，便于提前处理。
+
+    只取今天及以后、指定天数内的号源；条数做上限，避免排班很多时页面过长。
+    """
+    slots = ScheduleSlot.objects.filter(
+        doctor_id=doctor_id,
+        work_date__gte=today,
+        work_date__lte=today + timedelta(days=days),
+    ).order_by('work_date', 'period')[:limit]
+
+    rows = []
+    for slot in slots:
+        if slot.status != 1:
+            state, badge = '停诊', SLOT_STATE_BADGE['停诊']
+        elif slot.remaining_quota <= 0:
+            state, badge = '已约满', SLOT_STATE_BADGE['已约满']
+        else:
+            state, badge = '可预约', SLOT_STATE_BADGE['可预约']
+        rows.append({
+            'slot_id': slot.slot_id,
+            'work_date': slot.work_date,
+            'date_text': '%d 月 %d 日' % (slot.work_date.month, slot.work_date.day),
+            'weekday': WEEKDAY_CN[slot.work_date.weekday()],
+            'period': slot.period,
+            'reg_type': slot.reg_type,
+            'total': slot.total_quota,
+            'booked': slot.booked_qty,
+            'remaining': slot.remaining_quota,
+            'fee': slot.fee,
+            'state': state,
+            'state_badge': badge,
+            'is_today': slot.work_date == today,
+        })
+    return rows
+
+
 def _patient_info(user, pat):
     """给 AI 的患者信息串（不含身份证等敏感字段）。"""
     bits = [user.name if user else '未知患者']
@@ -217,6 +261,14 @@ def workbench(request):
     done_rows = [r for r in rows if r['status'] == '已就诊']
     waiting = today_rows + later_rows
 
+    # 本人出诊安排：未来 30 天内的号源时段，含停诊与约满，便于提前发现排班问题
+    schedule_rows = _schedule_rows(doctor.doctor_id, today)
+    schedule_stats = {
+        'slots': len(schedule_rows),
+        'today_slots': len([s for s in schedule_rows if s['is_today']]),
+        'remaining': sum(s['remaining'] for s in schedule_rows if s['state'] != '停诊'),
+    }
+
     ai_info = ai_health()
     context = {
         'nav': 'workbench',
@@ -224,6 +276,8 @@ def workbench(request):
         'today_rows': today_rows,
         'later_rows': later_rows,
         'done_rows': done_rows,
+        'schedule_rows': schedule_rows,
+        'schedule_stats': schedule_stats,
         'stats': {
             'today_pending': len(today_rows),
             'all_pending': len(waiting),

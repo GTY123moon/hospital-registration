@@ -63,6 +63,28 @@
         </div>
 
         <div class="card">
+            <h3>我的出诊安排
+                {% if schedule_stats.today_slots %}<span class="badge badge-blue">今日 {{ schedule_stats.today_slots }} 个时段</span>{% endif %}
+                {% if schedule_stats.slots %}<span class="badge badge-gray">未来 30 天剩余 {{ schedule_stats.remaining }} 个号</span>{% endif %}
+            </h3>
+            {% for s in schedule_rows %}
+            <div class="schedule-item{% if s.is_today %} is-today{% endif %}">
+                <div class="sch-date">
+                    <span class="sch-day">{{ s.date_text }}</span>
+                    <span class="sch-week">{{ s.weekday }}</span>
+                    {% if s.is_today %}<span class="badge badge-blue">今天</span>{% endif %}
+                </div>
+                <div class="sch-period">{{ s.period }} · {{ s.reg_type }}</div>
+                <div class="sch-quota">剩余 <b>{{ s.remaining }}</b> / {{ s.total }}</div>
+                <div class="sch-fee">挂号费 {{ s.fee }} 元</div>
+                <span class="badge {{ s.state_badge }}">{{ s.state }}</span>
+            </div>
+            {% empty %}
+            <p class="empty-tip">暂无未来出诊安排。管理员在排班中安排出诊日期与时段后，患者才能在科室号源页约到你。</p>
+            {% endfor %}
+        </div>
+
+        <div class="card">
             <h3>今日预约患者</h3>
             {% for a in today_rows %}
             <div class="list-item">
