@@ -20,6 +20,7 @@ from core.log_service import write_log
 from core.booking_service import (
     create_appointment, cancel_appointment, reschedule_appointment, BookingError
 )
+from core.recommendation_service import recommend
 
 
 # 职工角色（医生 / 管理员）内部密钥登录口径：工作账号沿用手机号，
@@ -645,4 +646,27 @@ def reschedule_view(request, appointment_id):
             ),
             'slots': slot_list,
         }
+    )
+
+
+# ---------------------------------------------------------------------------
+# AI 智能科室推荐（实验第 7 项）
+# ---------------------------------------------------------------------------
+
+def ai_recommend_view(request):
+    """患者输入症状描述，返回 Top-N 科室推荐；仅作挂号辅助。"""
+    patient = _current_patient(request)
+    if not patient:
+        return redirect('accounts:login')
+
+    result = None
+    symptom = ''
+    if request.method == 'POST':
+        symptom = request.POST.get('symptom', '').strip()
+        result = recommend(symptom)
+
+    return render(
+        request,
+        'accounts/ai_recommend.html',
+        {'result': result, 'symptom': symptom}
     )

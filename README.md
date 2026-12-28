@@ -57,7 +57,8 @@
 hospital-registration/
 ├── manage.py                  # Django 命令入口
 ├── check_ai.py                # AI 链路连通性自测（python check_ai.py）
-├── requirements.txt           # 依赖清单
+├── requirements.txt           # 主依赖清单
+├── requirements-ai.txt        # AI 荐科可选依赖（语义向量模型，不装走规则降级）
 ├── README.md                  # 项目说明（本文件）
 ├── .gitignore                 # 忽略规则
 │
@@ -140,6 +141,14 @@ os.environ.setdefault('AI_MODEL', 'Qwen/Qwen2.5-7B-Instruct')
 - 或在系统环境变量中设置同名 `AI_BASE_URL / AI_API_KEY / AI_MODEL`。
 
 **连通性自测**：工程根目录执行 `python check_ai.py`，逐条打印配置识别、患者端分级摘要、医生端复核建议走的是远程平台还是本地降级；填好 Key 后重跑，远程条目应显示对应平台来源。
+
+### 本地语义科室推荐（实验第 7 项，可选依赖）
+
+患者端「AI 智能导诊」走双通道：知识图谱 / 关键词通道（K，纯 Python 离线可用）+ 本地多语言 Sentence-BERT 语义向量通道（V），融合分 `S = 0.4·K + 0.6·V`；语义模型未安装、未下载或加载失败时自动降级到规则通道，主流程不中断。
+
+- 可选依赖：`python -m pip install -r requirements-ai.txt`；模型权重存放在 `local_models/`（已被 `.gitignore` 排除，不进仓库）。
+- 评测样本与脚本：`docs/ai/department_eval.json`、`docs/ai/evaluate.py`，执行 `python docs/ai/evaluate.py` 输出三通道 Top-1 / Top-3 / 覆盖率，结果写入 `docs/ai/eval_result.json`。
+- 说明：当前候选科室仅 3 个，Top-3 区分度有限，扩充候选科室与标注样本后复测；该知识图谱为规则三元组邻接表，不是训练得到的知识图谱嵌入（KGE）模型。
 
 ## 十、开发约定
 

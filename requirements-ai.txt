@@ -1,0 +1,14 @@
+# AI 智能科室推荐可选依赖（课程设计环境：Python 3.11 / Windows / CPU 推理）
+#
+# 说明：本文件为可选依赖。未安装下列包，或本地模型权重缺失/加载失败时，
+# 推荐服务会自动降级到「知识图谱 + 关键词规则」通道，患者端主流程不中断。
+# 已在本机实际验证通过的版本如下：
+
+sentence-transformers==6.3.0
+
+# sentence-transformers 的推理底座（本机为 CPU 版 wheel，torch 2.15.0+cpu）
+torch==2.15.0
+numpy==2.4.6
+
+# 余弦相似度计算（scikit-learn 提供 cosine_similarity）
+scikit-learn

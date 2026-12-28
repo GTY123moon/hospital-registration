@@ -1,0 +1,60 @@
+{
+  "description": "科室智能推荐人工标注合成评测样本。候选范围为本院当前启用科室；expected_dept 为标注的正确科室，null 表示症状不明确/被否定，不应强行推荐。",
+  "departments": ["消化内科", "骨科", "神经内科"],
+  "samples": [
+    {
+      "id": 1,
+      "symptom": "最近经常反酸，饭后腹胀，还有点恶心",
+      "expected_dept": "消化内科",
+      "note": "典型消化系统症状"
+    },
+    {
+      "id": 2,
+      "symptom": "腹泻，有时便秘，肚子不舒服",
+      "expected_dept": "消化内科",
+      "note": "消化系肠道症状"
+    },
+    {
+      "id": 3,
+      "symptom": "腰痛，扭伤后关节也疼",
+      "expected_dept": "骨科",
+      "note": "运动系统损伤"
+    },
+    {
+      "id": 4,
+      "symptom": "骨折了，颈肩痛",
+      "expected_dept": "骨科",
+      "note": "骨骼与软组织"
+    },
+    {
+      "id": 5,
+      "symptom": "头痛、头晕，晚上失眠",
+      "expected_dept": "神经内科",
+      "note": "神经系统症状"
+    },
+    {
+      "id": 6,
+      "symptom": "肢体麻木，伴有眩晕",
+      "expected_dept": "神经内科",
+      "note": "神经科症状"
+    },
+    {
+      "id": 7,
+      "symptom": "烧心，上腹隐隐不适",
+      "expected_dept": "消化内科",
+      "note": "口语同义词：烧心=反酸"
+    },
+    {
+      "id": 8,
+      "symptom": "我没有头晕，肢体也不麻木",
+      "expected_dept": null,
+      "note": "否定描述，不应命中神经内科"
+    },
+    {
+      "id": 9,
+      "symptom": "今天天气很好，没什么不舒服",
+      "expected_dept": null,
+      "note": "无关输入，不应推荐科室"
+    }
+  ]
+}

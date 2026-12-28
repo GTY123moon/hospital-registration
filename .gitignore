@@ -17,6 +17,9 @@ env/
 *.local
 medical_platform/local_settings.py
 
+# 本地语义模型权重（体积大，不进公开仓库）
+local_models/
+
 # IDE 个人配置
 .idea/
 .vscode/

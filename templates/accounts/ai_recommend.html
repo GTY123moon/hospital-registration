@@ -1,0 +1,182 @@
+{% extends 'accounts/base.html' %}
+
+{% block title %}AI 智能导诊 · 门诊预约挂号系统{% endblock %}
+{% block crumb %}AI 智能导诊{% endblock %}
+{% block tab %}智能推荐{% endblock %}
+
+{% block main %}
+<style>
+    .ai-card {
+        max-width: 820px;
+        margin: 24px auto;
+        background: white;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 28px;
+    }
+
+    .ai-input {
+        width: 100%;
+        min-height: 96px;
+        border: 1px solid #dce5eb;
+        border-radius: 8px;
+        padding: 14px;
+        font-size: 14px;
+        font-family: inherit;
+        resize: vertical;
+        box-sizing: border-box;
+    }
+
+    .ai-submit {
+        margin-top: 14px;
+        background: #1685b8;
+        color: white;
+        border: none;
+        border-radius: 8px;
+        padding: 12px 26px;
+        font-size: 15px;
+        cursor: pointer;
+    }
+
+    .risk-banner {
+        background: #fef2f2;
+        border-left: 4px solid #dc2626;
+        color: #b91c1c;
+        border-radius: 8px;
+        padding: 14px 16px;
+        margin: 16px 0;
+        line-height: 1.7;
+    }
+
+    .degraded-tip {
+        background: #fff8e8;
+        color: #92702c;
+        border-radius: 8px;
+        padding: 12px 16px;
+        margin: 16px 0;
+        font-size: 13px;
+    }
+
+    .result-item {
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 20px;
+        margin-top: 16px;
+    }
+
+    .result-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .result-name {
+        font-size: 17px;
+        font-weight: 600;
+        color: #173b50;
+    }
+
+    .score-badge {
+        color: #16805d;
+        font-weight: 700;
+    }
+
+    .result-meta {
+        color: #475569;
+        font-size: 13px;
+        line-height: 1.8;
+        margin-top: 8px;
+    }
+
+    .result-path {
+        color: #64748b;
+        font-size: 13px;
+        margin-top: 6px;
+    }
+
+    .result-actions {
+        margin-top: 14px;
+    }
+
+    .empty-tip {
+        color: #64748b;
+        padding: 16px 4px;
+    }
+
+    .disclaimer {
+        margin-top: 22px;
+        color: #94a3b8;
+        font-size: 12px;
+        line-height: 1.7;
+    }
+</style>
+
+<div class="ai-card">
+    <h2>AI 智能科室推荐</h2>
+    <p style="color:#64748b;line-height:1.7;">根据症状描述，辅助选择合适的就诊科室。</p>
+
+    {% if result and result.risk.level == '高危' %}
+    <div class="risk-banner">
+        <strong>风险提示：</strong>{{ result.risk.notice }}
+        {% if result.risk.matched %}（关注表现：{{ result.risk.matched }}）{% endif %}
+    </div>
+    {% endif %}
+
+    {% if result and result.degraded %}
+    <div class="degraded-tip">
+        语义向量模型当前不可用，本次结果由知识图谱 / 关键词规则生成，未使用语义相似度通道。
+    </div>
+    {% endif %}
+
+    <form method="post">
+        {% csrf_token %}
+        <textarea class="ai-input" name="symptom"
+                  placeholder="请描述你的主要症状，如：最近经常反酸、饭后腹胀。">{{ symptom }}</textarea>
+        <button type="submit" class="ai-submit">开始智能推荐</button>
+    </form>
+
+    {% if result %}
+        <div class="result-path">
+            算法来源：
+            {% if result.model_label %}本地知识图谱 + 多语言语义向量模型（{{ result.model_label }}），融合权重 0.4 图谱 / 0.6 语义{% else %}本地知识图谱 + 关键词规则（语义模型不可用，已降级）{% endif %}
+        </div>
+        {% if result.results %}
+        <div style="margin-top:20px;">
+            {% for item in result.results %}
+            <div class="result-item">
+                <div class="result-head">
+                    <span class="result-name">{{ item.dept_name }}</span>
+                    <span class="score-badge">综合分 {{ item.score }}</span>
+                </div>
+                <div class="result-meta">
+                    通道：{{ item.channel }}
+                    {% if item.k_score is not None %}｜关键词/图谱分 {{ item.k_score }}{% endif %}
+                    {% if item.v_score is not None %}｜语义相似度 {{ item.v_score }}{% endif %}
+                </div>
+                {% if item.matched_keywords %}
+                <div class="result-meta">匹配关键词：{{ item.matched_keywords|join:'、' }}</div>
+                {% endif %}
+                {% if item.kg_path %}
+                <div class="result-path">知识图谱路径：{{ item.kg_path }}</div>
+                {% endif %}
+                <div class="result-actions">
+                    <a href="{% url 'accounts:schedules' item.dept_id %}"
+                       style="display:inline-block;background:#1685b8;color:white;
+                              padding:9px 18px;border-radius:6px;text-decoration:none;font-size:13px;">
+                        查看科室医生号源
+                    </a>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="empty-tip">{{ result.empty_reason }}</p>
+        {% endif %}
+    {% endif %}
+
+    <p class="disclaimer">
+        说明：AI 推荐仅作为科室选择参考，不构成医学诊断、用药或治疗意见；具体病情请以医生面诊为准。
+    </p>
+</div>
+{% endblock %}

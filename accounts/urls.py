@@ -29,4 +29,6 @@ urlpatterns = [
     path('appointments/<int:appointment_id>/cancel/', views.cancel_appointment_view, name='cancel_appointment'),
     # 修改预约（改约）
     path('appointments/<int:appointment_id>/reschedule/', views.reschedule_view, name='reschedule'),
+    # AI 智能科室推荐
+    path('ai-recommend/', views.ai_recommend_view, name='ai_recommend'),
 ]
