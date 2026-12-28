@@ -1,0 +1,25 @@
+{# 科室 → 医生联动：选定科室后，医生下拉只留该科室的医生；已选医生若不属于该科室则自动回到「全部医生」 #}
+<script>
+    (function () {
+        document.querySelectorAll('form').forEach(function (form) {
+            var dept = form.querySelector('select[name="dept_id"]');
+            var doctor = form.querySelector('select[name="doctor_id"]');
+            if (!dept || !doctor) { return; }
+
+            function apply() {
+                var picked = dept.value;
+                doctor.querySelectorAll('option[data-dept]').forEach(function (op) {
+                    op.hidden = !!picked && op.getAttribute('data-dept') !== picked;
+                });
+                doctor.querySelectorAll('optgroup').forEach(function (og) {
+                    og.hidden = !!picked && !og.querySelector('option:not([hidden])');
+                });
+                var cur = doctor.options[doctor.selectedIndex];
+                if (cur && cur.hidden) { doctor.value = ''; }
+            }
+
+            dept.addEventListener('change', apply);
+            apply();
+        });
+    })();
+</script>

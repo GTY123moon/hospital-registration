@@ -27,7 +27,7 @@
     <table class="presc-table">
         <tbody>
             <tr><th>预约单号</th><td>{{ appt.order_no }}</td><th>状态</th><td><span class="badge {{ status_badge }}">{{ appt.status }}</span></td></tr>
-            <tr><th>科室 / 医师</th><td>{{ dept_name }} / {{ doctor_name }}</td><th>就诊日期 / 时段</th><td>{{ visit_text }} {{ appt.period }}</td></tr>
+            <tr><th>科室 / 医生</th><td>{{ dept_name }} / {{ doctor_name }}</td><th>就诊日期 / 时段</th><td>{{ visit_text }} {{ appt.period }}</td></tr>
             <tr><th>号别</th><td>{{ appt.reg_type }}</td><th>排队序号</th><td>{{ appt.queue_no|default:"—" }}</td></tr>
             <tr><th>挂号费</th><td>￥{{ appt.fee }}</td><th>号源编号</th><td>#{{ appt.slot_id }}</td></tr>
         </tbody>
@@ -55,7 +55,7 @@
     <h3>可选目标号源（同科室、可约、有余量、未过期）</h3>
     {% if target_slots %}
     <table class="presc-table">
-        <thead><tr><th>号源编号</th><th>医师</th><th>出诊日期</th><th>时段</th><th>号别</th><th class="align-right">剩余</th><th class="align-right">挂号费</th></tr></thead>
+        <thead><tr><th>号源编号</th><th>医生</th><th>出诊日期</th><th>时段</th><th>号别</th><th class="align-right">剩余</th><th class="align-right">挂号费</th></tr></thead>
         <tbody>
             {% for s in target_slots %}
             <tr>
