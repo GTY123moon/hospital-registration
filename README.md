@@ -91,6 +91,12 @@ mysql -uroot -p < docs/sql/seed_reg.sql
 
 > 若 `mysql` 未加入 PATH，改用 MySQL 安装目录 `bin\mysql.exe` 的全路径。`create_tables_reg.sql` 自带 `DROP DATABASE` 重建；`seed_reg.sql` 可重复执行（先清空再灌入）。
 
+建表之后还要建统计视图（管理端「统计」页依赖，缺了会报 `1146 Table 'v_dept_daily_stats' doesn't exist`），可重复执行：
+
+```
+mysql -uroot -p < docs/sql/create_views.sql
+```
+
 > 需要和答辩演示一致的全量数据（10 科室 / 45 医生 / 260 患者 / 480 号源 / 1000+ 预约单）时，再顺序导入两份演示数据：
 
 ```
