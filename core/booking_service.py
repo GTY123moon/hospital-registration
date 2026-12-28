@@ -89,8 +89,11 @@ def create_appointment(patient_id, slot_id):
     # 5. 生成挂号单号和就诊序号
     order_no = 'REG' + uuid.uuid4().hex[:29]
 
+    # 已取消预约退出排队，不参与就诊序号计算，保证当前有效排队序号连续不跳号
     max_queue = Appointment.objects.filter(
         slot_id=slot_id
+    ).exclude(
+        status='已取消'
     ).aggregate(
         max_no=Max('queue_no')
     )['max_no'] or 0

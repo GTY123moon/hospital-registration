@@ -88,9 +88,10 @@ python -m pip install -r requirements.txt
 ```
 mysql -uroot -p < docs/sql/create_tables_reg.sql
 mysql -uroot -p < docs/sql/seed_reg.sql
+mysql -uroot -p < docs/sql/seed_expand.sql
 ```
 
-> 若 `mysql` 未加入 PATH，改用 MySQL 安装目录 `bin\mysql.exe` 的全路径。`create_tables_reg.sql` 自带 `DROP DATABASE` 重建；`seed_reg.sql` 可重复执行（先清空再灌入）。
+> 若 `mysql` 未加入 PATH，改用 MySQL 安装目录 `bin\mysql.exe` 的全路径。`create_tables_reg.sql` 自带 `DROP DATABASE` 重建；`seed_reg.sql` 可重复执行（先清空再灌入）。`seed_expand.sql` 为演示数据增量扩充（科室 +6 / 医生 +12 / 患者 +12 / 号源 +36 / 预约 +24 / 预问诊 +19 / 日志补充），在 `seed_reg.sql` 之后执行，不清空既有数据；新增账号密码同为 `demo123456`。该脚本按固定 ID 段插入，重复执行前需先清理本段 ID，避免唯一键/外键冲突。
 
 3. 填写本机私有配置：把 `medical_platform/local_settings.example.py` 复制为同目录 `local_settings.py`，填入本机 MySQL 密码（AI Key 可选，不填走本地降级）。`local_settings.py` 已被 `.gitignore` 排除，不提交。
 
@@ -114,7 +115,7 @@ python manage.py runserver
 
 - **管理员**：工作账号 `40000000`，内部密钥 `demo123456`。
 - **患者**：手机号 `10000001`（王芳）/ `10000002`（李强），密码 `demo123456`；也可在注册页自助注册新患者。
-- **医生**：工作账号 `20000001`（陈建国）/ `20000002`（赵雪梅），内部密钥 `demo123456`。
+- **医生**：工作账号 `20000001`（陈建国）/ `20000002`（赵雪梅），内部密钥 `demo123456`；扩充脚本另含医生 `20000201`–`20000212`、患者 `10000101`–`10000112`，密码相同。
 
 ## 九、AI 大模型接入（可选，不配也能离线跑）
 
