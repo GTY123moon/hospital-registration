@@ -255,3 +255,86 @@ class OperationLog(models.Model):
     class Meta:
         managed = False
         db_table = 'operation_log'
+
+
+# ===== 挂号项目新增表映射 =====
+
+class Department(models.Model):
+    """科室表：科室名、别名同义词、擅长描述与疾病关键词。"""
+    dept_id = models.BigAutoField(primary_key=True)
+    dept_name = models.CharField(max_length=50)
+    alias = models.CharField(max_length=200, null=True, blank=True,
+                              help_text='别名同义词，逗号分隔')
+    description = models.CharField(max_length=255, null=True, blank=True)
+    disease_keywords = models.CharField(max_length=500, null=True, blank=True,
+                                        help_text='疾病关键词，供 AI 科室召回')
+    status = models.SmallIntegerField(default=1, help_text='1=正常，0=停诊')
+    created_at = models.DateTimeField()
+
+    class Meta:
+        managed = False
+        db_table = 'department'
+
+
+class ScheduleSlot(models.Model):
+    """号源时段表：医生-日期-时段的号源与剩余数量。"""
+    slot_id = models.BigAutoField(primary_key=True)
+    doctor = models.ForeignKey(Doctor, db_column='doctor_id', on_delete=models.PROTECT)
+    dept = models.ForeignKey(Department, db_column='dept_id', on_delete=models.PROTECT)
+    work_date = models.DateField()
+    period = models.CharField(max_length=10, help_text='上午/下午')
+    reg_type = models.CharField(max_length=10, default='普通', help_text='普通/专家')
+    total_quota = models.IntegerField()
+    booked_qty = models.IntegerField(default=0)
+    remaining_quota = models.IntegerField()
+    fee = models.DecimalField(max_digits=8, decimal_places=2, default=0)
+    status = models.SmallIntegerField(default=1, help_text='1=可约，0=停诊')
+    created_at = models.DateTimeField()
+
+    class Meta:
+        managed = False
+        db_table = 'schedule_slot'
+
+
+class Appointment(models.Model):
+    """预约单表：挂号记录与状态流转（预约/已取号/已就诊/已取消/爽约）。"""
+    appointment_id = models.BigAutoField(primary_key=True)
+    order_no = models.CharField(max_length=32)
+    patient = models.ForeignKey(Patient, db_column='patient_id', on_delete=models.PROTECT)
+    doctor = models.ForeignKey(Doctor, db_column='doctor_id', on_delete=models.PROTECT)
+    dept = models.ForeignKey(Department, db_column='dept_id', on_delete=models.PROTECT)
+    slot = models.ForeignKey(ScheduleSlot, db_column='slot_id', on_delete=models.PROTECT)
+    visit_date = models.DateField()
+    period = models.CharField(max_length=10)
+    reg_type = models.CharField(max_length=10)
+    queue_no = models.IntegerField(null=True, blank=True)
+    fee = models.DecimalField(max_digits=8, decimal_places=2, default=0)
+    status = models.CharField(max_length=20, default='预约')
+    cancel_time = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField()
+
+    class Meta:
+        managed = False
+        db_table = 'appointment'
+
+
+class PreAssessment(models.Model):
+    """AI 预问诊表：结构化病史，与预约单一对一。"""
+    pre_id = models.BigAutoField(primary_key=True)
+    appointment = models.OneToOneField(Appointment, db_column='appointment_id',
+                                       on_delete=models.PROTECT)
+    chief_complaint = models.TextField(null=True, blank=True)
+    present_illness = models.TextField(null=True, blank=True)
+    allergy_history = models.TextField(null=True, blank=True)
+    past_history = models.TextField(null=True, blank=True)
+    matched_dept = models.CharField(max_length=100, null=True, blank=True)
+    risk_level = models.CharField(max_length=20, default='中低危')
+    ai_summary = models.TextField(null=True, blank=True)
+    structured_report = models.TextField(null=True, blank=True)
+    review_result = models.CharField(max_length=20, null=True, blank=True)
+    review_comment = models.TextField(null=True, blank=True)
+    created_at = models.DateTimeField()
+
+    class Meta:
+        managed = False
+        db_table = 'pre_assessment'

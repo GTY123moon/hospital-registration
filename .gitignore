@@ -41,3 +41,15 @@ Thumbs.db
 # 临时截图（不进仓库）
 3ff57d74-*.png
 cee4917c-*.png
+
+# 旧课设工作底稿、本地工具与性能脚本（不进新仓）
+_report_work/
+tools/
+performance/
+perf_benchmark.py
+check_ai.py
+_draw_ortho.py
+
+# 旧项目报告与旧 Word 文档（新挂号项目报告另行重写）
+*.docx
+docs/uml/
