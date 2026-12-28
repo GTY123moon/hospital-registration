@@ -29,9 +29,10 @@
 {% endif %}
 
 {% if bad_date %}<div class="form-error">日期格式不正确，已忽略该日期条件。</div>{% endif %}
+{% if date_swapped %}<div class="form-error">起始日期和结束日期填反了，已按正确的先后顺序筛选。</div>{% endif %}
 
 <div class="card">
-    <form class="form-inline" method="get" action="" autocomplete="off">
+    <form class="form-inline filter-form" method="get" action="" autocomplete="off">
         <input type="text" name="q" value="{{ filter.q }}" placeholder="单号 / 病历号 / 患者姓名" autocomplete="off">
         <select name="dept_id">
             <option value="">全部科室</option>

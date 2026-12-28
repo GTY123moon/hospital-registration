@@ -1,14 +1,15 @@
 {# 日期区间筛选控件：两个原生日历选择器，未填时显示“起始日期 / 结束日期”幽灵占位 #}
-<div class="date-range">
+<div class="date-range" data-date-range>
     <div class="date-field">
-        <input type="date" name="{{ name_from }}" value="{{ value_from }}" autocomplete="off">
+        <input type="date" name="{{ name_from }}" value="{{ value_from }}" autocomplete="off" data-role="from">
         <span class="date-ghost">{{ empty_from }}</span>
     </div>
     <span class="date-range-sep">至</span>
     <div class="date-field">
-        <input type="date" name="{{ name_to }}" value="{{ value_to }}" autocomplete="off">
+        <input type="date" name="{{ name_to }}" value="{{ value_to }}" autocomplete="off" data-role="to">
         <span class="date-ghost">{{ empty_to }}</span>
     </div>
+    <span class="date-range-hint" hidden>结束日期不能早于起始日期</span>
 </div>
 <style>
     .date-range { display: inline-flex; align-items: center; gap: 8px; }
@@ -18,7 +19,7 @@
     .date-range .date-field input::-webkit-datetime-edit { color: transparent; }
     .date-range .date-field input::-webkit-calendar-picker-indicator { opacity: .55; cursor: pointer; }
     .date-range .date-field input[type="date"]:focus {
-        outline: none; border-color: #206bc4; box-shadow: 0 0 0 3px rgba(32, 107, 196, 0.12);
+        outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light);
     }
     .date-range .date-ghost {
         position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
@@ -28,9 +29,15 @@
     /* 一旦点进输入框就收起幽灵文字、露出原生年/月/日，避免浏览器的选中高亮压在占位文字上 */
     .date-range .date-field.is-focus .date-ghost { visibility: hidden; }
     .date-range .date-field.is-focus input::-webkit-datetime-edit { color: #334155; }
+    .date-range-hint { font-size: 12.5px; color: var(--red); white-space: nowrap; }
+    .date-range.is-invalid .date-field input[type="date"] { border-color: var(--red); }
+    .date-range.is-invalid .date-field input[type="date"]:focus {
+        box-shadow: 0 0 0 3px rgba(229, 72, 77, 0.14);
+    }
 </style>
 <script>
     (function () {
+        // 幽灵占位：未选日期时显示“起始日期/结束日期”，选了就显示日期本身
         document.querySelectorAll('.date-range .date-field').forEach(function (wrap) {
             var el = wrap.querySelector('input');
             var ghost = wrap.querySelector('.date-ghost');
@@ -58,6 +65,51 @@
                 sync();
             });
             sync();
+        });
+
+        // 起止日期先后校验：结束日期不得早于起始日期，填反了就红字提示、不给提交
+        document.querySelectorAll('[data-date-range]').forEach(function (box) {
+            var from = box.querySelector('[data-role="from"]');
+            var to = box.querySelector('[data-role="to"]');
+            var hint = box.querySelector('.date-range-hint');
+            if (!from || !to) { return; }
+
+            function validate() {
+                var bad = !!(from.value && to.value && to.value < from.value);
+                box.classList.toggle('is-invalid', bad);
+                if (hint) { hint.hidden = !bad; }
+                return !bad;
+            }
+
+            // 结束日期的日历里，早于起始日期的日子直接不给选
+            function syncBounds() {
+                if (from.value) {
+                    to.min = from.value;
+                } else {
+                    to.removeAttribute('min');
+                }
+            }
+
+            [from, to].forEach(function (el) {
+                ['change', 'input'].forEach(function (ev) {
+                    el.addEventListener(ev, function () {
+                        syncBounds();
+                        validate();
+                    });
+                });
+            });
+
+            var form = box.closest('form');
+            if (form) {
+                form.addEventListener('submit', function (e) {
+                    if (!validate()) {
+                        e.preventDefault();
+                        to.focus();
+                    }
+                });
+            }
+            syncBounds();
+            validate();
         });
     })();
 </script>

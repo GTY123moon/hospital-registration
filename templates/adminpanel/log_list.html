@@ -12,13 +12,13 @@
         <div class="topbar">
             <div>
                 <h2>操作日志</h2>
-                <span class="user-info">当前筛选结果 {{ total }} 条（按日志号倒序，最多显示 300 条）</span>
+                <span class="user-info">当前筛选结果 {{ total }} 条</span>
             </div>
             <div class="head-actions"></div>
         </div>
 
         <div class="card">
-            <form class="form-inline" method="get" action="">
+            <form class="form-inline filter-form" method="get" action="">
                 <select name="operator_type">
                     <option value="">全部操作人类型</option>
                     {% for t in operator_types %}
@@ -61,6 +61,7 @@
                     {% endfor %}
                 </tbody>
             </table>
+            {% include 'adminpanel/_pager.html' %}
             {% else %}
             <p class="empty-tip">没有符合条件的日志。先在账号管理或患者端做一次操作，再回来刷新。</p>
             {% endif %}

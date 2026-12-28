@@ -26,6 +26,7 @@
 {% if err == 'already_open' %}<div class="form-error">该号源当前已是可约状态。</div>{% endif %}
 {% if err == 'expired' %}<div class="form-error">出诊日期已过，该号源只能查看。</div>{% endif %}
 {% if bad_date %}<div class="form-error">日期格式不正确，已忽略该日期条件。</div>{% endif %}
+{% if date_swapped %}<div class="form-error">起始日期和结束日期填反了，已按正确的先后顺序筛选。</div>{% endif %}
 
 <div class="card">
     <div class="sub-tabs">
@@ -33,7 +34,7 @@
         <a href="?{{ tab_past }}" class="{% if scope == 'past' %}active{% endif %}">已过期 <b>{{ count_past }}</b></a>
         <a href="?{{ tab_all }}" class="{% if scope == 'all' %}active{% endif %}">全部</a>
     </div>
-    <form class="form-inline" method="get" action="">
+    <form class="form-inline filter-form" method="get" action="">
         <input type="hidden" name="scope" value="{{ scope }}">
         <select name="dept_id">
             <option value="">全部科室</option>
