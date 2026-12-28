@@ -179,6 +179,79 @@
 .uc-shell .form-error,
 .uc-shell .doc-alert { margin-bottom: 16px; }
 
+/* ---- 字段辅助说明 ---- */
+.uc-hint {
+    margin-top: 7px;
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: #64748b;
+}
+
+/* ---- 账号状态卡：左侧信息，右侧操作 ---- */
+.uc-status {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+}
+.uc-status-info { min-width: 0; flex: 1 1 320px; }
+.uc-status-title {
+    margin: 0 0 12px;
+    font-size: 18px;
+    font-weight: 700;
+    color: #243447;
+}
+.uc-status-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 9px;
+    font-size: 13.5px;
+    color: #64748b;
+}
+.uc-status-line .uc-dot {
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: #b6c2cd;
+}
+.uc-status-action { flex: none; }
+.uc-status-self {
+    font-size: 13px;
+    color: #64748b;
+    background: #f6f8fa;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 9px 14px;
+    white-space: nowrap;
+}
+
+/* 停用：白底红描边次危险按钮；启用沿用主按钮 */
+.uc-btn-danger {
+    background: #fff;
+    border-color: #eebcbc;
+    color: #cf3f3f;
+}
+.uc-btn-danger:hover {
+    background: #fef2f2;
+    border-color: #e08a8a;
+    color: #b91c1c;
+}
+
+/* 卡片内小节标题（同一表单内分模块时使用） */
+.uc-subtitle {
+    margin: 4px 0 18px;
+    font-size: 16px;
+    font-weight: 700;
+    color: #243447;
+}
+.uc-subtitle:not(:first-child) {
+    margin-top: 26px;
+    padding-top: 22px;
+    border-top: 1px solid #eef2f6;
+}
+
 /* ---- 窄屏：双列转单列 ---- */
 @media (max-width: 760px) {
     .uc-card { padding: 20px 18px; }

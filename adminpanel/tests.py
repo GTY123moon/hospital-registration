@@ -9,9 +9,13 @@
     python manage.py test adminpanel -v 2
 """
 from pathlib import Path
+import re
 
 from django.conf import settings
-from django.test import SimpleTestCase
+from django.db import connection
+from django.test import Client, SimpleTestCase, TransactionTestCase
+from django.urls import reverse
+from django.utils import timezone
 
 from adminpanel import views
 
@@ -102,3 +106,130 @@ class StatsRuleTests(SimpleTestCase):
     def test_rate_handles_zero_denominator(self):
         self.assertIsNone(views._rate(0, 0))
         self.assertEqual(views._rate(1, 4), 25.0)
+
+
+class AccountEditDbTests(TransactionTestCase):
+    """账号编辑：号别下拉保存、医患档案区分、停用自保护（直建业务表）。"""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        sql_file = Path(settings.BASE_DIR) / 'docs' / 'sql' / 'create_tables_reg.sql'
+        text = sql_file.read_text(encoding='utf-8')
+        stmts = re.findall(r'CREATE TABLE.*?;', text, re.S)
+        with connection.cursor() as cur:
+            cur.execute('SET FOREIGN_KEY_CHECKS = 0')
+            for stmt in stmts:
+                stmt = re.sub(r'^CREATE TABLE', 'CREATE TABLE IF NOT EXISTS',
+                              stmt, count=1)
+                cur.execute(stmt)
+            cur.execute('SET FOREIGN_KEY_CHECKS = 1')
+
+    def setUp(self):
+        from core.models import Admin, Department, Doctor, Patient, SysUser
+        with connection.cursor() as cur:
+            cur.execute('SET FOREIGN_KEY_CHECKS = 0')
+            for t in ('operation_log', 'doctor', 'patient', 'admin',
+                      'sys_user', 'department'):
+                cur.execute(f'TRUNCATE TABLE `{t}`')
+            cur.execute('SET FOREIGN_KEY_CHECKS = 1')
+
+        now = timezone.now()
+        Department.objects.create(
+            dept_id=1, dept_name='消化内科', alias='', description='',
+            disease_keywords='', status=1, created_at=now)
+
+        SysUser.objects.create(
+            user_id=303, name='管理员', phone='30000001', password='x',
+            role_type=0, status=1)
+        Admin.objects.create(admin_id=303, account='admin303', created_at=now)
+
+        SysUser.objects.create(
+            user_id=201, name='陈医生', phone='20000201', password='x',
+            role_type=2, status=1)
+        Doctor.objects.create(
+            doctor_id=201, dept_id=1, title='主治医师', skill='慢病随访',
+            work_status=1, gender='男', is_expert=1)
+
+        SysUser.objects.create(
+            user_id=101, name='王芳', phone='10000101', password='x',
+            role_type=1, status=1)
+        Patient.objects.create(
+            patient_id=101, id_card_no='12010219900101001X', gender='女',
+            age=28, allergy='无', address='天津', medical_history='无',
+            medical_no='M00101', created_at=now)
+
+        self.client = Client()
+        session = self.client.session
+        session['staff_admin_id'] = 303
+        session.save()
+
+    def _doctor_post(self, is_expert):
+        return self.client.post(reverse('adminpanel:account_edit', args=[201]), {
+            'action': 'save',
+            'name': '陈医生',
+            'phone': '20000201',
+            'password': '',
+            'gender': '男',
+            'dept_id': '1',
+            'title': '副主任医师',
+            'skill': '慢性胃炎',
+            'is_expert': str(is_expert),
+        })
+
+    def test_doctor_page_renders_expert_select(self):
+        resp = self.client.get(reverse('adminpanel:account_edit', args=[201]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'name="is_expert"')
+        self.assertContains(resp, '普通号')
+        self.assertContains(resp, '专家号')
+        # 初始 is_expert=1，专家号选项选中
+        self.assertContains(
+            resp, '<option value="1" selected>', html=False)
+
+    def test_expert_select_save_toggles_boolean_field(self):
+        from core.models import Doctor
+        r1 = self._doctor_post(0)
+        self.assertEqual(r1.status_code, 302)
+        self.assertEqual(Doctor.objects.get(doctor_id=201).is_expert, 0)
+
+        r2 = self._doctor_post(1)
+        self.assertEqual(r2.status_code, 302)
+        self.assertEqual(Doctor.objects.get(doctor_id=201).is_expert, 1)
+
+    def test_patient_page_shows_patient_archive_only(self):
+        resp = self.client.get(reverse('adminpanel:account_edit', args=[101]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, '患者档案')
+        self.assertContains(resp, '药物过敏史')
+        self.assertNotContains(resp, '医师档案')
+        self.assertNotContains(resp, 'name="is_expert"')
+
+    def test_patient_save_updates_archive(self):
+        resp = self.client.post(reverse('adminpanel:account_edit', args=[101]), {
+            'action': 'save',
+            'name': '王芳',
+            'phone': '10000101',
+            'password': '',
+            'gender': '女',
+            'id_card': '12010219900101001X',
+            'age': '31',
+            'allergy': '青霉素',
+            'address': '天津市南开区',
+            'medical_history': '慢性胃炎',
+        })
+        self.assertEqual(resp.status_code, 302)
+        from core.models import Patient
+        p = Patient.objects.get(patient_id=101)
+        self.assertEqual(p.age, 31)
+        self.assertEqual(p.allergy, '青霉素')
+
+    def test_self_cannot_be_disabled(self):
+        from core.models import SysUser
+        resp = self.client.post(
+            reverse('adminpanel:account_edit', args=[303]),
+            {'action': 'toggle'})
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn('err=self', resp.url)
+        self.assertEqual(SysUser.objects.get(user_id=303).status, 1)
+

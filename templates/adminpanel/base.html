@@ -2,29 +2,45 @@
 {% load static %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'css/accounts.css' %}?v=6">
+<link rel="stylesheet" href="{% static 'css/accounts.css' %}?v=7">
 
 <div class="his-shell">
-    <!-- 最左：图标竖栏 -->
+    <!-- 最左：线性图标竖栏（与患者/医生端一致） -->
     <nav class="his-rail">
         <a class="his-rail-item {% block menu_home_active %}{% endblock %}"
            href="{% url 'adminpanel:dashboard' %}">
-            <span class="rail-icon">🏠</span>
+            <svg class="rail-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>
+            </svg>
             <span class="rail-label">概览</span>
         </a>
         <a class="his-rail-item {% block menu_logs_active %}{% endblock %}"
            href="{% url 'adminpanel:log_list' %}">
-            <span class="rail-icon">📋</span>
+            <svg class="rail-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <path d="M14 2v6h6M9 13h6M9 17h4"/>
+            </svg>
             <span class="rail-label">日志</span>
         </a>
         <a class="his-rail-item {% block menu_accounts_active %}{% endblock %}"
            href="{% url 'adminpanel:account_list' %}">
-            <span class="rail-icon">👥</span>
+            <svg class="rail-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                <circle cx="9" cy="7" r="4"/>
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>
+            </svg>
             <span class="rail-label">账号</span>
         </a>
         <a class="his-rail-item {% block menu_stats_active %}{% endblock %}"
            href="{% url 'adminpanel:workload' %}">
-            <span class="rail-icon">📊</span>
+            <svg class="rail-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 3v18h18"/>
+                <path d="M7 15v3M12 10v8M17 13v5"/>
+            </svg>
             <span class="rail-label">统计</span>
         </a>
         {% include 'adminpanel/_rail_registration.html' %}

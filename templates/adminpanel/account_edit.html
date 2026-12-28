@@ -3,179 +3,234 @@
 
 {% block title %}编辑账号 · 管理员工作台{% endblock %}
 {% block menu_accounts_active %}active{% endblock %}
-{% block crumb %}账号管理{% endblock %}
-{% block tab %}账号{% endblock %}
+{% block crumb %}账号管理 / 编辑{% endblock %}
 
 {% block main %}
+<link rel="stylesheet" href="{% static 'css/profile-center.css' %}?v=2">
 
-<div class="topbar">
-    <div>
-        <h2>编辑账号 · {{ target.name }}</h2>
-        <span class="user-info">
-            用户ID {{ target.user_id }} · 登录账号 {{ target.phone }} · 角色 {{ role_cn }}
-        </span>
+<div class="uc-shell">
+
+    <!-- 顶部信息头卡：姓名 / 账号 / 角色 -->
+    <div class="uc-hero">
+        <div class="uc-avatar" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                 stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                <circle cx="12" cy="7" r="4"/>
+            </svg>
+        </div>
+        <div class="uc-hero-info">
+            <div class="uc-name">{{ target.name }}</div>
+            <div class="uc-meta">
+                <span>ID {{ target.user_id }}</span>
+                <span class="uc-dot"></span>
+                <span>登录账号 {{ target.phone }}</span>
+                <span class="uc-dot"></span>
+                <span class="uc-identity-tag">{{ role_cn }}</span>
+            </div>
+        </div>
     </div>
-    <div class="head-actions">
-        <a class="btn-secondary" href="{% url 'adminpanel:account_list' %}">返回账号列表</a>
+
+    {% if ok == 'saved' %}<div class="form-success">账号资料已保存，并已写入操作日志。</div>{% endif %}
+    {% if ok == 'toggled' %}<div class="form-success">账号状态已更新，并已写入操作日志。</div>{% endif %}
+    {% if err == 'self' %}<div class="form-error">不能停用当前登录的管理员账号。</div>{% endif %}
+    {% if errors %}
+    <div class="form-error">
+        {% for e in errors %}<div>{{ e }}</div>{% endfor %}
     </div>
-</div>
-
-{% if ok == 'saved' %}<div class="form-success">账号资料已保存，并已写入操作日志。</div>{% endif %}
-{% if ok == 'toggled' %}<div class="form-success">账号状态已更新，并已写入操作日志。</div>{% endif %}
-{% if err == 'self' %}<div class="form-error">不能停用当前登录的管理员账号。</div>{% endif %}
-{% if errors %}
-<div class="form-error">
-    {% for e in errors %}<div>{{ e }}</div>{% endfor %}
-</div>
-{% endif %}
-
-<div class="card">
-    <h3>账号状态</h3>
-    <p class="empty-tip">
-        当前状态：{% if target.status == 1 %}<span class="badge badge-green">启用</span>{% else %}<span class="badge badge-gray">停用</span>{% endif %}
-        &nbsp;·&nbsp;最近登录：{{ last_login_text }}
-        {% if role == 2 %}&nbsp;·&nbsp;在岗状态：{% if work_status == 1 %}在岗{% else %}离岗{% endif %}{% endif %}
-        {% if created_text %}&nbsp;·&nbsp;档案建立：{{ created_text }}{% endif %}
-    </p>
-    {% if is_self %}
-    <p class="empty-tip">这是当前登录的管理员账号，不能停用自己，避免后台失去管理入口。</p>
-    {% else %}
-    <form method="post" action="" style="display:inline"
-          onsubmit="return confirm('确定{% if target.status == 1 %}停用{% else %}启用{% endif %}账号 {{ target.name }} 吗？');">
-        {% csrf_token %}
-        <input type="hidden" name="action" value="toggle">
-        <button class="{% if target.status == 1 %}btn-danger{% else %}btn-primary{% endif %}" type="submit">
-            {% if target.status == 1 %}停用账号{% else %}启用账号{% endif %}
-        </button>
-    </form>
     {% endif %}
-    <span class="empty-tip">
-        停用后该账号无法登录{% if role == 2 %}；医师同时置为离岗，不再出现在患者端可选医师中{% endif %}。档案与历史数据保留，启用后即可恢复。
-    </span>
-</div>
 
-<div class="card">
-    <h3>账号信息</h3>
+    <!-- 模块一：账号状态（停用/启用为独立表单，保留二次确认） -->
+    <section class="uc-card">
+        <div class="uc-status">
+            <div class="uc-status-info">
+                <h3 class="uc-status-title">账号状态</h3>
+                <div class="uc-status-line">
+                    <span>启用状态：
+                        {% if target.status == 1 %}
+                        <span class="badge badge-green">启用</span>
+                        {% else %}
+                        <span class="badge badge-gray">停用</span>
+                        {% endif %}
+                    </span>
+                    <span class="uc-dot"></span>
+                    <span>最近登录：{{ last_login_text }}</span>
+                    {% if role == 2 %}
+                    <span class="uc-dot"></span>
+                    <span>在岗状态：
+                        {% if work_status == 1 %}
+                        <span class="badge badge-blue">在岗</span>
+                        {% else %}
+                        <span class="badge badge-gray">离岗</span>
+                        {% endif %}
+                    </span>
+                    {% endif %}
+                </div>
+                <div class="uc-hint">
+                    {% if is_self %}
+                    这是当前登录的管理员账号，不能停用自己，避免后台失去管理入口。
+                    {% elif role == 2 %}
+                    停用后无法登录，医师将同步置为离岗并移出患者端可选列表；档案与历史数据保留。
+                    {% else %}
+                    停用后该账号无法登录，档案与历史数据保留，重新启用即可恢复。
+                    {% endif %}
+                </div>
+            </div>
+            <div class="uc-status-action">
+                {% if is_self %}
+                <span class="uc-status-self">当前账号不可停用</span>
+                {% else %}
+                <form method="post" action=""
+                      onsubmit="return confirm('确定{% if target.status == 1 %}停用{% else %}启用{% endif %}账号 {{ target.name }} 吗？该操作会写入操作日志。');">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="toggle">
+                    {% if target.status == 1 %}
+                    <button class="uc-btn uc-btn-danger" type="submit">停用账号</button>
+                    {% else %}
+                    <button class="uc-btn uc-btn-primary" type="submit">启用账号</button>
+                    {% endif %}
+                </form>
+                {% endif %}
+            </div>
+        </div>
+    </section>
+
+    <!-- 保存表单：账号信息 + 角色档案在同一个 form 内，一次提交完整资料 -->
     <form method="post" action="">
         {% csrf_token %}
         <input type="hidden" name="action" value="save">
-        <div class="form-row">
-            <div class="form-group">
-                <label>姓名</label>
-                <input type="text" name="name" value="{{ form.name }}" placeholder="真实姓名" required>
-            </div>
-            <div class="form-group">
-                <label>登录账号（8 位数字）</label>
-                <input type="text" name="phone" value="{{ form.phone }}" placeholder="8 位数字" required maxlength="8">
-            </div>
-            <div class="form-group">
-                <label>登录密钥</label>
-                <input type="password" name="password" value="" placeholder="留空表示不修改，至少 6 位" autocomplete="new-password">
-            </div>
-        </div>
 
-        {% if role == 1 %}
-        <h3>患者档案</h3>
-        <div class="form-row">
-            <div class="form-group">
-                <label>病历号</label>
-                <input type="text" value="{{ patient_profile.medical_no }}" readonly>
+        <!-- 模块二：账号信息 -->
+        <section class="uc-card">
+            <h3 class="uc-card-title">账号信息</h3>
+            <div class="uc-grid">
+                <div class="uc-field">
+                    <label for="id_name">姓名</label>
+                    <input id="id_name" type="text" name="name" value="{{ form.name }}"
+                           placeholder="真实姓名" required>
+                </div>
+                <div class="uc-field">
+                    <label for="id_phone">登录账号</label>
+                    <input id="id_phone" type="text" name="phone" value="{{ form.phone }}"
+                           placeholder="8 位数字" required maxlength="8" inputmode="numeric">
+                    <div class="uc-hint">8 位数字，需符合账号号段且未被其他账号占用。</div>
+                </div>
+                <div class="uc-field">
+                    <label for="id_password">修改密码</label>
+                    <input id="id_password" type="password" name="password" value=""
+                           placeholder="留空表示不修改" autocomplete="new-password">
+                    <div class="uc-hint">留空表示不修改原密码；填写时至少 6 位。</div>
+                </div>
             </div>
-            <div class="form-group">
-                <label>身份证号</label>
-                <input type="text" name="id_card" value="{{ form.id_card }}" maxlength="18" required>
-            </div>
-            <div class="form-group">
-                <label>性别</label>
-                <select name="gender">
-                    <option value="" {% if not form.gender %}selected{% endif %}>未填写</option>
-                    <option value="男" {% if form.gender == '男' %}selected{% endif %}>男</option>
-                    <option value="女" {% if form.gender == '女' %}selected{% endif %}>女</option>
-                </select>
-            </div>
-            <div class="form-group">
-                <label>年龄</label>
-                <input type="text" name="age" value="{{ form.age }}" placeholder="0–200" maxlength="3">
-            </div>
-        </div>
-        <div class="form-row">
-            <div class="form-group">
-                <label>过敏史</label>
-                <input type="text" name="allergy" value="{{ form.allergy }}" placeholder="如 青霉素过敏">
-            </div>
-            <div class="form-group">
-                <label>住址</label>
-                <input type="text" name="address" value="{{ form.address }}" placeholder="如 天津市南开区">
-            </div>
-            <div class="form-group">
-                <label>既往病史</label>
-                <input type="text" name="medical_history" value="{{ form.medical_history }}" placeholder="如 慢性胃炎">
-            </div>
-        </div>
-        {% endif %}
+        </section>
 
-        {% if role == 2 %}
-        <h3>医师档案</h3>
-        <div class="form-row">
-            <div class="form-group">
-                <label>所属科室</label>
-                <select name="dept_id" required>
-                    <option value="">请选择科室</option>
-                    {% for d in departments %}
-                    <option value="{{ d.dept_id }}" {% if form.dept_id == d.dept_id|stringformat:'s' %}selected{% endif %}>{{ d.dept_name }}</option>
-                    {% endfor %}
-                </select>
+        <!-- 模块三：角色档案 -->
+        <section class="uc-card">
+            {% if role == 1 %}
+            <h3 class="uc-card-title">患者档案</h3>
+            <div class="uc-grid">
+                <div class="uc-field">
+                    <label>病历号</label>
+                    <input type="text" value="{{ patient_profile.medical_no }}" readonly>
+                </div>
+                <div class="uc-field">
+                    <label for="id_id_card">身份证号</label>
+                    <input id="id_id_card" type="text" name="id_card" value="{{ form.id_card }}"
+                           maxlength="18" placeholder="18 位身份证号" required>
+                </div>
+                <div class="uc-field">
+                    <label for="id_gender">性别</label>
+                    <select id="id_gender" name="gender">
+                        <option value="" {% if not form.gender %}selected{% endif %}>未填写</option>
+                        <option value="男" {% if form.gender == '男' %}selected{% endif %}>男</option>
+                        <option value="女" {% if form.gender == '女' %}selected{% endif %}>女</option>
+                    </select>
+                </div>
+                <div class="uc-field">
+                    <label for="id_age">年龄</label>
+                    <input id="id_age" type="text" name="age" value="{{ form.age }}"
+                           placeholder="0–200" maxlength="3" inputmode="numeric">
+                </div>
+                <div class="uc-field">
+                    <label for="id_allergy">药物过敏史</label>
+                    <input id="id_allergy" type="text" name="allergy" value="{{ form.allergy }}"
+                           placeholder="如：青霉素过敏；无则填“无”">
+                </div>
+                <div class="uc-field">
+                    <label for="id_address">联系地址</label>
+                    <input id="id_address" type="text" name="address" value="{{ form.address }}"
+                           placeholder="如：天津市南开区">
+                </div>
+                <div class="uc-field uc-full">
+                    <label for="id_history">既往病史及慢性病症</label>
+                    <textarea id="id_history" name="medical_history"
+                              placeholder="如：高血压、慢性胃炎；无则填“无”">{{ form.medical_history }}</textarea>
+                </div>
             </div>
-            <div class="form-group">
-                <label>职称</label>
-                <input type="text" name="title" value="{{ form.title }}" placeholder="如 主治医师">
-            </div>
-            <div class="form-group">
-                <label>性别</label>
-                <select name="gender">
-                    <option value="" {% if not form.gender %}selected{% endif %}>未填写</option>
-                    <option value="男" {% if form.gender == '男' %}selected{% endif %}>男</option>
-                    <option value="女" {% if form.gender == '女' %}selected{% endif %}>女</option>
-                </select>
-            </div>
-        </div>
-        <div class="form-row">
-            <div class="form-group">
-                <label>擅长</label>
-                <input type="text" name="skill" value="{{ form.skill }}" placeholder="如 高血压、糖尿病随访">
-            </div>
-            <div class="form-group">
-                <label>号别</label>
-                <label class="form-check">
-                    <input type="checkbox" name="is_expert" value="1" {% if form.is_expert %}checked{% endif %}>
-                    专家号
-                </label>
-            </div>
-        </div>
-        {% endif %}
+            {% endif %}
 
-        {% if role == 0 %}
-        <h3>管理员档案</h3>
-        <div class="form-row">
-            <div class="form-group">
-                <label>登录名</label>
-                <input type="text" name="account" value="{{ form.account }}" placeholder="后台内唯一" required>
+            {% if role == 2 %}
+            <h3 class="uc-card-title">医师档案</h3>
+            <div class="uc-grid">
+                <div class="uc-field">
+                    <label for="id_dept">所属科室</label>
+                    <select id="id_dept" name="dept_id" required>
+                        <option value="">请选择科室</option>
+                        {% for d in departments %}
+                        <option value="{{ d.dept_id }}"
+                            {% if form.dept_id == d.dept_id|stringformat:'s' %}selected{% endif %}>
+                            {{ d.dept_name }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="uc-field">
+                    <label for="id_title">职称</label>
+                    <input id="id_title" type="text" name="title" value="{{ form.title }}"
+                           placeholder="如：主治医师">
+                </div>
+                <div class="uc-field">
+                    <label for="id_gender">性别</label>
+                    <select id="id_gender" name="gender">
+                        <option value="" {% if not form.gender %}selected{% endif %}>未填写</option>
+                        <option value="男" {% if form.gender == '男' %}selected{% endif %}>男</option>
+                        <option value="女" {% if form.gender == '女' %}selected{% endif %}>女</option>
+                    </select>
+                </div>
+                <div class="uc-field">
+                    <label for="id_expert">号别</label>
+                    <select id="id_expert" name="is_expert">
+                        <option value="0" {% if form.is_expert != '1' %}selected{% endif %}>普通号</option>
+                        <option value="1" {% if form.is_expert == '1' %}selected{% endif %}>专家号</option>
+                    </select>
+                    <div class="uc-hint">号别与“是否专家”档案字段对应，保存后影响排班默认号别。</div>
+                </div>
+                <div class="uc-field uc-full">
+                    <label for="id_skill">擅长方向</label>
+                    <textarea id="id_skill" name="skill"
+                              placeholder="如：高血压、糖尿病等慢性病随访">{{ form.skill }}</textarea>
+                </div>
             </div>
-        </div>
-        {% endif %}
+            {% endif %}
 
-        <div class="form-actions">
-            <button class="btn-primary" type="submit">保存修改</button>
-            <a class="btn-secondary" href="{% url 'adminpanel:account_list' %}">取消</a>
-        </div>
+            {% if role == 0 %}
+            <h3 class="uc-card-title">管理员档案</h3>
+            <div class="uc-grid">
+                <div class="uc-field">
+                    <label for="id_account">登录名</label>
+                    <input id="id_account" type="text" name="account" value="{{ form.account }}"
+                           placeholder="后台内唯一" required>
+                    <div class="uc-hint">用于后台审计展示，需保持唯一。</div>
+                </div>
+            </div>
+            {% endif %}
+
+            <div class="uc-actions">
+                <button class="uc-btn uc-btn-primary" type="submit">保存修改</button>
+                <a class="uc-btn uc-btn-ghost" href="{% url 'adminpanel:account_list' %}">取消</a>
+            </div>
+        </section>
     </form>
-</div>
 
-<div class="card">
-    <h3>说明</h3>
-    <p class="empty-tip">
-        管理员对账号只能执行“编辑资料”与“启用 / 停用”，没有物理删除入口，所有写操作都写操作日志。
-        改登录账号时受 8 位数字与唯一性约束；改密码留空即保持原密钥不变。
-    </p>
 </div>
 {% endblock %}

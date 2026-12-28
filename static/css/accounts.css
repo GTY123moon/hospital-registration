@@ -348,7 +348,9 @@ body:has(.login-wrap) .footer {
     margin-bottom: 6px;
 }
 
-.form-group input,
+/* 注意：文本框尺寸规则不能作用于 checkbox/radio，否则勾选框会被
+   width:100%+padding+border 拉伸并与文字分离。复选/单选在下方单独归一化。 */
+.form-group input:not([type="checkbox"]):not([type="radio"]),
 .form-group select,
 .form-textarea {
     width: 100%;
@@ -369,6 +371,28 @@ body:has(.login-wrap) .footer {
     outline: none;
     border-color: var(--primary);
     box-shadow: 0 0 0 3px rgba(22, 133, 184, 0.12);
+}
+
+/* 复选框 / 单选框：保持原生尺寸，与文字水平对齐 */
+.form-group input[type="checkbox"],
+.form-group input[type="radio"] {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    accent-color: var(--primary);
+    flex: none;
+}
+.form-group label.form-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0 0;
+    font-weight: 400;
+    cursor: pointer;
 }
 
 .form-textarea {
