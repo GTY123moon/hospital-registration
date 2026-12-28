@@ -8,41 +8,47 @@
 
 {% block main %}
 
+<div class="topbar">
+    <div>
+        <h2>日志 #{{ log.log_id }} 回溯</h2>
+        <span class="user-info">按目标类型还原被操作对象当时的记录</span>
+    </div>
+    <a class="btn-secondary" href="{% url 'adminpanel:log_list' %}">返回日志列表</a>
+</div>
 
-        <div class="topbar">
-            <h2>日志 #{{ log.log_id }} 回溯</h2>
-            <a class="btn-secondary" href="{% url 'adminpanel:log_list' %}">返回日志列表</a>
-        </div>
+<div class="card">
+    <h3>日志记录</h3>
+    <div class="info-row">
+        <span>日志号：{{ log.log_id }}</span>
+        <span>操作时间：{{ time_text }}</span>
+    </div>
+    <div class="info-row">
+        <span>操作人：{{ operator_name }}（ID {{ log.operator_id }}）</span>
+        <span>操作人类型：{{ operator_cn }}</span>
+    </div>
+    <div class="info-row">
+        <span>动作：{{ log.action }}</span>
+        <span>目标类型：{{ target_cn }}</span>
+        <span>目标 ID：{{ log.target_id|default:"—" }}</span>
+    </div>
+</div>
 
-        <div class="card">
-            <h3>日志记录</h3>
-            <div class="info-row">
-                <span>日志号：{{ log.log_id }}</span>
-                <span>操作时间：{{ time_text }}</span>
-            </div>
-            <div class="info-row">
-                <span>操作人：{{ operator_name }}（ID {{ log.operator_id }}）</span>
-                <span>操作人类型：{{ log.operator_type }}</span>
-            </div>
-            <div class="info-row">
-                <span>动作：{{ log.action }}</span>
-                <span>目标类型：{{ target_cn }}</span>
-                <span>目标 ID：{{ log.target_id|default:"—" }}</span>
-            </div>
-        </div>
-
-        <div class="card">
-            <h3>被操作对象</h3>
-            {% if target_detail %}
-            <table class="presc-table">
-                <thead><tr><th>字段</th><th>值</th></tr></thead>
-                <tbody>
-                    {% for label, value in target_detail %}
-                    <tr><td>{{ label }}</td><td style="word-break: break-all;">{{ value }}</td></tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-            {% else %}
-            <p class="empty-tip">该日志没有可回溯的目标对象（或目标记录已被删除）。</p>
-            {% endif %}
-        </div>{% endblock %}
+<div class="card">
+    <h3>被操作对象</h3>
+    {% if target_detail %}
+    <table class="presc-table">
+        <thead><tr><th>字段</th><th>值</th></tr></thead>
+        <tbody>
+            {% for label, value in target_detail %}
+            <tr><td>{{ label }}</td><td style="word-break: break-all;">{{ value }}</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="empty-tip">
+        该日志没有可回溯的目标对象，或目标记录已被删除。
+        {% if log.target_type and log.target_type not in target_types %}目标类型 {{ log.target_type }} 暂不支持回溯。{% endif %}
+    </p>
+    {% endif %}
+</div>
+{% endblock %}

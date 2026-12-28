@@ -1,0 +1,45 @@
+<form class="stats-filter" method="get" action="">
+    <input type="hidden" name="tab" value="{{ tab }}">
+    {% if range %}
+    <input type="hidden" name="range" value="{{ range }}">
+    {% else %}
+    <input type="hidden" name="date_from" value="{{ date_from_iso }}">
+    <input type="hidden" name="date_to" value="{{ date_to_iso }}">
+    {% endif %}
+
+    {% if tab != 'patient' %}
+    <label class="fld"><span>科室</span>
+        <select name="dept">
+            <option value="">全部科室</option>
+            {% for d in dept_options %}
+            <option value="{{ d.dept_id }}"{% if dept_sel == d.dept_id|stringformat:'s' %} selected{% endif %}>{{ d.dept_name }}</option>
+            {% endfor %}
+        </select>
+    </label>
+    {% endif %}
+
+    <label class="fld">
+        <input type="text" name="kw" value="{{ kw }}" placeholder="{{ kw_hint }}" maxlength="30">
+    </label>
+
+    <label class="fld"><span>{{ metric_label }}</span>
+        <select name="band">
+            {% for key, label in bands %}
+            <option value="{{ key }}"{% if band == key %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+    </label>
+
+    <label class="fld"><span>排序</span>
+        <select name="sort">
+            <option value="">默认</option>
+            {% for key, label in sorts %}
+            <option value="{{ key }}"{% if sort == key %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+    </label>
+
+    <button class="btn-primary" type="submit">筛选</button>
+    <a class="btn-secondary" href="{% url 'adminpanel:workload' %}?tab={{ tab }}{% if range %}&range={{ range }}{% else %}&date_from={{ date_from_iso }}&date_to={{ date_to_iso }}{% endif %}">重置</a>
+    <span class="stats-filter-hint">{% if filters_on %}筛选后 {{ shown_count }} 行 / 区间共 {{ total_count }} 行{% else %}区间共 {{ total_count }} 行{% endif %}</span>
+</form>

@@ -2,4 +2,7 @@
 <a class="side-item {% if active == 'home' %}active{% endif %}" href="{% url 'adminpanel:dashboard' %}">首页概览</a>
 <a class="side-item {% if active == 'logs' %}active{% endif %}" href="{% url 'adminpanel:log_list' %}">操作日志</a>
 <a class="side-item {% if active == 'accounts' %}active{% endif %}" href="{% url 'adminpanel:account_list' %}">账号管理</a>
+<a class="side-item {% if active == 'stats' %}active{% endif %}" href="{% url 'adminpanel:workload' %}">履约与号源统计</a>
+<a class="side-item {% if active == 'schedule' %}active{% endif %}" href="{% url 'adminpanel:schedule_list' %}">号源管理</a>
+<a class="side-item {% if active == 'appointment' %}active{% endif %}" href="{% url 'adminpanel:appointment_list' %}">预约单管理</a>
 <a class="side-item" href="{% url 'accounts:logout' %}">退出登录</a>

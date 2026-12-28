@@ -12,11 +12,13 @@ urlpatterns = [
     path('logs/', views.log_list, name='log_list'),
     path('logs/<int:log_id>/', views.log_detail, name='log_detail'),
 
-    # 账号管理
+    # 账号管理：只做查看、改资料、停用启用；账号由患者与医师自助注册，不设代建入口
     path('accounts/', views.account_list, name='account_list'),
-    path('accounts/add/', views.account_form, name='account_add'),
     path('accounts/<int:user_id>/edit/', views.account_edit, name='account_edit'),
     path('accounts/<int:user_id>/toggle/', views.account_toggle, name='account_toggle'),
+
+    # 履约质量与号源利用统计
+    path('stats/', views.workload, name='workload'),
 
     # 号源（排班）管理 —— 成员3，视图在 adminpanel/schedule_views.py
     path('schedule/', schedule_views.schedule_list, name='schedule_list'),
