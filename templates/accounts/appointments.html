@@ -41,7 +41,7 @@
         </span>
     </div>
     <div class="appt-detail">
-        <div>就诊日期：{{ item.visit_date|date:"Y-m-d" }} · {{ item.period }}</div>
+        <div>就诊日期：{{ item.visit_date|date:"Y-m-d" }} · {{ item.period|period_label }}</div>
         <div>门诊类型：{{ item.reg_type }}门诊</div>
         <div>就诊序号：{{ item.queue_no|default_if_none:"--" }}</div>
         <div>挂号费用：¥{{ item.fee }}</div>

@@ -30,6 +30,11 @@
        href="{% url 'accounts:schedules' dept.dept_id %}">
       <h3>{{ dept.dept_name }}</h3>
       <p>{{ dept.description|default:"门诊科室，点击查看医生与可约号源。" }}</p>
+      {% if dept.clinic_names %}
+      <div class="reg-dept-clinics">
+        {% for name in dept.clinic_names %}<span>{{ name }}</span>{% endfor %}
+      </div>
+      {% endif %}
       <span class="reg-dept-go">查看号源 ›</span>
     </a>
     {% empty %}

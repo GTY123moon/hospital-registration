@@ -26,6 +26,9 @@ from core.models import Appointment, Department, Doctor, ScheduleSlot, SysUser
 
 from .paging import paginate, qs_with
 from .views import _common, _fmt_show, admin_required
+from core.schedule_utils import (
+    PERIOD_FILTERS, PERIOD_FORM_GROUPS, PERIOD_CHOICES, is_valid_period,
+)
 
 PERIODS = ['上午', '下午']
 REG_TYPES = ['普通', '专家']
@@ -123,7 +126,7 @@ def schedule_list(request):
         qs = qs.filter(dept_id=int(dept_id))
     if doctor_id.isdigit():
         qs = qs.filter(doctor_id=int(doctor_id))
-    if period in PERIODS:
+    if period and is_valid_period(period):
         qs = qs.filter(period=period)
     if reg_type in REG_TYPES:
         qs = qs.filter(reg_type=reg_type)
@@ -154,6 +157,15 @@ def schedule_list(request):
     rows = list(page_obj.object_list)
     _decorate(rows)
 
+    # 筛选下拉：半天选项 + 库中已存在的具体时段。
+    period_filter_options = list(PERIOD_FILTERS)
+    for value in (
+        ScheduleSlot.objects.exclude(period__in=PERIOD_FILTERS)
+        .values_list('period', flat=True).distinct()
+    ):
+        if value and value not in period_filter_options:
+            period_filter_options.append(value)
+
     ctx = _common(request, 'schedule')
     ctx.update({
         'rows': rows,
@@ -170,7 +182,7 @@ def schedule_list(request):
         'sum_remaining': agg['remaining'] or 0,
         'departments': list(Department.objects.order_by('dept_id')),
         'doctors': _doctor_options(),
-        'periods': PERIODS,
+        'periods': period_filter_options,
         'reg_types': REG_TYPES,
         'today': today,
         'filter': {
@@ -226,8 +238,8 @@ def _read_slot_form(post, slot=None):
     elif work_date < today:
         errors.append('出诊日期不能早于今天')
 
-    if period not in PERIODS:
-        errors.append('时段只能是「上午」或「下午」')
+    if not is_valid_period(period):
+        errors.append('时段只能是上午、下午或合法的具体区间（如 08:30-09:00）')
 
     total = None
     if not total_raw.isdigit():
@@ -256,7 +268,7 @@ def _read_slot_form(post, slot=None):
     if total is not None and total > 0 and total < booked:
         errors.append('总号源不能小于已占用号源（当前已占用 %d 个）' % booked)
 
-    if doctor and work_date and period in PERIODS:
+    if doctor and work_date and is_valid_period(period):
         dup = ScheduleSlot.objects.filter(
             doctor_id=doctor.doctor_id, work_date=work_date, period=period)
         if slot:
@@ -340,6 +352,8 @@ def schedule_create(request):
         'departments': list(Department.objects.order_by('dept_id')),
         'doctors': _doctor_options(),
         'periods': PERIODS,
+        'period_groups': PERIOD_FORM_GROUPS,
+        'period_choices': PERIOD_CHOICES,
         'reg_type_hint': reg_type_hint,
         'editable': True,
         'slot': None,
@@ -407,6 +421,8 @@ def schedule_edit(request, slot_id):
         'departments': list(Department.objects.order_by('dept_id')),
         'doctors': _doctor_options(),
         'periods': PERIODS,
+        'period_groups': PERIOD_FORM_GROUPS,
+        'period_choices': PERIOD_CHOICES,
         'reg_type_hint': slot.reg_type,
         'editable': editable,
         'booked_qty': slot.booked_qty,

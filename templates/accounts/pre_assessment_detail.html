@@ -31,7 +31,7 @@
     <h2>预问诊报告</h2>
     <div class="report-meta">
         就诊科室：{{ appointment.dept.dept_name }} ｜ 接诊医生：{{ doctor_name }}<br>
-        就诊日期：{{ appointment.visit_date|date:"Y-m-d" }} ｜ 时段：{{ appointment.period }}
+        就诊日期：{{ appointment.visit_date|date:"Y-m-d" }} ｜ 时段：{{ appointment.period|period_label }}
     </div>
 
     {% if report %}

@@ -112,7 +112,7 @@
     <h2>AI 预问诊 · 对话式病史采集</h2>
     <div class="pre-meta">
         就诊科室：{{ appointment.dept.dept_name }} ｜ 接诊医生：{{ doctor_name }}<br>
-        就诊日期：{{ appointment.visit_date|date:"Y-m-d" }} ｜ 时段：{{ appointment.period }}
+        就诊日期：{{ appointment.visit_date|date:"Y-m-d" }} ｜ 时段：{{ appointment.period|period_label }}
     </div>
 
     {% if error %}

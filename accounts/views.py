@@ -26,6 +26,9 @@ from core.booking_service import (
 )
 from core.recommendation_service import recommend
 from core.doctor_recommendation_service import recommend_doctors
+from core.clinic_directions import (
+    rules_for_dept, match_direction_ids, direction_names_for_skills,
+)
 from core.ai_service import (
     GUIDE_TOPICS, GUIDE_FINISH_TEXT, MAX_GUIDE_ROUNDS, next_guide_question,
 )
@@ -485,14 +488,28 @@ def booking_entry_view(request):
 
 
 def departments_view(request):
-    """查询正常开放的门诊科室。"""
+    """查询正常开放的门诊科室，并附带每个科室的门诊方向标签。"""
     patient = _current_patient(request)
     if not patient:
         return redirect('accounts:login')
 
-    departments = Department.objects.filter(
+    departments = list(Department.objects.filter(
         status=1
-    ).order_by('dept_id')
+    ).order_by('dept_id'))
+
+    skills_by_dept = {}
+    doctor_rows = Doctor.objects.filter(
+        dept_id__in=[d.dept_id for d in departments]
+    ).values('dept_id', 'skill')
+    for row in doctor_rows:
+        skills_by_dept.setdefault(row['dept_id'], []).append(
+            row['skill'] or ''
+        )
+
+    for dept in departments:
+        dept.clinic_names = direction_names_for_skills(
+            dept.dept_name, skills_by_dept.get(dept.dept_id, [])
+        )
 
     return render(request, 'accounts/departments.html', {
         'departments': departments,
@@ -522,6 +539,23 @@ def schedules_view(request, dept_id):
         role_type=2,
         status=1
     ).values_list('user_id', flat=True))
+
+    # 门诊方向（专病门诊）标签：按医生擅长匹配，只保留能匹配到医生的方向。
+    dept_doctors = list(Doctor.objects.filter(
+        dept_id=dept_id,
+        doctor_id__in=active_doctors
+    ))
+    clinic_dirs = match_direction_ids(
+        rules_for_dept(department.dept_name), dept_doctors
+    )
+    raw_clinic = request.GET.get('clinic', '').strip()
+    active_clinic = ''
+    clinic_ids = None
+    for clinic in clinic_dirs:
+        if clinic['name'] == raw_clinic:
+            active_clinic = clinic['name']
+            clinic_ids = clinic['ids']
+            break
 
     weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
     today = timezone.localdate()
@@ -672,6 +706,12 @@ def schedules_view(request, dept_id):
         0 if g['badge_cls'] == 'ok' else 1, g['doctor_id']
     ))
 
+    # 门诊方向筛选（与日期筛选叠加）。
+    if clinic_ids is not None:
+        doctor_groups = [
+            g for g in doctor_groups if g['doctor_id'] in clinic_ids
+        ]
+
     total_bookable = sum(
         1 for s in slots
         if s.status == 1 and s.remaining_quota > 0
@@ -680,6 +720,11 @@ def schedules_view(request, dept_id):
     departments = Department.objects.filter(
         status=1
     ).order_by('dept_id')
+
+    current_date_key = (
+        'all' if mode == 'all' or not selected_date
+        else selected_date.isoformat()
+    )
 
     return render(request, 'accounts/schedules.html', {
         'department': department,
@@ -690,8 +735,13 @@ def schedules_view(request, dept_id):
         'selected_weekday': (
             weekdays[selected_date.weekday()] if selected_date else ''
         ),
+        'current_date_key': current_date_key,
         'doctor_groups': doctor_groups,
         'total_bookable': total_bookable,
+        'clinic_tabs': [
+            {'name': c['name'], 'count': c['count']} for c in clinic_dirs
+        ],
+        'active_clinic': active_clinic,
     })
 
 

@@ -28,7 +28,7 @@
         <div>预约医生：{{ doctor_name }}</div>
         <div>就诊科室：{{ appointment.dept.dept_name }}</div>
         <div>就诊日期：{{ appointment.visit_date|date:"Y-m-d" }}</div>
-        <div>就诊时段：{{ appointment.period }}</div>
+        <div>就诊时段：{{ appointment.period|period_label }}</div>
         <div>就诊序号：{{ appointment.queue_no }}</div>
         <div>挂号费用：¥{{ appointment.fee }}</div>
         <div>预约状态：{{ appointment.status }}</div>

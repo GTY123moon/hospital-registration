@@ -501,3 +501,57 @@
     .reg-dates-line { flex-direction: column; gap: 8px; }
     .reg-pill-btn { padding: 8px 18px; min-width: 72px; }
 }
+
+/* ==========================================================================
+   v3：门诊方向标签 + 科室卡门诊 chips
+   ========================================================================== */
+.reg-clinicbar {
+    background: #fff;
+    border: 1px solid var(--border, #e6e9ef);
+    border-radius: 10px;
+    padding: 13px 16px;
+    margin-top: 14px;
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+}
+.reg-clinic-label {
+    flex: none;
+    font-size: 13px;
+    font-weight: 700;
+    color: #64748b;
+    line-height: 30px;
+}
+.reg-clinic-chips { display: flex; flex-wrap: wrap; gap: 9px; }
+.reg-clinic-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: #f4f6fa;
+    color: #4a5568;
+    font-size: 13px;
+    text-decoration: none;
+    border: 1px solid transparent;
+    transition: background .15s, color .15s;
+}
+.reg-clinic-chip i { font-style: normal; font-size: 11px; color: #94a3b8; }
+.reg-clinic-chip:hover { background: #eaf2fb; color: var(--reg-blue); }
+.reg-clinic-chip.active { background: var(--reg-blue); color: #fff; }
+.reg-clinic-chip.active i { color: rgba(255, 255, 255, .82); }
+
+.reg-dept-clinics { display: flex; flex-wrap: wrap; gap: 6px; }
+.reg-dept-clinics span {
+    font-size: 12px;
+    color: #5b7a90;
+    background: #f1f7fb;
+    border: 1px solid #e1eef6;
+    border-radius: 6px;
+    padding: 3px 8px;
+    line-height: 1.5;
+}
+
+@media (max-width: 720px) {
+    .reg-clinicbar { flex-direction: column; gap: 8px; }
+}

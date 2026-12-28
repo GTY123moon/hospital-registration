@@ -28,7 +28,7 @@
     </div>
     <div class="reg-desc-item">
       <span class="k">就诊日期</span>
-      <span class="v">{{ slot.work_date|date:"Y-m-d" }} {{ slot.period }}</span>
+      <span class="v">{{ slot.work_date|date:"Y-m-d" }} {{ slot.period|period_label }}</span>
     </div>
     <div class="reg-desc-item">
       <span class="k">门诊类型</span>

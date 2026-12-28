@@ -251,7 +251,7 @@
             </div>
 
             <div class="slot-line">
-                {{ item.work_date|date:"Y-m-d" }} · {{ item.period }} · {{ item.reg_type }}门诊
+                {{ item.work_date|date:"Y-m-d" }} · {{ item.period|period_label }} · {{ item.reg_type }}门诊
                 ｜剩余 {{ item.remaining_quota }} 号 / 共 {{ item.total_quota }} 号
                 ｜<span class="fee">¥{{ item.fee }}</span>
             </div>

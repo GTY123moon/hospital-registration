@@ -67,9 +67,16 @@
             <div class="form-group">
                 <label>时段</label>
                 <select name="period" required>
-                    {% for p in periods %}
-                    <option value="{{ p }}" {% if form.period == p %}selected{% endif %}>{{ p }}</option>
+                    {% for group_name, period_options in period_groups %}
+                    <optgroup label="{{ group_name }}">
+                        {% for p in period_options %}
+                        <option value="{{ p }}" {% if form.period == p %}selected{% endif %}>{{ p }}</option>
+                        {% endfor %}
+                    </optgroup>
                     {% endfor %}
+                    {% if form.period and form.period not in period_choices %}
+                    <option value="{{ form.period }}" selected>{{ form.period }}</option>
+                    {% endif %}
                 </select>
             </div>
             <div class="form-group">

@@ -95,7 +95,7 @@
         <div>挂号单号：{{ appointment.order_no }}</div>
         <div>就诊科室：{{ appointment.dept.dept_name }}</div>
         <div>预约医生：{{ doctor_name }}</div>
-        <div>就诊日期：{{ appointment.visit_date|date:"Y-m-d" }} {{ appointment.period }}</div>
+        <div>就诊日期：{{ appointment.visit_date|date:"Y-m-d" }} {{ appointment.period|period_label }}</div>
         <div>挂号费用：¥{{ appointment.fee }}</div>
     </div>
 
@@ -111,7 +111,7 @@
             <div class="slot-content">
                 <strong>{{ slot.dept_name }} · {{ slot.doctor_name }}</strong>
                 <div class="slot-meta">
-                    {{ slot.work_date|date:"Y-m-d" }} · {{ slot.period }} · {{ slot.reg_type }}门诊
+                    {{ slot.work_date|date:"Y-m-d" }} · {{ slot.period|period_label }} · {{ slot.reg_type }}门诊
                 </div>
                 <div class="slot-quota">剩余 {{ slot.remaining_quota }} 号</div>
             </div>
