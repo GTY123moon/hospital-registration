@@ -7,11 +7,29 @@
 {% block tab %}个人中心{% endblock %}
 
 {% block main %}
-<div class="doc-page doc-form-page">
+<link rel="stylesheet" href="{% static 'css/profile-center.css' %}?v=1">
 
-    <div class="doc-page-head">
-        <h2>个人中心</h2>
-        <span class="doc-head-sub">{{ doctor.title }}</span>
+<div class="uc-shell">
+
+    <!-- 顶部个人信息卡 -->
+    <div class="uc-hero">
+        <div class="uc-avatar" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                 stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                <circle cx="12" cy="7" r="4"/>
+            </svg>
+        </div>
+        <div class="uc-hero-info">
+            <div class="uc-name">{{ form.name|default:'医生' }}</div>
+            <div class="uc-meta">
+                <span>{{ dept_name }}</span>
+                <span class="uc-dot"></span>
+                <span>{{ form.title|default:'职称未填写' }}</span>
+                <span class="uc-dot"></span>
+                <span class="uc-identity-tag">{{ expert_text }}门诊</span>
+            </div>
+        </div>
     </div>
 
     {% if saved %}
@@ -24,64 +42,66 @@
     </div>
     {% endif %}
 
+    <!-- 一个表单覆盖两张卡片，保证一次提交完整资料 -->
     <form method="post" action="{% url 'doctor:profile' %}">
         {% csrf_token %}
 
-        <div class="doc-two-col">
-            <div class="doc-card">
-                <div class="doc-card-head"><h3>基础信息</h3></div>
-                <div class="doc-form-grid">
-                    <div class="doc-form-group">
-                        <label>姓名</label>
-                        <input class="doc-input" type="text" name="name" placeholder="请输入真实姓名"
-                               value="{{ form.name|default:'' }}" required>
-                    </div>
-                    <div class="doc-form-group">
-                        <label>工作手机号（登录账号）</label>
-                        <input class="doc-input" type="text" name="phone" placeholder="8 位工作手机号"
-                               value="{{ form.phone|default:'' }}" required>
-                    </div>
-                    <div class="doc-form-group">
-                        <label>性别</label>
-                        <select class="doc-input" name="gender">
-                            <option value="男" {% if form.gender == '男' %}selected{% endif %}>男</option>
-                            <option value="女" {% if form.gender == '女' %}selected{% endif %}>女</option>
-                            <option value="其他" {% if form.gender == '其他' %}selected{% endif %}>其他</option>
-                        </select>
-                    </div>
+        <section class="uc-card">
+            <h3 class="uc-card-title">基础信息</h3>
+            <div class="uc-grid">
+                <div class="uc-field">
+                    <label for="id_name">姓名</label>
+                    <input id="id_name" type="text" name="name" placeholder="请输入真实姓名"
+                           value="{{ form.name|default:'' }}" required>
+                </div>
+                <div class="uc-field">
+                    <label for="id_phone">工作手机号（登录账号）</label>
+                    <input id="id_phone" type="text" name="phone" placeholder="8 位工作手机号"
+                           value="{{ form.phone|default:'' }}" required>
+                </div>
+                <div class="uc-field">
+                    <label for="id_gender">性别</label>
+                    <select id="id_gender" name="gender">
+                        <option value="男" {% if form.gender == '男' %}selected{% endif %}>男</option>
+                        <option value="女" {% if form.gender == '女' %}selected{% endif %}>女</option>
+                        <option value="其他" {% if form.gender == '其他' %}selected{% endif %}>其他</option>
+                    </select>
                 </div>
             </div>
+        </section>
 
-            <div class="doc-card">
-                <div class="doc-card-head"><h3>执业档案</h3></div>
-                <p class="doc-head-sub doc-readonly-line">
-                    所属科室：{{ dept_name }}（由管理员维护，医生本人不可修改） · 号别：{{ expert_text }}
-                </p>
-                <div class="doc-form-grid">
-                    <div class="doc-form-group">
-                        <label>职称</label>
-                        <select class="doc-input" name="title">
-                            <option value="主任医师" {% if form.title == '主任医师' %}selected{% endif %}>主任医师</option>
-                            <option value="副主任医师" {% if form.title == '副主任医师' %}selected{% endif %}>副主任医师</option>
-                            <option value="主治医师" {% if form.title == '主治医师' %}selected{% endif %}>主治医师</option>
-                            <option value="住院医师" {% if form.title == '住院医师' %}selected{% endif %}>住院医师</option>
-                        </select>
-                    </div>
+        <section class="uc-card">
+            <h3 class="uc-card-title">执业档案</h3>
+            <div class="uc-grid">
+                <div class="uc-field">
+                    <label>所属科室（由管理员维护）</label>
+                    <input type="text" class="uc-readonly" value="{{ dept_name }}" readonly>
                 </div>
-                <div class="doc-form-group" style="margin-bottom:0;">
-                    <label>擅长简介</label>
-                    <textarea class="doc-textarea" name="skill" rows="4"
+                <div class="uc-field">
+                    <label for="id_title">职称</label>
+                    <select id="id_title" name="title">
+                        <option value="主任医师" {% if form.title == '主任医师' %}selected{% endif %}>主任医师</option>
+                        <option value="副主任医师" {% if form.title == '副主任医师' %}selected{% endif %}>副主任医师</option>
+                        <option value="主治医师" {% if form.title == '主治医师' %}selected{% endif %}>主治医师</option>
+                        <option value="住院医师" {% if form.title == '住院医师' %}selected{% endif %}>住院医师</option>
+                    </select>
+                </div>
+                <div class="uc-field">
+                    <label>门诊类型（由管理员维护）</label>
+                    <input type="text" class="uc-readonly" value="{{ expert_text }}门诊" readonly>
+                </div>
+                <div class="uc-field uc-full">
+                    <label for="id_skill">擅长方向</label>
+                    <textarea id="id_skill" name="skill"
                               placeholder="擅长的诊疗方向与常见病症">{{ form.skill|default:'' }}</textarea>
                 </div>
             </div>
-        </div>
 
-        <div class="doc-card doc-form-footer">
-            <div class="doc-form-actions" style="margin-top:0;">
-                <button class="doc-btn doc-btn-primary" type="submit">保存资料</button>
-                <a class="doc-btn doc-btn-ghost" href="{% url 'doctor:dashboard' %}">返回工作台</a>
+            <div class="uc-actions">
+                <button class="uc-btn uc-btn-primary" type="submit">保存资料</button>
+                <a class="uc-btn uc-btn-ghost" href="{% url 'doctor:dashboard' %}">返回工作台</a>
             </div>
-        </div>
+        </section>
     </form>
 
 </div>

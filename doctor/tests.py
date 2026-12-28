@@ -215,3 +215,43 @@ class DoctorWorkspaceTests(TransactionTestCase):
         resp = self.client.get(
             f'/doctor/appointments/{self.other_appt.appointment_id}/')
         self.assertEqual(resp.status_code, 404)
+
+    # ---- 个人中心 ----
+    def test_profile_get_renders_centered_layout(self):
+        resp = self.client.get('/doctor/profile/')
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'uc-shell')
+        self.assertContains(resp, '消化内科')
+        # 科室与门诊类型只读
+        self.assertContains(resp, '由管理员维护')
+        self.assertContains(resp, '专家门诊')
+
+    def test_profile_post_updates_basic_and_practice_fields(self):
+        resp = self.client.post('/doctor/profile/', {
+            'name': '陈建国',
+            'phone': '20000201',
+            'gender': '男',
+            'title': '副主任医师',
+            'skill': '反酸、慢性胃炎、幽门螺杆菌',
+        })
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn('saved=1', resp.url)
+
+        doc = Doctor.objects.get(doctor_id=201)
+        self.assertEqual(doc.title, '副主任医师')
+        self.assertEqual(doc.skill, '反酸、慢性胃炎、幽门螺杆菌')
+        self.assertEqual(doc.gender, '男')
+        # 科室/专家标记不被个人中心提交改动
+        self.assertEqual(doc.dept_id, 1)
+        self.assertEqual(doc.is_expert, 1)
+        self.assertEqual(SysUser.objects.get(user_id=201).name, '陈建国')
+
+    def test_profile_post_invalid_phone_rerenders_without_update(self):
+        resp = self.client.post('/doctor/profile/', {
+            'name': '陈建国', 'phone': '12', 'gender': '男',
+            'title': '主任医师', 'skill': 'x',
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, '8 位手机号')
+        self.assertEqual(Doctor.objects.get(doctor_id=201).title, '主任医师')
+
