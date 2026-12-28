@@ -12,7 +12,7 @@
 from datetime import datetime, time, timedelta
 from functools import wraps
 
-from django.db import IntegrityError, connection, transaction
+from django.db import IntegrityError, ProgrammingError, connection, transaction
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -808,10 +808,22 @@ def workload(request):
     for row in slot_rows:
         row['use_rate'] = _rate(row['booked_qty'], row['total_quota'])
 
-    dept_rows = _fetch(
-        'SELECT * FROM v_dept_daily_stats WHERE work_date BETWEEN %s AND %s '
-        'ORDER BY work_date DESC, dept_id LIMIT 60',
-        [date_from, date_to])
+    try:
+        dept_rows = _fetch(
+            'SELECT * FROM v_dept_daily_stats WHERE work_date BETWEEN %s AND %s '
+            'ORDER BY work_date DESC, dept_id LIMIT 60',
+            [date_from, date_to])
+    except ProgrammingError:
+        # 视图尚未按 docs/sql/create_views_stats.sql 建好时，退回等价聚合，页面不至于整页报错
+        dept_rows = _fetch(
+            'SELECT s.dept_id, dp.dept_name, s.work_date, COUNT(*) AS slot_cnt, '
+            '       SUM(s.total_quota) AS total_quota, SUM(s.booked_qty) AS booked_qty, '
+            '       SUM(s.remaining_quota) AS remaining_quota '
+            'FROM schedule_slot s JOIN department dp ON dp.dept_id = s.dept_id '
+            'WHERE s.work_date BETWEEN %s AND %s '
+            'GROUP BY s.dept_id, dp.dept_name, s.work_date '
+            'ORDER BY s.work_date DESC, s.dept_id LIMIT 60',
+            [date_from, date_to])
     for row in dept_rows:
         row['use_rate'] = _rate(row['booked_qty'], row['total_quota'])
 
