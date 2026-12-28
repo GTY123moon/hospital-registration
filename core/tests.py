@@ -179,6 +179,21 @@ class RecommendationServiceTests(SimpleTestCase):
         self.assertEqual(medical_kg.standard_symptom('烧心'), '反酸')
         self.assertIn('消化系统疾病', medical_kg.kg_path('反酸'))
 
+    def test_ent_colloquial_voice_hoarseness_maps_to_ent(self):
+        # “声音沙哑/嗓子哑”等口语说法需归一到“声音嘶哑”并锚定耳鼻咽喉科，
+        # 否则语义模型降级时医生推荐会因无科室证据而整页为空。
+        for text in ('声音沙哑', '嗓子哑', '声音哑'):
+            self.assertEqual(
+                medical_kg.extract_positive_symptoms(text), ['声音嘶哑'], text)
+        self.assertIn('耳鼻咽喉科', medical_kg.kg_path('声音嘶哑'))
+        self.assertTrue(
+            medical_kg.resolve_dept_path('声音嘶哑', '耳鼻咽喉科'))
+        # 旧科室名“耳鼻喉科”经锚点同义词也能落位
+        self.assertTrue(
+            medical_kg.resolve_dept_path('声音嘶哑', '耳鼻喉科'))
+        self.assertIsNone(
+            medical_kg.resolve_dept_path('声音嘶哑', '消化内科'))
+
 
 # ---------------------------------------------------------------------------
 # 医生—时段推荐服务测试（core.doctor_recommendation_service，实验第 8 项）
