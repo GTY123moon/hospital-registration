@@ -28,6 +28,10 @@
         <div class="form-error">{{ error }}</div>
         {% endif %}
 
+        {% if request.GET.registered %}
+        <div class="form-success">注册成功，请用刚填的工作账号和内部密钥登录。</div>
+        {% endif %}
+
         {% if role %}
         <form method="post" action="{% url 'accounts:staff_login' role %}">
         {% else %}
@@ -57,8 +61,12 @@
         </form>
         <div class="login-foot">
             <a href="{% url 'accounts:role_select' %}">返回身份选择</a>
+            {% if role == 'doctor' %}
+            &nbsp;·&nbsp;
+            <a href="{% url 'doctor:register' %}">注册医生账号</a>
+            {% endif %}
         </div>
-        <p class="login-tip">演示内部密钥：demo123456（账号由后台统一开通，不可自助注册）</p>
+        <p class="login-tip">演示内部密钥：demo123456。医生可自助注册；管理员账号仍由后台统一开通。</p>
     </div>
 </div>
 <script type="module" src="{% static 'js/micro_slats_bg.js' %}"></script>

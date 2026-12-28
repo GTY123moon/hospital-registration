@@ -1,0 +1,129 @@
+{% extends 'adminpanel/base.html' %}
+{% load static %}
+
+{% block title %}{% if mode == 'create' %}新增排班{% else %}编辑排班{% endif %} · 管理员工作台{% endblock %}
+{% block crumb %}号源管理 / {% if mode == 'create' %}新增排班{% else %}编辑排班{% endif %}{% endblock %}
+{% block tab %}号源{% endblock %}
+
+{% block main %}
+<div class="topbar">
+    <div>
+        <h2>{% if mode == 'create' %}新增排班{% else %}编辑排班 #{{ slot.slot_id }}{% endif %}</h2>
+        <span class="user-info">
+            {% if mode == 'create' %}
+            选择医师后，科室和号别会自动带出。
+            {% else %}
+            出诊日期 {{ slot.work_date|date:"Y-m-d" }} · 已约 {{ booked_qty }} · 剩余 {{ remaining_quota }}
+            {% endif %}
+        </span>
+    </div>
+    <a class="btn-secondary" href="{% url 'adminpanel:schedule_list' %}">返回号源列表</a>
+</div>
+
+{% if errors %}
+<div class="form-error">
+    {% for e in errors %}<div>{{ e }}</div>{% endfor %}
+</div>
+{% endif %}
+
+{% if mode == 'edit' and not editable %}
+<div class="form-error">
+    该号源出诊日期已过，只能查看。需要调整请另建一个日期的号源。
+</div>
+{% endif %}
+
+<div class="card">
+    <form method="post" action="" id="slot-form">
+        {% csrf_token %}
+        <div class="form-row">
+            <div class="form-group">
+                <label>所属科室（决定可选医师）</label>
+                <select name="dept_id" id="dept-select">
+                    <option value="">全部科室</option>
+                    {% for d in departments %}
+                    <option value="{{ d.dept_id }}" {% if form.dept_id == d.dept_id|stringformat:'s' %}selected{% endif %}>{{ d.dept_name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label>出诊医师</label>
+                <select name="doctor_id" id="doctor-select" required>
+                    <option value="">请选择医师</option>
+                    {% for doc in doctors %}
+                    <option value="{{ doc.doctor_id }}" data-dept="{{ doc.dept_id }}"
+                            {% if form.doctor_id == doc.doctor_id|stringformat:'s' %}selected{% endif %}>
+                        {{ doc.name }}（{{ doc.dept_name }}·{{ doc.title }}·{{ doc.reg_type }}）
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label>出诊日期</label>
+                <input type="date" name="work_date" value="{{ form.work_date }}" required>
+                <span class="user-info">今天及以前的号源只用于现场挂号，不会出现在患者端可预约列表</span>
+            </div>
+            <div class="form-group">
+                <label>时段</label>
+                <select name="period" required>
+                    {% for p in periods %}
+                    <option value="{{ p }}" {% if form.period == p %}selected{% endif %}>{{ p }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label>号别（由医师档案带出，只读）</label>
+                <input type="text" value="{% if reg_type_hint %}{{ reg_type_hint }}{% else %}选择医师后自动带出{% endif %}" disabled>
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label>总号源{% if mode == 'edit' %}（不得小于已占用 {{ booked_qty }}）{% endif %}</label>
+                <input type="number" name="total_quota" value="{{ form.total_quota }}" min="1" max="200" step="1" required>
+            </div>
+            <div class="form-group">
+                <label>挂号费（元）</label>
+                <input type="number" name="fee" value="{{ form.fee }}" min="0" max="9999.99" step="0.01" required>
+            </div>
+        </div>
+
+        <div class="form-actions">
+            {% if editable %}
+            <button class="btn-primary" type="submit">{% if mode == 'create' %}保存并生成号源{% else %}保存修改{% endif %}</button>
+            {% else %}
+            <button class="btn-primary btn-disabled" type="button" disabled>过期号源不可保存</button>
+            {% endif %}
+            <a class="btn-secondary" href="{% url 'adminpanel:schedule_list' %}">取消</a>
+        </div>
+    </form>
+</div>
+
+<script>
+    // 科室联动：选科室后只保留该科室医师；编辑页保留已有选择
+    (function () {
+        var dept = document.getElementById('dept-select');
+        var doctor = document.getElementById('doctor-select');
+        if (!dept || !doctor) { return; }
+        var all = Array.prototype.slice.call(doctor.querySelectorAll('option'));
+        function sync(keepValue) {
+            var want = dept.value;
+            var current = keepValue || doctor.value;
+            all.forEach(function (opt) {
+                if (!opt.value) { return; }
+                var show = !want || opt.getAttribute('data-dept') === want;
+                opt.hidden = !show;
+                opt.disabled = !show;
+            });
+            var picked = doctor.querySelector('option[value="' + current + '"]');
+            if (picked && !picked.disabled) {
+                doctor.value = current;
+            } else {
+                doctor.value = '';
+            }
+        }
+        dept.addEventListener('change', function () { sync(''); });
+        sync(doctor.value);
+    })();
+</script>
+{% endblock %}

@@ -1,0 +1,149 @@
+{% extends 'doctor/base.html' %}
+{% load static %}
+
+{% block title %}接诊详情 · {{ patient_name }}{% endblock %}
+{% block menu_workbench_active %}active{% endblock %}
+{% block crumb %}接诊详情{% endblock %}
+{% block tab %}接诊台{% endblock %}
+
+{% block main %}
+<div class="topbar">
+    <div>
+        <h2>{{ patient_name }} <span class="badge {{ appt_badge }}">{{ appt.status }}</span></h2>
+        <span class="user-info">
+            {{ appt.order_no }} · {{ dept_name }} · {{ appt.visit_date }} {{ appt.period }}
+            （{{ appt.reg_type }}）· 序号 {{ appt.queue_no|default:'—' }} · 挂号费 {{ appt.fee }}
+        </span>
+    </div>
+    <a class="btn-secondary btn-sm" href="{% url 'doctor:dashboard' %}">返回工作台</a>
+</div>
+
+{% if saved %}
+<div class="modal-mask" id="reviewDoneMask">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="reviewDoneTitle">
+        <a class="modal-close" href="{% url 'doctor:dashboard' %}" aria-label="关闭">×</a>
+        <div class="modal-icon">✓</div>
+        <h3 id="reviewDoneTitle">复核结论已提交</h3>
+        <p class="modal-text">
+            {% if saved_result %}
+            本次结论：<span class="badge {{ saved_result_badge }}">{{ saved_result }}</span><br>
+            {% endif %}
+            {% if saved_comment %}复核意见已留痕，{% endif %}提交记录已写入操作日志。
+        </p>
+        <p class="modal-tip">需要再次修改时，回到本页重新提交会覆盖上一次结论。</p>
+        <div class="modal-actions">
+            <a class="btn-primary" href="{% url 'doctor:dashboard' %}">关闭并返回工作台</a>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<div class="card">
+    <h3>患者档案</h3>
+    {% if patient %}
+    <div class="info-row">
+        <span>姓名：{{ patient_name }}</span>
+        <span>性别：{{ patient.gender|default:'—' }}</span>
+        <span>年龄：{% if patient.age is not None %}{{ patient.age }} 岁{% else %}—{% endif %}</span>
+        <span>病历号：{{ patient.medical_no }}</span>
+    </div>
+    <div class="info-row">
+        <span>过敏史：{{ patient.allergy|default:'否认' }}</span>
+        <span>既往病史：{{ patient.medical_history|default:'无特殊' }}</span>
+        <span>联系地址：{{ patient.address|default:'—' }}</span>
+    </div>
+    {% else %}
+    <p class="empty-tip">该患者缺少档案信息，请提醒患者补全个人档案后再接诊。</p>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h3>AI 预问诊摘要
+        {% if pre %}<span class="badge {{ risk_badge }}">{{ pre.risk_level }}</span>{% endif %}
+    </h3>
+    {% if pre %}
+    <div class="info-row">
+        <span>AI 推荐科室：{{ pre.matched_dept|default:'—' }}</span>
+        <span>生成时间：{{ pre_time|default:'—' }}</span>
+        <span>当前复核结论：{{ pre.review_result|default:'待复核' }}</span>
+    </div>
+
+    <p class="user-info">主诉</p>
+    <p class="pre-wrap">{{ pre.chief_complaint|default:'—' }}</p>
+
+    <p class="user-info">现病史</p>
+    <p class="pre-wrap">{{ pre.present_illness|default:'—' }}</p>
+
+    <p class="user-info">过敏史 / 既往史</p>
+    <p class="pre-wrap">{{ pre.allergy_history|default:'—' }} ／ {{ pre.past_history|default:'—' }}</p>
+
+    <p class="user-info">AI 摘要（仅供参考，不构成诊断结论）</p>
+    <p class="pre-wrap">{{ pre.ai_summary|default:'—' }}</p>
+
+    {% if pre.structured_report %}
+    <p class="user-info">结构化预问诊报告</p>
+    <p class="pre-wrap">{{ pre.structured_report }}</p>
+    {% endif %}
+    {% else %}
+    <p class="empty-tip">该预约还没有预问诊记录，患者端未提交预问诊时无可复核内容。</p>
+    {% endif %}
+</div>
+
+{% if pre %}
+<div class="card">
+    <h3>AI 复核建议</h3>
+    {% if ai_suggest %}
+    <div class="ai-suggest">
+        <div class="ai-suggest-head">AI 建议：{{ ai_suggest.recommended }}（{{ ai_provider }}）</div>
+        <div class="ai-suggest-body">
+            <p>理由：{{ ai_suggest.reason|default:'—' }}</p>
+            <p>建议摘要：{{ ai_suggest.refined_summary|default:'—' }}</p>
+            <p>建议分级：{{ ai_suggest.suggested_level|default:'—' }}</p>
+        </div>
+    </div>
+    {% elif ai_note %}
+    <p class="empty-tip">{{ ai_note }}</p>
+    {% else %}
+    <p class="empty-tip">需要参考意见时可以点下面的按钮向 AI 要一条；AI 只给参考，结论由你判断。</p>
+    {% endif %}
+    <div class="action-row">
+        <a class="btn-secondary btn-sm" href="?ai=1">获取 AI 复核建议</a>
+    </div>
+</div>
+
+<div class="card">
+    <h3>我的复核结论</h3>
+    {% if pre.review_result %}
+    <div class="review-locked">
+        <p>已复核：<span class="badge badge-green">{{ pre.review_result }}</span></p>
+        <p class="empty-tip">{{ pre.review_comment|default:'未填写复核意见' }}</p>
+        <p class="empty-tip">如需修改结论，重新提交会覆盖上一次，每次提交都会写一条操作日志。</p>
+    </div>
+    {% else %}
+    <p class="empty-tip">尚未复核。AI 摘要只作参考，采纳、修正与否决都由你判断。</p>
+    {% endif %}
+
+    <form method="post" action="{% url 'doctor:appointment_review' appt.appointment_id %}">
+        {% csrf_token %}
+        <div class="review-options">
+            {% for c in review_choices %}
+            <label class="review-option">
+                <input type="radio" name="review_result" value="{{ c }}"
+                       {% if pre.review_result == c %}checked{% endif %}>
+                <span>{{ c }}</span>
+            </label>
+            {% endfor %}
+        </div>
+        <div class="form-group">
+            <label>复核意见（选择「已修正」或「已否决」时必填）</label>
+            <textarea class="form-textarea" name="review_comment" rows="3"
+                      placeholder="例如：摘要与主诉一致，采纳；或：现病史遗漏呕血量，需修正">{{ pre.review_comment|default:'' }}</textarea>
+        </div>
+        <div class="form-actions">
+            <button class="btn-primary" type="submit">提交复核结论</button>
+            <a class="btn-secondary" href="{% url 'doctor:dashboard' %}">返回工作台</a>
+        </div>
+    </form>
+</div>
+{% endif %}
+{% endblock %}

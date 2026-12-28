@@ -1,0 +1,99 @@
+{% extends 'adminpanel/base.html' %}
+{% load static %}
+
+{% block title %}预约单管理 · 管理员工作台{% endblock %}
+{% block crumb %}预约单管理{% endblock %}
+{% block tab %}预约{% endblock %}
+
+{% block main %}
+<div class="topbar">
+    <div>
+        <h2>预约单管理</h2>
+        <span class="user-info">
+            当前筛选 {{ total }} 条 · 挂号费合计 ￥{{ sum_fee }}
+            {% if total > 300 %}（列表最多显示 300 条，请用筛选收窄）{% endif %}
+        </span>
+    </div>
+    <div class="head-actions">
+        <a class="btn-secondary" href="{% url 'adminpanel:schedule_list' %}">去号源管理</a>
+    </div>
+</div>
+
+{% if by_status %}
+<div class="card">
+    <div class="info-row">
+        {% for s, c in status_counts %}
+        <span>{{ s }}：<strong>{{ c }}</strong></span>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+{% if bad_date %}<div class="form-error">日期格式不正确，已忽略该日期条件。</div>{% endif %}
+
+<div class="card">
+    <form class="form-inline" method="get" action="" autocomplete="off">
+        <input type="text" name="q" value="{{ filter.q }}" placeholder="单号 / 病历号 / 患者姓名" autocomplete="off">
+        <select name="dept_id">
+            <option value="">全部科室</option>
+            {% for d in departments %}
+            <option value="{{ d.dept_id }}" {% if filter.dept_id == d.dept_id|stringformat:'s' %}selected{% endif %}>{{ d.dept_name }}</option>
+            {% endfor %}
+        </select>
+        <select name="doctor_id">
+            <option value="">全部医师</option>
+            {% for doc in doctors %}
+            <option value="{{ doc.doctor_id }}" {% if filter.doctor_id == doc.doctor_id|stringformat:'s' %}selected{% endif %}>{{ doc.name }}</option>
+            {% endfor %}
+        </select>
+        <select name="status">
+            <option value="">全部状态</option>
+            {% for s in status_list %}
+            <option value="{{ s }}" {% if filter.status == s %}selected{% endif %}>{{ s }}</option>
+            {% endfor %}
+        </select>
+        {% include 'adminpanel/_date_range.html' with name_from='date_from' name_to='date_to' value_from=filter.date_from value_to=filter.date_to empty_from='起始日期' empty_to='结束日期' %}
+        <button class="btn-primary" type="submit">查询</button>
+        <a class="btn-secondary" href="{% url 'adminpanel:appointment_list' %}">重置</a>
+    </form>
+
+    {% if rows %}
+    <table class="presc-table">
+        <thead>
+            <tr>
+                <th>单号</th><th>患者</th><th>科室 / 医师</th><th>就诊日期</th><th>时段</th>
+                <th>号别</th><th class="align-right">序号</th><th class="align-right">挂号费</th>
+                <th>状态</th><th>下单时间</th><th>操作</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in rows %}
+            <tr>
+                <td><a class="link-btn" href="{% url 'adminpanel:appointment_detail' r.appointment_id %}" title="{{ r.order_no }}">{{ r.order_short }}</a></td>
+                <td>{{ r.patient_name }}</td>
+                <td>{{ r.dept_name }} / {{ r.doctor_name }}</td>
+                <td>{{ r.visit_text }}</td>
+                <td>{{ r.period }}</td>
+                <td>{{ r.reg_type }}</td>
+                <td class="align-right">{{ r.queue_no|default:"—" }}</td>
+                <td class="align-right">￥{{ r.fee }}</td>
+                <td><span class="badge {{ r.status_badge }}">{{ r.status }}</span></td>
+                <td>{{ r.created_text }}</td>
+                <td>
+                    <a class="link-btn" href="{% url 'adminpanel:appointment_detail' r.appointment_id %}">详情</a>
+                    {% if r.operable %}
+                    <a class="link-btn" href="{% url 'adminpanel:appointment_change' r.appointment_id %}">改约</a>
+                    <a class="link-btn" href="{% url 'adminpanel:appointment_cancel' r.appointment_id %}">取消</a>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="empty-tip">
+        {% if has_filter %}没有符合条件的预约单，试试放宽筛选条件。{% else %}还没有任何预约单。患者端完成一次挂号后，这里会出现记录。{% endif %}
+    </p>
+    {% endif %}
+</div>
+{% endblock %}

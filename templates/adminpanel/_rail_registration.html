@@ -1,0 +1,15 @@
+{% comment %}
+成员3 新增的侧边栏入口：号源 / 预约。
+放在独立 partial 里，base.html 只加一行 include，这样成员4 再加自己的入口时
+改的是自己那份 partial，不会在同一段 HTML 上冲突。
+{% endcomment %}
+<a class="his-rail-item {% if active == 'schedule' %}active{% endif %}"
+   href="{% url 'adminpanel:schedule_list' %}">
+    <span class="rail-icon">📅</span>
+    <span class="rail-label">号源</span>
+</a>
+<a class="his-rail-item {% if active == 'appointment' %}active{% endif %}"
+   href="{% url 'adminpanel:appointment_list' %}">
+    <span class="rail-icon">🧾</span>
+    <span class="rail-label">预约</span>
+</a>

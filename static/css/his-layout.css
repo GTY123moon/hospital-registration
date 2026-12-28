@@ -6,17 +6,21 @@
 .his-shell {
     display: flex;
     min-height: 100vh;
+    /* 竖栏改为固定定位后不再占文档流，由外壳左侧留白补回 68px 栏宽 */
+    padding-left: 68px;
+    box-sizing: border-box;
     background: var(--shell-bg);
 }
 
-/* ===== 最左：深蓝灰图标竖栏（滚动时固定不跟随，仅右侧内容区滚动） ===== */
+/* ===== 最左：深蓝灰图标竖栏（固定在视口，始终从顶部贯通到底部） ===== */
 .his-rail {
     width: 68px;
     flex-shrink: 0;
-    position: sticky;
+    position: fixed;
     top: 0;
+    left: 0;
     height: 100vh;
-    align-self: flex-start;
+    z-index: 60;
     overflow-y: auto;
     background: linear-gradient(180deg, var(--rail) 0%, var(--rail-deep) 100%);
     display: flex;
@@ -260,6 +264,9 @@
 
 /* ===== 响应式：窄屏收起竖栏文字 ===== */
 @media (max-width: 768px) {
+    .his-shell {
+        padding-left: 56px;
+    }
     .his-rail {
         width: 56px;
     }

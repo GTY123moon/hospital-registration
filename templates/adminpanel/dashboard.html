@@ -12,24 +12,35 @@
         <h2>您好，{{ staff_name }}</h2>
         <span class="user-info">今天是 {% now "Y年n月j日" %}，后台账号：{{ staff_account }}</span>
     </div>
+    <div class="head-actions">
+        <a class="btn-secondary" href="{% url 'adminpanel:schedule_list' %}">号源管理</a>
+        <a class="btn-secondary" href="{% url 'adminpanel:appointment_list' %}">预约单管理</a>
+    </div>
 </div>
 
-<div class="stat-grid">
-    <div class="stat-card">
-        <div class="stat-num">{{ doctor_total }}</div>
-        <div class="stat-label">医生总数</div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-num">{{ patient_total }}</div>
-        <div class="stat-label">患者总数</div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-num">{{ dept_total }}</div>
-        <div class="stat-label">科室总数</div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-num">{{ today_log }}</div>
-        <div class="stat-label">今日操作日志</div>
+<div class="card">
+    <h3>工作概览</h3>
+    <div class="metric-bar">
+        <div class="metric-item">
+            <div class="metric-num">{{ today_slot }}</div>
+            <div class="metric-label">今日号源</div>
+            <div class="metric-sub">其中可约 {{ today_slot_open }} 个时段</div>
+        </div>
+        <div class="metric-item">
+            <div class="metric-num">{{ today_appt }}</div>
+            <div class="metric-label">今日预约单</div>
+            <div class="metric-sub">已取号 {{ today_picked }} 人</div>
+        </div>
+        <div class="metric-item">
+            <div class="metric-num">{{ doctor_total }}</div>
+            <div class="metric-label">医生总数</div>
+            <div class="metric-sub">已开通账号的在岗医师</div>
+        </div>
+        <div class="metric-item">
+            <div class="metric-num">{{ patient_total }}</div>
+            <div class="metric-label">患者总数</div>
+            <div class="metric-sub">已建立健康档案</div>
+        </div>
     </div>
 </div>
 
