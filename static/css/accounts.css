@@ -507,6 +507,16 @@ body:has(.login-wrap) .footer {
     text-decoration: underline;
 }
 
+/* 表格里用 <button> 模拟文字链接时，去掉浏览器默认按钮外观 */
+button.link-btn {
+    border: none;
+    background: none;
+    padding: 0;
+    font-family: inherit;
+    line-height: inherit;
+    cursor: pointer;
+}
+
 .link-danger {
     color: var(--red);
     font-size: 13px;
@@ -1700,4 +1710,54 @@ body:has(.login-wrap) .footer {
 .role-select-card .role-card::after {
     right: 12px;
     font-size: 16px;
+}
+
+/* ===== 概览指标条（成员3：替代原 4 张 stat-card，改为一张卡片内横向四格） ===== */
+/* 目的：4 个指标不再按 3 列排成 3+1 断行；数字放大到 30px，标签 14px，格间细竖线分隔 */
+.metric-bar {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.metric-item {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 2px 22px;
+    border-left: 1px solid var(--border);
+}
+
+.metric-item:first-child {
+    border-left: none;
+    padding-left: 2px;
+}
+
+.metric-num {
+    font-size: 30px;
+    font-weight: 700;
+    line-height: 1.15;
+    color: var(--primary);
+    font-variant-numeric: tabular-nums;
+}
+
+.metric-label {
+    font-size: 14px;
+    color: var(--text-2);
+}
+
+.metric-sub {
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+@media (max-width: 900px) {
+    .metric-bar {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        row-gap: 20px;
+    }
+
+    .metric-item {
+        border-left: none;
+        padding: 0;
+    }
 }

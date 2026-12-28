@@ -15,7 +15,8 @@ from django.utils.dateparse import parse_date
 
 from core.log_service import write_log
 from core.models import (
-    Admin, Department, Doctor, OperationLog, Patient, SysUser,
+    Admin, Appointment, Department, Doctor, OperationLog, Patient,
+    ScheduleSlot, SysUser,
 )
 
 ROLE_ADMIN, ROLE_PATIENT, ROLE_DOCTOR = 0, 1, 2
@@ -103,19 +104,23 @@ def _department_options():
 def dashboard(request):
     today = timezone.localdate()
     day_start, day_end = _day_range(today)
-    logs = list(OperationLog.objects.order_by('-log_id')[:8])
+    logs = list(OperationLog.objects.order_by('-created_at', '-log_id')[:8])
     log_names = _names({l.operator_id for l in logs})
     for l in logs:
         l.operator_name = log_names.get(l.operator_id, '未知')
         l.time_text = _fmt_show(l.created_at)
 
+    today_slots = ScheduleSlot.objects.filter(work_date=today)
+    today_appts = Appointment.objects.filter(visit_date=today).exclude(status='已取消')
+
     ctx = _common(request, 'home')
     ctx.update({
         'doctor_total': Doctor.objects.count(),
         'patient_total': Patient.objects.count(),
-        'dept_total': Department.objects.count(),
-        'today_log': OperationLog.objects.filter(
-            created_at__gte=day_start, created_at__lt=day_end).count(),
+        'today_slot': today_slots.count(),
+        'today_slot_open': today_slots.filter(status=1, remaining_quota__gt=0).count(),
+        'today_appt': today_appts.count(),
+        'today_picked': today_appts.filter(status='已取号').count(),
         'recent_logs': logs,
     })
     return render(request, 'adminpanel/dashboard.html', ctx)

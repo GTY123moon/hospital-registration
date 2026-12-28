@@ -1,0 +1,69 @@
+{% extends 'adminpanel/base.html' %}
+{% load static %}
+
+{% block title %}停诊确认 · 管理员工作台{% endblock %}
+{% block crumb %}号源管理 / 停诊确认{% endblock %}
+{% block tab %}号源{% endblock %}
+
+{% block main %}
+<div class="topbar">
+    <div>
+        <h2>停诊确认：{{ dept_name }} · {{ doctor_name }}</h2>
+        <span class="user-info">{{ date_text }} {{ slot.period }}（{{ slot.reg_type }}）· 总号源 {{ slot.total_quota }} · 已约 {{ slot.booked_qty }} · 剩余 {{ slot.remaining_quota }}</span>
+    </div>
+    <a class="btn-secondary" href="{% url 'adminpanel:schedule_list' %}">返回号源列表</a>
+</div>
+
+{% if slot.status == 0 %}
+<div class="form-error">该号源已经是停诊状态。</div>
+{% endif %}
+
+<div class="card">
+    <h3>停诊后会怎样</h3>
+    <p class="empty-tip">
+        该时段不再放出新号，也不会出现在患者端和推荐的号源里。号源记录保留，已生成的预约单不受影响。
+    </p>
+</div>
+
+<div class="card">
+    <h3>受影响的预约单：{{ affected_count }} 条</h3>
+    {% if affected_count %}
+    <p class="form-error">
+        这 {{ affected_count }} 位患者的预约仍然有效。停诊后请人工通知他们改约或退号，本页不会自动取消预约。
+    </p>
+    <table class="presc-table">
+        <thead>
+            <tr><th>单号</th><th>患者</th><th>排队序号</th><th>状态</th><th>操作</th></tr>
+        </thead>
+        <tbody>
+            {% for a in affected %}
+            <tr>
+                <td>{{ a.order_no }}</td>
+                <td>{{ a.patient_name }}</td>
+                <td>{{ a.queue_no|default:"—" }}</td>
+                <td>{{ a.status }}</td>
+                <td><a class="link-btn" href="{% url 'adminpanel:appointment_detail' a.appointment_id %}">查看预约单</a></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% if affected_count > affected|length %}
+    <p class="empty-tip">仅列出前 {{ affected|length }} 条，其余请到预约单管理里按该号源筛选查看。</p>
+    {% endif %}
+    {% else %}
+    <p class="empty-tip">该时段目前没有「预约 / 已取号」的预约单，停诊不会影响任何患者。</p>
+    {% endif %}
+</div>
+
+<form method="post" action="">
+    {% csrf_token %}
+    <div class="form-actions">
+        {% if slot.status == 1 %}
+        <button class="btn-danger" type="submit">确认停诊（不删除预约单）</button>
+        {% else %}
+        <button class="btn-primary btn-disabled" type="button" disabled>已是停诊状态</button>
+        {% endif %}
+        <a class="btn-secondary" href="{% url 'adminpanel:schedule_list' %}">取消</a>
+    </div>
+</form>
+{% endblock %}

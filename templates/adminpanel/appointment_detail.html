@@ -1,0 +1,90 @@
+{% extends 'adminpanel/base.html' %}
+{% load static %}
+
+{% block title %}预约单详情 · 管理员工作台{% endblock %}
+{% block crumb %}预约单管理 / 预约单详情{% endblock %}
+{% block tab %}预约{% endblock %}
+
+{% block main %}
+<div class="topbar">
+    <div>
+        <h2>预约单 {{ appt.order_no }}</h2>
+        <span class="user-info">
+            下单时间 {{ created_text }}
+            {% if cancel_text %} · 取消时间 {{ cancel_text }}{% endif %}
+        </span>
+    </div>
+    <div class="head-actions">
+        {% if operable %}
+        <a class="btn-secondary" href="{% url 'adminpanel:appointment_change' appt.appointment_id %}">代改约</a>
+        <a class="btn-secondary" href="{% url 'adminpanel:appointment_cancel' appt.appointment_id %}">代取消</a>
+        {% endif %}
+        <a class="btn-secondary" href="{% url 'adminpanel:appointment_list' %}">返回列表</a>
+    </div>
+</div>
+
+<div class="card">
+    <h3>预约信息 <span class="badge {{ status_badge }}">{{ appt.status }}</span></h3>
+    <table class="presc-table">
+        <tbody>
+            <tr><th>预约单号</th><td>{{ appt.order_no }}</td><th>预约单ID</th><td>#{{ appt.appointment_id }}</td></tr>
+            <tr><th>科室</th><td>{{ dept_name }}</td><th>医师</th><td>{{ doctor_name }}（{{ doctor_title }}）</td></tr>
+            <tr><th>就诊日期</th><td>{{ visit_text }}</td><th>时段</th><td>{{ appt.period }}</td></tr>
+            <tr><th>号别</th><td>{{ appt.reg_type }}</td><th>排队序号</th><td>{{ appt.queue_no|default:"—" }}</td></tr>
+            <tr><th>挂号费</th><td>￥{{ appt.fee }}</td><th>状态</th><td>{{ appt.status }}</td></tr>
+            <tr><th>下单时间</th><td>{{ created_text }}</td><th>取消时间</th><td>{{ cancel_text|default:"—" }}</td></tr>
+        </tbody>
+    </table>
+</div>
+
+<div class="card">
+    <h3>号源快照</h3>
+    <table class="presc-table">
+        <tbody>
+            <tr><th>号源编号</th><td>#{{ slot.slot_id }}</td><th>号源状态</th><td>{% if slot.status == 1 %}可约{% else %}停诊{% endif %}</td></tr>
+            <tr><th>总号源</th><td>{{ slot.total_quota }}</td><th>已约 / 剩余</th><td>{{ slot.booked_qty }} / {{ slot.remaining_quota }}</td></tr>
+            <tr><th>号源出诊日期</th><td>{{ slot.work_date|date:"Y-m-d" }}</td><th>号源时段</th><td>{{ slot.period }}</td></tr>
+        </tbody>
+    </table>
+    <p class="empty-tip">
+        预约单上的日期、时段、号别和挂号费是下单时的记录。号源后来停诊或调整过号量，两张表会不一样，以预约单为患者凭证。
+    </p>
+</div>
+
+<div class="card">
+    <h3>患者档案</h3>
+    {% if patient %}
+    <table class="presc-table">
+        <tbody>
+            <tr><th>姓名</th><td>{{ patient_name }}</td><th>病历号</th><td>{{ patient.medical_no }}</td></tr>
+            <tr><th>性别 / 年龄</th><td>{{ patient.gender|default:"—" }} / {{ patient.age|default:"—" }}</td><th>过敏史</th><td>{{ patient.allergy|default:"—" }}</td></tr>
+            <tr><th>既往病史</th><td>{{ patient.medical_history|default:"—" }}</td><th>联系地址</th><td>{{ patient.address|default:"—" }}</td></tr>
+        </tbody>
+    </table>
+    {% else %}
+    <p class="empty-tip">未找到患者档案（patient 表无对应记录），请核对患者端注册流程。</p>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h3>相关操作日志</h3>
+    {% if logs %}
+    <table class="presc-table">
+        <thead><tr><th>日志号</th><th>操作人</th><th>类型</th><th>动作</th><th>时间</th></tr></thead>
+        <tbody>
+            {% for l in logs %}
+            <tr>
+                <td>#{{ l.log_id }}</td>
+                <td>{{ l.operator_name }}</td>
+                <td>{{ l.operator_type }}</td>
+                <td>{{ l.action }}</td>
+                <td>{{ l.time_text }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="empty-tip">该预约单暂无操作记录。</p>
+    {% endif %}
+</div>
+{% endblock %}

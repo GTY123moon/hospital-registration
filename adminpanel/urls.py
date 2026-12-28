@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import appointment_views, schedule_views, views
 
 app_name = 'adminpanel'
 
@@ -17,4 +17,20 @@ urlpatterns = [
     path('accounts/add/', views.account_form, name='account_add'),
     path('accounts/<int:user_id>/edit/', views.account_edit, name='account_edit'),
     path('accounts/<int:user_id>/toggle/', views.account_toggle, name='account_toggle'),
+
+    # 号源（排班）管理 —— 成员3，视图在 adminpanel/schedule_views.py
+    path('schedule/', schedule_views.schedule_list, name='schedule_list'),
+    path('schedule/add/', schedule_views.schedule_create, name='schedule_add'),
+    path('schedule/<int:slot_id>/edit/', schedule_views.schedule_edit, name='schedule_edit'),
+    path('schedule/<int:slot_id>/stop/', schedule_views.schedule_stop, name='schedule_stop'),
+    path('schedule/<int:slot_id>/resume/', schedule_views.schedule_resume, name='schedule_resume'),
+
+    # 预约单管理 —— 成员3，视图在 adminpanel/appointment_views.py
+    path('appointments/', appointment_views.appointment_list, name='appointment_list'),
+    path('appointments/<int:appointment_id>/',
+         appointment_views.appointment_detail, name='appointment_detail'),
+    path('appointments/<int:appointment_id>/cancel/',
+         appointment_views.appointment_action, {'mode': 'cancel'}, name='appointment_cancel'),
+    path('appointments/<int:appointment_id>/change/',
+         appointment_views.appointment_action, {'mode': 'change'}, name='appointment_change'),
 ]
