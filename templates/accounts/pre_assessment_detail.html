@@ -1,4 +1,5 @@
 {% extends 'accounts/base.html' %}
+{% load static %}
 
 {% block title %}预问诊报告 · 门诊预约挂号系统{% endblock %}
 {% block menu_appointments_active %}active{% endblock %}
@@ -7,102 +8,176 @@
 
 {% block main %}
 <style>
-    .pre-card { max-width: 860px; margin: 24px auto; background: #fff;
-        border: 1px solid #e2e8f0; border-radius: 12px; padding: 28px; }
-    .report-meta { color: #475569; line-height: 1.9; font-size: 14px; }
-    .report-row { display: grid; grid-template-columns: 120px 1fr; gap: 12px;
-        padding: 14px 0; border-bottom: 1px solid #eef2f6; line-height: 1.8; }
-    .report-row .k { color: #64748b; font-size: 14px; }
-    .report-row .v { color: #173b50; font-size: 14px; }
-    .report-summary { background: #f6f9fc; border-radius: 10px; padding: 16px;
-        margin-top: 16px; line-height: 1.8; color: #173b50; }
-    .state-badge { display: inline-block; padding: 5px 12px; border-radius: 5px;
-        font-size: 13px; }
-    .state-pending { background: #fff8e8; color: #92702c; }
-    .state-accept { background: #e6f6ed; color: #16805d; }
-    .state-fix { background: #eef4f8; color: #527187; }
-    .state-reject { background: #f1f5f9; color: #64748b; }
-    .source-tip { color: #64748b; font-size: 13px; margin-top: 10px; }
-    .disclaimer { margin-top: 22px; color: #94a3b8; font-size: 12px; line-height: 1.7; }
-    .empty-tip { color: #64748b; padding: 16px 4px; }
+    /* 与医生端接诊详情保持同一套信息架构与宽度 */
+    .pa-wrap { max-width: 1440px; width: 100%; margin: 0; }
+    .pa-head { display: flex; align-items: flex-start; justify-content: space-between;
+        gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+    .pa-head h2 { margin: 0 0 6px; font-size: 23px; color: #243447;
+        display: flex; align-items: center; gap: 10px; }
+    .pa-sub { font-size: 13px; color: #64748b; line-height: 1.7; }
+
+    .pa-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px;
+        padding: 18px 20px; margin-bottom: 16px; }
+    .pa-card-head { display: flex; align-items: center; justify-content: space-between;
+        gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+    .pa-card-head h3 { margin: 0; font-size: 16.5px; color: #243447; }
+
+    .pa-badge { display: inline-block; padding: 3px 11px; border-radius: 999px;
+        font-size: 12.5px; font-weight: 500; line-height: 1.6; white-space: nowrap; }
+    .pa-risk-high { background: #fdecec; color: #c0392b; }
+    .pa-risk-mid { background: #e7f4f9; color: #126f93; }
+    .pa-risk-none { background: #eef2f6; color: #64748b; }
+    .pa-state-pending { background: #fff4e0; color: #b06f0a; }
+    .pa-state-accept { background: #e6f6ed; color: #16805d; }
+    .pa-state-fix { background: #e7f4f9; color: #126f93; }
+    .pa-state-reject { background: #eef2f6; color: #64748b; }
+
+    .pa-raw-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .pa-raw-item { background: #f8fafc; border: 1px solid #eef2f6; border-radius: 8px;
+        padding: 12px 14px; }
+    .pa-label { margin: 0 0 6px; font-size: 12.5px; font-weight: 600; color: #475569; }
+    .pa-text { margin: 0; font-size: 13.5px; color: #334155; line-height: 1.75;
+        white-space: pre-wrap; word-break: break-word; }
+
+    .pa-ai-card { background: #f2f9fd; border-color: #d3e9f4; }
+    .pa-ai-notice { margin: 0 0 12px; padding: 8px 12px; border-radius: 7px;
+        background: #e1f1f8; color: #2b6a86; font-size: 12.5px; }
+    .pa-ai-meta { margin: 10px 0 0; font-size: 12.5px; color: #5b7a8c; }
+
+    .pa-review-current { background: #f8fafc; border: 1px solid #eef2f6; border-radius: 8px;
+        padding: 12px 14px; }
+    .pa-review-current .pa-text { margin-top: 8px; }
+
+    .pa-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
+    .pa-disclaimer { color: #94a3b8; font-size: 12.5px; line-height: 1.7; margin: 4px 2px 0; }
+    .pa-empty { color: #64748b; padding: 8px 2px; font-size: 14px; }
+
+    @media (max-width: 900px) { .pa-raw-grid { grid-template-columns: 1fr; } }
 </style>
 
-<div class="pre-card">
-    <h2>预问诊报告</h2>
-    <div class="report-meta">
-        就诊科室：{{ appointment.dept.dept_name }} ｜ 接诊医生：{{ doctor_name }}<br>
-        就诊日期：{{ appointment.visit_date|date:"Y-m-d" }} ｜ 时段：{{ appointment.period|period_label }}
+<div class="pa-wrap">
+
+    <div class="pa-head">
+        <div>
+            <h2>
+                预问诊报告
+                {% if report %}
+                    {% if report.risk_level == '高危' %}
+                    <span class="pa-badge pa-risk-high">高危提示</span>
+                    {% elif report.risk_level == '中低危' %}
+                    <span class="pa-badge pa-risk-mid">中低危</span>
+                    {% elif report.risk_level %}
+                    <span class="pa-badge pa-risk-none">{{ report.risk_level }}</span>
+                    {% endif %}
+                {% endif %}
+            </h2>
+            <div class="pa-sub">
+                {{ appointment.dept.dept_name }} ｜ 接诊医生：{{ doctor_name }}<br>
+                {{ appointment.visit_date|date:"Y-m-d" }} ｜ {{ appointment.period|period_label }}
+            </div>
+        </div>
+        {% if report %}
+        <div>
+            {% if report.review_result == '已采纳' %}
+            <span class="pa-badge pa-state-accept">医生已采纳</span>
+            {% elif report.review_result == '已修正' %}
+            <span class="pa-badge pa-state-fix">医生已修正</span>
+            {% elif report.review_result == '已否决' %}
+            <span class="pa-badge pa-state-reject">医生已否决</span>
+            {% else %}
+            <span class="pa-badge pa-state-pending">待医生复核</span>
+            {% endif %}
+        </div>
+        {% endif %}
     </div>
 
     {% if report %}
-    <div style="margin-top:16px;">
-        {% if report.review_result == '已采纳' %}
-        <span class="state-badge state-accept">医生已采纳</span>
-        {% elif report.review_result == '已修正' %}
-        <span class="state-badge state-fix">医生已修正</span>
-        {% elif report.review_result == '已否决' %}
-        <span class="state-badge state-reject">医生已否决</span>
-        {% else %}
-        <span class="state-badge state-pending">待医生复核</span>
+
+    <!-- 患者原始陈述：与医生端四段一致 -->
+    <div class="pa-card">
+        <div class="pa-card-head"><h3>我的原始陈述</h3></div>
+        <div class="pa-raw-grid">
+            <div class="pa-raw-item">
+                <p class="pa-label">主要症状</p>
+                <p class="pa-text">{{ report.chief_complaint|default:'未提供' }}</p>
+            </div>
+            <div class="pa-raw-item">
+                <p class="pa-label">现病史</p>
+                <p class="pa-text">{{ report.present_illness|default:'未提供' }}</p>
+            </div>
+            <div class="pa-raw-item">
+                <p class="pa-label">过敏史</p>
+                <p class="pa-text">{{ report.allergy_history|default:'未提供' }}</p>
+            </div>
+            <div class="pa-raw-item">
+                <p class="pa-label">既往病史</p>
+                <p class="pa-text">{{ report.past_history|default:'未提供' }}</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- AI 结构化摘要：浅蓝卡，风险等级与医生端同口径 -->
+    <div class="pa-card pa-ai-card">
+        <div class="pa-card-head">
+            <h3>AI 结构化病情摘要</h3>
+            {% if report.risk_level == '高危' %}
+            <span class="pa-badge pa-risk-high">{{ report.risk_level }}</span>
+            {% elif report.risk_level == '中低危' %}
+            <span class="pa-badge pa-risk-mid">{{ report.risk_level }}</span>
+            {% elif report.risk_level %}
+            <span class="pa-badge pa-risk-none">{{ report.risk_level }}</span>
+            {% endif %}
+        </div>
+        <p class="pa-ai-notice">AI 生成内容，仅供接诊前整理参考，不构成临床诊断；最终以医生面诊为准。</p>
+        <p class="pa-label">摘要</p>
+        <p class="pa-text">{{ report.ai_summary|default:'暂无 AI 摘要，可参考上方原始陈述。' }}</p>
+        {% if report.matched_dept %}
+        <p class="pa-ai-meta">AI 推荐科室：{{ report.matched_dept }}</p>
         {% endif %}
+        <p class="pa-ai-meta">报告生成方式：{{ meta.source|default:'本地规则降级' }}（结构化病史由 AI 整理患者原话，未填写项标注「未提供」）。</p>
     </div>
 
-    <div class="report-row">
-        <div class="k">主诉</div><div class="v">{{ report.chief_complaint }}</div>
-    </div>
-    <div class="report-row">
-        <div class="k">现病史</div><div class="v">{{ report.present_illness }}</div>
-    </div>
-    <div class="report-row">
-        <div class="k">过敏史</div><div class="v">{{ report.allergy_history }}</div>
-    </div>
-    <div class="report-row">
-        <div class="k">既往史</div><div class="v">{{ report.past_history }}</div>
-    </div>
-    {% if report.matched_dept %}
-    <div class="report-row">
-        <div class="k">推荐科室</div><div class="v">{{ report.matched_dept }}</div>
-    </div>
-    {% endif %}
-    <div class="report-row">
-        <div class="k">风险提示</div><div class="v">{{ report.risk_level }}</div>
-    </div>
-
-    <div class="report-summary">
-        <div class="k" style="color:#64748b;font-size:13px;margin-bottom:6px;">AI 病史摘要</div>
-        {{ report.ai_summary }}
-    </div>
-
-    {% if report.review_comment %}
-    <div class="report-row">
-        <div class="k">复核意见</div><div class="v">{{ report.review_comment }}</div>
+    <!-- 医生复核结论 -->
+    {% if report.review_result or report.review_comment %}
+    <div class="pa-card">
+        <div class="pa-card-head"><h3>医生复核意见</h3></div>
+        <div class="pa-review-current">
+            {% if report.review_result %}
+            <span class="pa-badge
+                {% if report.review_result == '已采纳' %}pa-state-accept
+                {% elif report.review_result == '已修正' %}pa-state-fix
+                {% else %}pa-state-reject{% endif %}">
+                {{ report.review_result }}
+            </span>
+            {% endif %}
+            <p class="pa-text">{{ report.review_comment|default:'医生未填写额外意见。' }}</p>
+        </div>
     </div>
     {% endif %}
 
-    <div class="source-tip">
-        报告生成方式：{{ meta.source|default:'本地规则降级' }}
-        （结构化病史由 AI 整理患者原话，未填写项标注「未提供」）。
-    </div>
-
-    <div class="form-actions" style="margin-top:24px;">
+    <div class="pa-actions">
         {% if state.can_edit %}
         <a class="btn-primary" href="{% url 'accounts:pre_assessment' appointment.appointment_id %}">修改预问诊</a>
         {% endif %}
-        <a class="btn-secondary" href="{% url 'accounts:dashboard' %}">返回工作台</a>
+        <a class="btn-secondary" href="{% url 'accounts:appointments' %}">返回我的预约</a>
     </div>
+
     {% else %}
-    <p class="empty-tip">该预约还没有预问诊报告。</p>
-    <div class="form-actions">
-        {% if state.can_edit %}
-        <a class="btn-primary" href="{% url 'accounts:pre_assessment' appointment.appointment_id %}">开始 AI 预问诊</a>
-        {% endif %}
-        <a class="btn-secondary" href="{% url 'accounts:dashboard' %}">返回工作台</a>
+    <div class="pa-card">
+        <p class="pa-empty">该预约还没有预问诊报告。就诊前可花 1 分钟填写，帮助医生提前了解病情。</p>
+        <div class="pa-actions">
+            {% if state.can_edit %}
+            <a class="btn-primary" href="{% url 'accounts:pre_assessment' appointment.appointment_id %}">开始 AI 预问诊</a>
+            {% endif %}
+            <a class="btn-secondary" href="{% url 'accounts:appointments' %}">返回我的预约</a>
+        </div>
     </div>
     {% endif %}
 
-    <p class="disclaimer">
+    <p class="pa-disclaimer">
         说明：本报告为接诊前辅助整理材料，不构成诊断、用药或治疗意见；风险提示仅为辅助警示，
         未触发警示不代表没有医疗风险，最终以医生面诊与检查结果为准。
     </p>
+
 </div>
 {% endblock %}

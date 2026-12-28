@@ -354,12 +354,17 @@ def dashboard_view(request):
     appointment_list = _build_appointments(patient)
 
     waiting = [a for a in appointment_list if a['group'] == 'waiting']
-    history = [a for a in appointment_list if a['group'] != 'waiting']
+    done = [a for a in appointment_list if a['group'] == 'done']
+    cancelled = [a for a in appointment_list if a['group'] == 'cancelled']
+    history = done + cancelled
 
     context = {
         'patient': _patient_profile(patient, user),
         'appointments': waiting,
         'waiting_count': len(waiting),
+        'done_count': len(done),
+        'cancelled_count': len(cancelled),
+        'total_count': len(appointment_list),
         'history_count': len(history),
     }
     return render(request, 'accounts/dashboard.html', context)
@@ -795,6 +800,19 @@ def booking_submit_view(request, slot_id):
             }
         )
 
+    # 预约成功后引导填写 AI 预问诊：口径与“我的预约”按钮一致
+    already_reviewed = (
+        PreAssessment.objects.filter(appointment_id=appointment.appointment_id)
+        .exclude(review_result__isnull=True)
+        .exclude(review_result='')
+        .exists()
+    )
+    can_pre_assess = (
+        appointment.status in WAITING_STATUS
+        and appointment.visit_date > timezone.localdate()
+        and not already_reviewed
+    )
+
     return render(
         request,
         'accounts/booking_result.html',
@@ -802,6 +820,7 @@ def booking_submit_view(request, slot_id):
             'success': True,
             'appointment': appointment,
             'doctor_name': _user_name(appointment.doctor_id),
+            'can_pre_assess': can_pre_assess,
         }
     )
 

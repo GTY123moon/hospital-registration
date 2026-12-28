@@ -194,6 +194,22 @@ class DoctorWorkspaceTests(TransactionTestCase):
         self.assertContains(resp, '专家')
         self.assertEqual(resp.context['stats']['slot_count'], 1)
 
+    def test_schedule_stopped_filter_does_not_crash(self):
+        # 回归：status__ne 非法 lookup 曾导致停诊筛选 500
+        ScheduleSlot.objects.create(
+            slot_id=301, doctor_id=201, dept_id=1, work_date=self.tomorrow,
+            period='下午', reg_type='普通', total_quota=10, booked_qty=0,
+            remaining_quota=10, fee=20, status=0, created_at=timezone.now())
+        resp = self.client.get('/doctor/schedule/?state=stopped')
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(resp.context['rows']), 1)
+        self.assertEqual(resp.context['rows'][0]['state'], '停诊')
+        # 可预约筛选不应包含停诊场次（下拉选项里的“停诊”文字不计）
+        available = self.client.get('/doctor/schedule/?state=available')
+        self.assertEqual(available.status_code, 200)
+        self.assertEqual(len(available.context['rows']), 1)
+        self.assertEqual(available.context['rows'][0]['state'], '可预约')
+
     # ---- 越权 ----
     def test_doctor_cannot_open_other_doctor_appointment(self):
         resp = self.client.get(

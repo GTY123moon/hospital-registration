@@ -38,7 +38,7 @@ APPT_STATUS_BADGE = {
     '已取消': 'badge-gray',
     '爽约': 'badge-red',
 }
-RISK_BADGE = {'高危': 'badge-red', '中低危': 'badge-gray'}
+RISK_BADGE = {'高危': 'badge-red', '中低危': 'badge-blue'}
 REVIEW_CHOICES = ('已采纳', '已修正', '已否决')
 
 # 复核状态展示口径：已提交的三种结论统一加「已提交·」前缀，
@@ -534,7 +534,8 @@ def schedule(request):
     elif state == 'full':
         filtered = filtered.filter(status=1, remaining_quota__lte=0)
     elif state == 'stopped':
-        filtered = filtered.filter(status__ne=1)
+        # status=1 为可约/开放，其余（0 等）视为停诊；Django 无 __ne 查找
+        filtered = filtered.exclude(status=1)
 
     filtered = filtered.order_by('work_date', 'period')
 

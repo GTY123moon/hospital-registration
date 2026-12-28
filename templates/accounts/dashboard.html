@@ -53,6 +53,34 @@
         .hero-icon svg { width: 26px; height: 26px; }
         .hero-btn { width: 100%; text-align: center; }
     }
+
+    /* 四项统计：与医生工作台一致的左侧色条卡片 */
+    .p-stat-grid {
+        display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px; margin-bottom: 16px;
+    }
+    .p-stat-card {
+        position: relative; display: block; background: #fff;
+        border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px 20px;
+        text-decoration: none; overflow: hidden;
+        transition: border-color .18s, box-shadow .18s, transform .18s;
+    }
+    .p-stat-card::before {
+        content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px;
+        background: var(--accent, #1683ac);
+    }
+    .p-stat-card:hover {
+        border-color: #b9dcea; box-shadow: 0 8px 22px rgba(22,131,172,.12);
+        transform: translateY(-2px);
+    }
+    .p-stat-num { font-size: 26px; font-weight: 700; line-height: 1.1;
+        color: var(--accent, #1683ac); }
+    .p-stat-label { margin-top: 6px; font-size: 13px; color: #64748b; }
+    .p-blue { --accent: #1683ac; }
+    .p-green { --accent: #16805d; }
+    .p-gray { --accent: #94a3b8; }
+    .p-cyan { --accent: #0ea5b7; }
+    @media (max-width: 1100px) { .p-stat-grid { grid-template-columns: repeat(2, 1fr); } }
 </style>
 
 <a class="booking-hero" href="{% url 'accounts:booking_entry' %}">
@@ -70,14 +98,22 @@
     <span class="hero-btn">开始挂号 ›</span>
 </a>
 
-<div class="stat-grid" style="grid-template-columns:1fr 1fr;">
-    <a class="stat-card" href="{% url 'accounts:appointments' %}?status=waiting" style="text-decoration:none;">
-        <div class="stat-num">{{ waiting_count }}</div>
-        <div class="stat-label">待就诊（条）</div>
+<div class="p-stat-grid">
+    <a class="p-stat-card p-blue" href="{% url 'accounts:appointments' %}?status=waiting">
+        <div class="p-stat-num">{{ waiting_count }}</div>
+        <div class="p-stat-label">待就诊（条）</div>
     </a>
-    <a class="stat-card" href="{% url 'accounts:appointments' %}?status=all" style="text-decoration:none;">
-        <div class="stat-num">{{ history_count }}</div>
-        <div class="stat-label">历史预约（条）</div>
+    <a class="p-stat-card p-green" href="{% url 'accounts:appointments' %}?status=done">
+        <div class="p-stat-num">{{ done_count }}</div>
+        <div class="p-stat-label">已完成（条）</div>
+    </a>
+    <a class="p-stat-card p-gray" href="{% url 'accounts:appointments' %}?status=cancelled">
+        <div class="p-stat-num">{{ cancelled_count }}</div>
+        <div class="p-stat-label">已取消（条）</div>
+    </a>
+    <a class="p-stat-card p-cyan" href="{% url 'accounts:appointments' %}?status=all">
+        <div class="p-stat-num">{{ total_count }}</div>
+        <div class="p-stat-label">全部预约（条）</div>
     </a>
 </div>
 

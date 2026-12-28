@@ -9,8 +9,9 @@
 {% block main %}
 <style>
     /* 个人中心表单限制最大宽度，避免宽屏下输入框被无限拉伸；
-       需覆盖 his-layout 对 .his-body 直接子元素的 max-width:none */
-    .profile-form-max { max-width: 920px !important; }
+       需覆盖 his-layout 对 .his-body 直接子元素的 max-width:none。
+       与医生端统一为 1440：普通笔记本铺满，超大屏也不留过半空白。 */
+    .profile-form-max { max-width: 1440px !important; }
 </style>
 <div class="topbar">
     <div>

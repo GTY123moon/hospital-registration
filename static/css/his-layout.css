@@ -67,7 +67,9 @@
 
 .his-rail-item .rail-label {
     font-size: 11px;
-    letter-spacing: 0.5px;
+    letter-spacing: 0;
+    white-space: nowrap;
+    line-height: 1.25;
 }
 
 /* ===== 右侧列：顶栏 + 标签页 + 内容 ===== */

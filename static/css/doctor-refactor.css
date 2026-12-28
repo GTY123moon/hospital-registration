@@ -246,7 +246,29 @@ input.df-input[type="text"] { min-width: 150px; }
 }
 .doc-form-actions { display: flex; gap: 12px; margin-top: 6px; }
 .doc-readonly-line { margin: 0 0 16px; }
-.doc-form-page { max-width: 960px !important; }
+/* 宽屏下表单/详情不再挤在左侧窄条：宽上限放到 1440，普通笔记本仍铺满 */
+.doc-form-page,
+.doc-reading-page { max-width: 1440px !important; }
+
+/* 复核结论单选项：三等分卡片，避免长短不一、左右不对称 */
+.doc-review-form .review-options {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px; margin: 4px 0 18px;
+}
+.doc-review-form .review-option {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    margin: 0; padding: 11px 14px; border: 1px solid #d7e0e8; border-radius: 8px;
+    background: #fff; font-size: 14px; color: #334155; cursor: pointer;
+    transition: border-color .15s, background .15s, color .15s;
+}
+.doc-review-form .review-option:hover { border-color: #9fcfe0; }
+.doc-review-form .review-option:has(input:checked) {
+    border-color: #1683ac; background: #f2f9fd; color: #126f93; font-weight: 600;
+}
+.doc-review-form .review-option input { margin: 0; accent-color: #1683ac; }
+@media (max-width: 720px) {
+    .doc-review-form .review-options { grid-template-columns: 1fr; }
+}
 
 /* 提示条 */
 .doc-alert { border-radius: 8px; padding: 11px 15px; margin-bottom: 14px; font-size: 13.5px; line-height: 1.7; }

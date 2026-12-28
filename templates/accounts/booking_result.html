@@ -39,19 +39,28 @@
     <p>{{ message }}</p>
     {% endif %}
 
-    <a href="{% url 'accounts:departments' %}"
-       style="display:inline-block;
-              background:#1685b8;
-              color:white;
-              padding:12px 24px;
-              border-radius:6px;
-              text-decoration:none;">
-        返回预约挂号
-    </a>
-    <a href="{% url 'accounts:dashboard' %}"
-       style="display:inline-block;
-              padding:12px 24px;">
-        返回首页
-    </a>
+    <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:8px;">
+        {% if can_pre_assess %}
+        <a href="{% url 'accounts:pre_assessment' appointment.appointment_id %}"
+           style="display:inline-block;background:#1683ac;color:#fff;padding:12px 24px;
+                  border-radius:8px;text-decoration:none;font-weight:600;">
+            填写 AI 预问诊
+        </a>
+        {% endif %}
+        <a href="{% url 'accounts:appointments' %}"
+           style="display:inline-block;background:#1685b8;color:white;padding:12px 24px;
+                  border-radius:8px;text-decoration:none;">
+            查看我的预约
+        </a>
+        <a href="{% url 'accounts:departments' %}"
+           style="display:inline-block;padding:12px 24px;border:1px solid #d7e0e8;
+                  border-radius:8px;color:#475569;text-decoration:none;">
+            再挂一单
+        </a>
+        <a href="{% url 'accounts:dashboard' %}"
+           style="display:inline-block;padding:12px 12px;color:#1683ac;text-decoration:none;">
+            返回首页
+        </a>
+    </div>
 </div>
 {% endblock %}
