@@ -8,97 +8,174 @@
 
 {% block main %}
 
-        <div class="topbar">
-            <div>
-                <h2>编辑账号 · {{ target.name }}</h2>
-                <span class="user-info">用户ID {{ target.user_id }} · 工作账号 {{ target.phone }}</span>
+<div class="topbar">
+    <div>
+        <h2>编辑账号 · {{ target.name }}</h2>
+        <span class="user-info">
+            用户ID {{ target.user_id }} · 登录账号 {{ target.phone }} · 角色 {{ role_cn }}
+        </span>
+    </div>
+    <div class="head-actions">
+        <a class="btn-secondary" href="{% url 'adminpanel:account_list' %}">返回账号列表</a>
+    </div>
+</div>
+
+{% if ok == 'saved' %}<div class="form-success">账号资料已保存，并已写入操作日志。</div>{% endif %}
+{% if ok == 'toggled' %}<div class="form-success">账号状态已更新，并已写入操作日志。</div>{% endif %}
+{% if err == 'self' %}<div class="form-error">不能停用当前登录的管理员账号。</div>{% endif %}
+{% if errors %}
+<div class="form-error">
+    {% for e in errors %}<div>{{ e }}</div>{% endfor %}
+</div>
+{% endif %}
+
+<div class="card">
+    <h3>账号状态</h3>
+    <p class="empty-tip">
+        当前状态：{% if target.status == 1 %}<span class="badge badge-green">启用</span>{% else %}<span class="badge badge-gray">停用</span>{% endif %}
+        &nbsp;·&nbsp;最近登录：{{ last_login_text }}
+        {% if role == 2 %}&nbsp;·&nbsp;在岗状态：{% if work_status == 1 %}在岗{% else %}离岗{% endif %}{% endif %}
+        {% if created_text %}&nbsp;·&nbsp;档案建立：{{ created_text }}{% endif %}
+    </p>
+    {% if is_self %}
+    <p class="empty-tip">这是当前登录的管理员账号，不能停用自己，避免后台失去管理入口。</p>
+    {% else %}
+    <form method="post" action="" style="display:inline"
+          onsubmit="return confirm('确定{% if target.status == 1 %}停用{% else %}启用{% endif %}账号 {{ target.name }} 吗？');">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="toggle">
+        <button class="{% if target.status == 1 %}btn-danger{% else %}btn-primary{% endif %}" type="submit">
+            {% if target.status == 1 %}停用账号{% else %}启用账号{% endif %}
+        </button>
+    </form>
+    {% endif %}
+    <span class="empty-tip">
+        停用后该账号无法登录；医师同时置为离岗，不再出现在患者端可选医师中。档案与历史数据保留。
+    </span>
+</div>
+
+<div class="card">
+    <h3>账号信息</h3>
+    <form method="post" action="">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save">
+        <div class="form-row">
+            <div class="form-group">
+                <label>姓名</label>
+                <input type="text" name="name" value="{{ form.name }}" placeholder="真实姓名" required>
             </div>
-            <div class="head-actions">
-                <a class="btn-secondary" href="{% url 'adminpanel:account_list' %}">返回账号列表</a>
+            <div class="form-group">
+                <label>登录账号（8 位数字）</label>
+                <input type="text" name="phone" value="{{ form.phone }}" placeholder="8 位数字" required maxlength="8">
+            </div>
+            <div class="form-group">
+                <label>登录密钥</label>
+                <input type="password" name="password" value="" placeholder="留空表示不修改，至少 6 位" autocomplete="new-password">
             </div>
         </div>
 
-        {% if ok == 'saved' %}<div class="form-success">账号资料已保存，并已写入操作日志。</div>{% endif %}
-        {% if ok == 'toggled' %}<div class="form-success">账号状态已更新，并已写入操作日志。</div>{% endif %}
-        {% if errors %}
-        <div class="form-error">
-            {% for e in errors %}<div>{{ e }}</div>{% endfor %}
+        {% if role == 1 %}
+        <h3>患者档案</h3>
+        <div class="form-row">
+            <div class="form-group">
+                <label>病历号</label>
+                <input type="text" value="{{ patient_profile.medical_no }}" readonly>
+            </div>
+            <div class="form-group">
+                <label>身份证号</label>
+                <input type="text" name="id_card" value="{{ form.id_card }}" maxlength="18" required>
+            </div>
+            <div class="form-group">
+                <label>性别</label>
+                <select name="gender">
+                    <option value="" {% if not form.gender %}selected{% endif %}>未填写</option>
+                    <option value="男" {% if form.gender == '男' %}selected{% endif %}>男</option>
+                    <option value="女" {% if form.gender == '女' %}selected{% endif %}>女</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>年龄</label>
+                <input type="text" name="age" value="{{ form.age }}" placeholder="0–200" maxlength="3">
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label>过敏史</label>
+                <input type="text" name="allergy" value="{{ form.allergy }}" placeholder="如 青霉素过敏">
+            </div>
+            <div class="form-group">
+                <label>住址</label>
+                <input type="text" name="address" value="{{ form.address }}" placeholder="如 天津市南开区">
+            </div>
+            <div class="form-group">
+                <label>既往病史</label>
+                <input type="text" name="medical_history" value="{{ form.medical_history }}" placeholder="如 慢性胃炎">
+            </div>
         </div>
         {% endif %}
 
-        <div class="card">
-            <h3>账号状态</h3>
-            <p class="empty-tip">
-                当前状态：{% if target.status == 1 %}<span class="badge badge-green">启用</span>{% else %}<span class="badge badge-gray">停用</span>{% endif %}
-                &nbsp;·&nbsp;在岗状态：{% if work_status == 1 %}在线{% elif work_status == 2 %}忙碌{% else %}离线{% endif %}
-            </p>
-            <form method="post" action="" style="display:inline"
-                  onsubmit="return confirm('确定{% if target.status == 1 %}停用{% else %}启用{% endif %}账号 {{ target.name }} 吗？');">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="toggle">
-                <button class="{% if target.status == 1 %}btn-danger{% else %}btn-primary{% endif %}" type="submit">
-                    {% if target.status == 1 %}停用账号{% else %}启用账号{% endif %}
-                </button>
-            </form>
-            <span class="empty-tip">停用后该账号无法登录，医生同时置为离线，不再出现在患者端可选医生中。</span>
+        {% if role == 2 %}
+        <h3>医师档案</h3>
+        <div class="form-row">
+            <div class="form-group">
+                <label>所属科室</label>
+                <select name="dept_id" required>
+                    <option value="">请选择科室</option>
+                    {% for d in departments %}
+                    <option value="{{ d.dept_id }}" {% if form.dept_id == d.dept_id|stringformat:'s' %}selected{% endif %}>{{ d.dept_name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label>职称</label>
+                <input type="text" name="title" value="{{ form.title }}" placeholder="如 主治医师">
+            </div>
+            <div class="form-group">
+                <label>性别</label>
+                <select name="gender">
+                    <option value="" {% if not form.gender %}selected{% endif %}>未填写</option>
+                    <option value="男" {% if form.gender == '男' %}selected{% endif %}>男</option>
+                    <option value="女" {% if form.gender == '女' %}selected{% endif %}>女</option>
+                </select>
+            </div>
         </div>
-
-        <div class="card">
-            <h3>账号资料</h3>
-            <form method="post" action="">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="save">
-                <div class="form-row">
-                    <div class="form-group">
-                        <label>姓名</label>
-                        <input type="text" name="name" value="{{ form.name }}" placeholder="真实姓名" required>
-                    </div>
-                    <div class="form-group">
-                        <label>工作账号（登录账号）</label>
-                        <input type="text" name="phone" value="{{ form.phone }}" placeholder="8 位数字，2 开头" required maxlength="8">
-                    </div>
-                    <div class="form-group">
-                        <label>性别</label>
-                        <select name="gender">
-                            <option value="" {% if not form.gender %}selected{% endif %}>未填写</option>
-                            <option value="男" {% if form.gender == '男' %}selected{% endif %}>男</option>
-                            <option value="女" {% if form.gender == '女' %}selected{% endif %}>女</option>
-                        </select>
-                    </div>
-                </div>
-                <div class="form-row">
-                    <div class="form-group">
-                        <label>内部密钥（登录密码）</label>
-                        <input type="password" name="password" value="" placeholder="留空表示不修改，至少 6 位" autocomplete="new-password">
-                    </div>
-                    <div class="form-group">
-                        <label>职称</label>
-                        <input type="text" name="title" value="{{ form.title }}" placeholder="如 主治医师">
-                    </div>
-                    <div class="form-group">
-                        <label>所属科室</label>
-                        <select name="dept_id" required>
-                            <option value="">请选择科室</option>
-                            {% for d in departments %}
-                            <option value="{{ d.dept_id }}" {% if form.dept_id == d.dept_id|stringformat:'s' %}selected{% endif %}>{{ d.dept_name }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                </div>
-                <div class="form-row">
-                    <div class="form-group">
-                        <label>擅长</label>
-                        <input type="text" name="skill" value="{{ form.skill }}" placeholder="如 高血压、糖尿病随访">
-                    </div>
-                </div>
-                <div class="form-actions">
-                    <button class="btn-primary" type="submit">保存修改</button>
-                    <a class="btn-secondary" href="{% url 'adminpanel:account_list' %}">取消</a>
-                </div>
-            </form>
+        <div class="form-row">
+            <div class="form-group">
+                <label>擅长</label>
+                <input type="text" name="skill" value="{{ form.skill }}" placeholder="如 高血压、糖尿病随访">
+            </div>
+            <div class="form-group">
+                <label>号别</label>
+                <label class="form-check">
+                    <input type="checkbox" name="is_expert" value="1" {% if form.is_expert %}checked{% endif %}>
+                    专家号
+                </label>
+            </div>
         </div>
+        {% endif %}
 
-        <div class="card">
-            <h3>说明</h3>
-            <p class="empty-tip">管理员对账号只能执行"启用 / 停用"。停用后该账号无法登录，医生同时置为离线；恢复使用时点"启用账号"即可，账号档案与历史数据都保留。</p>
-        </div>{% endblock %}
+        {% if role == 0 %}
+        <h3>管理员档案</h3>
+        <div class="form-row">
+            <div class="form-group">
+                <label>登录名</label>
+                <input type="text" name="account" value="{{ form.account }}" placeholder="后台内唯一" required>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="form-actions">
+            <button class="btn-primary" type="submit">保存修改</button>
+            <a class="btn-secondary" href="{% url 'adminpanel:account_list' %}">取消</a>
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <h3>说明</h3>
+    <p class="empty-tip">
+        管理员对账号只能执行“编辑资料”与“启用 / 停用”，没有物理删除入口，所有写操作都写操作日志。
+        改登录账号时受 8 位数字与唯一性约束；改密码留空即保持原密钥不变。
+    </p>
+</div>
+{% endblock %}

@@ -17,7 +17,7 @@
 <div class="stat-grid">
     <div class="stat-card">
         <div class="stat-num">{{ doctor_total }}</div>
-        <div class="stat-label">医生总数</div>
+        <div class="stat-label">医师总数</div>
     </div>
     <div class="stat-card">
         <div class="stat-num">{{ patient_total }}</div>
@@ -26,6 +26,14 @@
     <div class="stat-card">
         <div class="stat-num">{{ dept_total }}</div>
         <div class="stat-label">科室总数</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-num">{{ account_total }}</div>
+        <div class="stat-label">账号总数（患者 {{ patient_accounts }} / 医师 {{ doctor_accounts }} / 管理员 {{ admin_accounts }}）</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-num">{{ disabled_total }}</div>
+        <div class="stat-label">停用账号 <a class="link-btn" href="{% url 'adminpanel:account_list' %}?status=0">去处理</a></div>
     </div>
     <div class="stat-card">
         <div class="stat-num">{{ today_log }}</div>

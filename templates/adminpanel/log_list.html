@@ -8,65 +8,75 @@
 
 {% block main %}
 
+<div class="topbar">
+    <div>
+        <h2>操作日志</h2>
+        <span class="user-info">当前筛选结果 {{ total }} 条，按页显示（每页 30 条）</span>
+    </div>
+    <div class="head-actions"></div>
+</div>
 
-        <div class="topbar">
-            <div>
-                <h2>操作日志</h2>
-                <span class="user-info">当前筛选结果 {{ total }} 条（按日志号倒序，最多显示 300 条）</span>
-            </div>
-            <div class="head-actions"></div>
-        </div>
+<div class="card">
+    <form class="form-inline" method="get" action="">
+        <select name="operator_type">
+            <option value="">全部操作人类型</option>
+            {% for t in operator_types %}
+            <option value="{{ t.code }}" {% if operator_type == t.code %}selected{% endif %}>{{ t.label }}</option>
+            {% endfor %}
+        </select>
+        <select name="target_type">
+            <option value="">全部目标类型</option>
+            {% for t in target_options %}
+            <option value="{{ t.code }}" {% if target_type == t.code %}selected{% endif %}>{{ t.label }}</option>
+            {% endfor %}
+        </select>
+        <input type="text" name="action" value="{{ action }}" placeholder="动作关键词，如 登录 / 开通账号">
+        <input type="date" name="date_from" value="{{ date_from }}" title="起始日期">
+        <span class="empty-tip">至</span>
+        <input type="date" name="date_to" value="{{ date_to }}" title="结束日期">
+        <select name="sort">
+            <option value="" {% if sort != 'time_asc' %}selected{% endif %}>时间倒序（最新在前）</option>
+            <option value="time_asc" {% if sort == 'time_asc' %}selected{% endif %}>时间正序（最早在前）</option>
+        </select>
+        <button class="btn-primary" type="submit">筛选</button>
+        <a class="btn-secondary" href="{% url 'adminpanel:log_list' %}">重置</a>
+    </form>
 
-        <div class="card">
-            <form class="form-inline" method="get" action="">
-                <select name="operator_type">
-                    <option value="">全部操作人类型</option>
-                    {% for t in operator_types %}
-                    <option value="{{ t }}" {% if operator_type == t %}selected{% endif %}>{{ t }}</option>
-                    {% endfor %}
-                </select>
-                <select name="target_type">
-                    <option value="">全部目标类型</option>
-                    {% for t in target_options %}
-                    <option value="{{ t.code }}" {% if target_type == t.code %}selected{% endif %}>{{ t.label }}</option>
-                    {% endfor %}
-                </select>
-                <input type="text" name="action" value="{{ action }}" placeholder="动作关键词，如 登录 / 开通账号 / 预约">
-                {% include 'adminpanel/_date_field.html' %}
-                <select name="sort">
-                    <option value="" {% if sort != 'time_asc' %}selected{% endif %}>时间倒序（最新在前）</option>
-                    <option value="time_asc" {% if sort == 'time_asc' %}selected{% endif %}>时间正序（最早在前）</option>
-                </select>
-                <button class="btn-primary" type="submit">筛选</button>
-                <a class="btn-secondary" href="{% url 'adminpanel:log_list' %}">重置</a>
-            </form>
+    {% if rows %}
+    <table class="presc-table">
+        <thead>
+            <tr>
+                <th>日志号</th><th>操作人</th><th>操作人类型</th><th>动作</th>
+                <th>目标类型</th><th>目标ID</th><th>时间</th><th>回溯</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for l in rows %}
+            <tr>
+                <td>#{{ l.log_id }}</td>
+                <td>{{ l.operator_name }}</td>
+                <td>{{ l.operator_cn }}</td>
+                <td>{{ l.action }}</td>
+                <td>{{ l.target_cn }}</td>
+                <td>{{ l.target_id|default:"—" }}</td>
+                <td>{{ l.time_text }}</td>
+                <td><a class="link-btn" href="{% url 'adminpanel:log_detail' l.log_id %}">查看详情</a></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% include 'adminpanel/_pager.html' %}
+    {% else %}
+    <p class="empty-tip">没有符合条件的日志。可放宽日期区间或清空动作关键词后重试。</p>
+    {% endif %}
+</div>
 
-            {% if rows %}
-            <table class="presc-table">
-                <thead>
-                    <tr><th>日志号</th><th>操作人</th><th>操作人类型</th><th>动作</th><th>目标类型</th><th>目标ID</th><th>时间</th><th>回溯</th></tr>
-                </thead>
-                <tbody>
-                    {% for l in rows %}
-                    <tr>
-                        <td>#{{ l.log_id }}</td>
-                        <td>{{ l.operator_name }}</td>
-                        <td>{{ l.operator_type }}</td>
-                        <td>{{ l.action }}</td>
-                        <td>{{ l.target_cn }}</td>
-                        <td>{{ l.target_id|default:"—" }}</td>
-                        <td>{{ l.time_text }}</td>
-                        <td><a class="link-btn" href="{% url 'adminpanel:log_detail' l.log_id %}">查看详情</a></td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-            {% else %}
-            <p class="empty-tip">没有符合条件的日志。先在账号管理或患者端做一次操作，再回来刷新。</p>
-            {% endif %}
-        </div>
-
-        <div class="card">
-            <h3>审计说明</h3>
-            <p class="empty-tip">每条日志由 core.log_service.write_log 写入，记录操作人、动作、目标类型与目标ID；点日志号可回溯到被操作对象当时的记录。AI 不作为操作人写日志。</p>
-        </div>{% endblock %}
+<div class="card">
+    <h3>审计说明</h3>
+    <p class="empty-tip">
+        每条日志由 core.log_service.write_log 写入，记录操作人、动作、目标类型与目标 ID；
+        点“查看详情”可按目标类型还原被操作对象（账号、患者档案、医师档案、预约单、号源时段、科室）。
+        日志只增不改，账号停用或档案变更都不删除历史日志；AI 不作为操作人写日志。
+    </p>
+</div>
+{% endblock %}

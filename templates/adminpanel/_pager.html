@@ -1,0 +1,11 @@
+{% if page.paginator.num_pages > 1 %}
+<div class="pager">
+    {% if page.has_previous %}
+    <a class="pager-btn" href="?page={{ page.previous_page_number }}{% if query %}&{{ query }}{% endif %}">上一页</a>
+    {% else %}<span class="pager-btn disabled">上一页</span>{% endif %}
+    <span class="pager-info">第 {{ page.number }} / {{ page.paginator.num_pages }} 页 · 共 {{ page.paginator.count }} 条</span>
+    {% if page.has_next %}
+    <a class="pager-btn" href="?page={{ page.next_page_number }}{% if query %}&{{ query }}{% endif %}">下一页</a>
+    {% else %}<span class="pager-btn disabled">下一页</span>{% endif %}
+</div>
+{% endif %}

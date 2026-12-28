@@ -1701,3 +1701,87 @@ body:has(.login-wrap) .footer {
     right: 12px;
     font-size: 16px;
 }
+
+/* ===== 管理端：角色切换、分页与勾选项（账号 / 日志模块） ===== */
+.role-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.role-chip {
+    padding: 6px 14px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: #fff;
+    color: var(--text-2);
+    font-size: 13px;
+    line-height: 1.6;
+    text-decoration: none;
+    transition: all 0.15s;
+}
+
+.role-chip:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.role-chip.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+}
+
+.pager {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+    padding: 14px 4px 2px;
+    font-size: 13px;
+    color: var(--text-2);
+}
+
+.pager-btn {
+    padding: 5px 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: #fff;
+    color: var(--primary);
+    text-decoration: none;
+}
+
+.pager-btn:hover {
+    border-color: var(--primary);
+}
+
+.pager-btn.disabled {
+    color: var(--text-muted);
+    border-color: var(--border);
+    background: #f9fafb;
+}
+
+.pager-info {
+    color: var(--text-muted);
+}
+
+.form-check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-top: 8px;
+    font-size: 13px;
+    color: var(--text-2);
+}
+
+.form-check input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--primary);
+}
+
+.form-inline label {
+    font-size: 13px;
+    color: var(--text-2);
+}

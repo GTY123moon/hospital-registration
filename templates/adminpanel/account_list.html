@@ -8,61 +8,96 @@
 
 {% block main %}
 
+<div class="topbar">
+    <div>
+        <h2>账号管理</h2>
+        <span class="user-info">三端账号统一在此开通与启停：患者 1 开头、医师 2 开头、管理员 4 开头，均为 8 位数字</span>
+    </div>
+    <div class="head-actions">
+        <a class="btn-primary" href="{% url 'adminpanel:account_add' %}">开通账号</a>
+    </div>
+</div>
 
-        <div class="topbar">
-            <div>
-                <h2>账号管理</h2>
-                <span class="user-info">医生账号由后台统一开通，不支持自助注册</span>
-            </div>
-            <div class="head-actions">
-                <a class="btn-primary" href="{% url 'adminpanel:account_add' %}">开通账号</a>
-            </div>
-        </div>
+{% if ok == 'created' %}<div class="form-success">账号已开通，档案已建立，并已写入操作日志。</div>{% endif %}
+{% if ok == 'toggled' %}<div class="form-success">账号状态已更新，并已写入操作日志。</div>{% endif %}
+{% if err == 'self' %}<div class="form-error">不能停用当前登录的管理员账号，请换一个管理员账号操作。</div>{% endif %}
 
-        {% if ok == 'created' %}<div class="form-success">账号已开通，档案已建立，并已写入操作日志。</div>{% endif %}
-        {% if ok == 'toggled' %}<div class="form-success">账号状态已更新，并已写入操作日志。</div>{% endif %}
+<div class="card">
+    <div class="role-chips">
+        <a class="role-chip {% if role is None %}active{% endif %}"
+           href="?{% if status %}status={{ status }}&{% endif %}{% if keyword %}q={{ keyword }}&{% endif %}role=">全部 {{ count_all }}</a>
+        <a class="role-chip {% if role == 1 %}active{% endif %}"
+           href="?role=1{% if status %}&status={{ status }}{% endif %}{% if keyword %}&q={{ keyword }}{% endif %}">患者 {{ count_patient }}</a>
+        <a class="role-chip {% if role == 2 %}active{% endif %}"
+           href="?role=2{% if status %}&status={{ status }}{% endif %}{% if keyword %}&q={{ keyword }}{% endif %}">医师 {{ count_doctor }}</a>
+        <a class="role-chip {% if role == 0 %}active{% endif %}"
+           href="?role=0{% if status %}&status={{ status }}{% endif %}{% if keyword %}&q={{ keyword }}{% endif %}">管理员 {{ count_admin }}</a>
+    </div>
 
-        <div class="card">
-            <form class="form-inline" method="get" action="">
-                <select name="status">
-                    <option value="">全部状态</option>
-                    <option value="1" {% if status == '1' %}selected{% endif %}>启用</option>
-                    <option value="0" {% if status == '0' %}selected{% endif %}>停用</option>
-                </select>
-                <input type="text" name="q" value="{{ keyword }}" placeholder="姓名 / 手机号">
-                <button class="btn-primary" type="submit">筛选</button>
-                <a class="btn-secondary" href="{% url 'adminpanel:account_list' %}">重置</a>
-            </form>
+    <form class="form-inline" method="get" action="">
+        {% if role is not None %}<input type="hidden" name="role" value="{{ role }}">{% endif %}
+        <select name="status">
+            <option value="">全部状态</option>
+            <option value="1" {% if status == '1' %}selected{% endif %}>启用</option>
+            <option value="0" {% if status == '0' %}selected{% endif %}>停用</option>
+        </select>
+        <input type="text" name="q" value="{{ keyword }}" placeholder="姓名 / 登录账号 / 病历号 / 登录名">
+        <button class="btn-primary" type="submit">筛选</button>
+        <a class="btn-secondary" href="{% url 'adminpanel:account_list' %}">重置</a>
+    </form>
 
-            {% if rows %}
-            <table class="presc-table">
-                <thead>
-                    <tr><th>用户ID</th><th>姓名</th><th>手机号</th><th>科室 / 职称</th><th>状态</th><th>操作</th></tr>
-                </thead>
-                <tbody>
-                    {% for u in rows %}
-                    <tr>
-                        <td>{{ u.user_id }}</td>
-                        <td>{{ u.name }}</td>
-                        <td>{{ u.phone }}</td>
-                        <td>{{ u.extra }}</td>
-                        <td>
-                            {% if u.status == 1 %}<span class="badge badge-green">启用</span>
-                            {% else %}<span class="badge badge-gray">停用</span>{% endif %}
-                        </td>
-                        <td>
-                            <a class="link-btn" href="{% url 'adminpanel:account_edit' u.user_id %}">编辑</a>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-            {% else %}
-            <p class="empty-tip">没有符合条件的账号。</p>
-            {% endif %}
-        </div>
+    {% if rows %}
+    <table class="presc-table">
+        <thead>
+            <tr>
+                <th>用户ID</th><th>姓名</th><th>登录账号</th><th>角色</th>
+                <th>档案信息</th><th>状态</th><th>操作</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for u in rows %}
+            <tr>
+                <td>{{ u.user_id }}</td>
+                <td>{{ u.name }}{% if u.is_self %} <span class="badge badge-blue">当前登录</span>{% endif %}</td>
+                <td>{{ u.phone }}</td>
+                <td>
+                    {% if u.role_type == 1 %}<span class="badge badge-green">患者</span>
+                    {% elif u.role_type == 2 %}<span class="badge badge-blue">医师</span>
+                    {% else %}<span class="badge badge-orange">管理员</span>{% endif %}
+                </td>
+                <td>{{ u.extra }}</td>
+                <td>
+                    {% if u.status == 1 %}<span class="badge badge-green">启用</span>
+                    {% else %}<span class="badge badge-gray">停用</span>{% endif %}
+                </td>
+                <td>
+                    <a class="link-btn" href="{% url 'adminpanel:account_edit' u.user_id %}">编辑</a>
+                    {% if not u.is_self %}
+                    <form method="post" action="{% url 'adminpanel:account_toggle' u.user_id %}{% if role is not None %}?role={{ role }}{% endif %}"
+                          style="display:inline"
+                          onsubmit="return confirm('确定{% if u.status == 1 %}停用{% else %}启用{% endif %}账号 {{ u.name }} 吗？');">
+                        {% csrf_token %}
+                        <button class="link-btn {% if u.status == 1 %}link-danger{% endif %}" type="submit">{% if u.status == 1 %}停用{% else %}启用{% endif %}</button>
+                    </form>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% include 'adminpanel/_pager.html' %}
+    {% else %}
+    <p class="empty-tip">没有符合条件的账号。可换角色或清空关键字后重试。</p>
+    {% endif %}
+</div>
 
-        <div class="card">
-            <h3>说明</h3>
-            <p class="empty-tip">账号状态对应 sys_user.status：0=停用，1=启用。停用后该医生无法通过内部密钥登录；档案表 doctor 与 sys_user 共用主键，开通时一次性写入。</p>
-        </div>{% endblock %}
+<div class="card">
+    <h3>说明</h3>
+    <p class="empty-tip">
+        账号状态对应 sys_user.status：0=停用，1=启用。停用即收回该账号的全部登录权限，医师同时置为离岗，
+        不再出现在患者端可选医师中；档案与历史数据保留，启用后即可恢复。
+        开通时按角色一次性写入对应档案表（doctor / patient / admin），三张档案表与 sys_user 共用主键。
+        管理员对账号只提供开通、编辑与启停，没有物理删除入口，所有写操作都写操作日志。
+    </p>
+</div>
+{% endblock %}

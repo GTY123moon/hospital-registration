@@ -8,72 +8,163 @@
 
 {% block main %}
 
-        <div class="topbar">
-            <h2>开通医生账号</h2>
-            <a class="btn-secondary" href="{% url 'adminpanel:account_list' %}">返回账号列表</a>
+<div class="topbar">
+    <div>
+        <h2>开通{{ role_cn }}账号</h2>
+        <span class="user-info">按角色一次性建立账号与档案；开通后即可用该账号与登录密钥登录</span>
+    </div>
+    <a class="btn-secondary" href="{% url 'adminpanel:account_list' %}">返回账号列表</a>
+</div>
+
+<div class="card">
+    <form class="form-inline" method="get" action="">
+        <label>账号角色</label>
+        <select name="role" onchange="this.form.submit()">
+            {% for code, label in role_options %}
+            <option value="{{ code }}" {% if role == code %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <span class="empty-tip">
+            {% if role == 1 %}患者账号 1 开头，开通时需登记身份证号并自动生成病历号；
+            {% elif role == 2 %}医师账号 2 开头，开通时需指定所属科室，默认在岗；
+            {% else %}管理员账号 4 开头，登录名在后台内唯一，可在开通时指定；{% endif %}
+            登录账号均为 8 位数字。
+        </span>
+    </form>
+</div>
+
+{% if errors %}
+<div class="form-error">
+    {% for e in errors %}<div>{{ e }}</div>{% endfor %}
+</div>
+{% endif %}
+
+<div class="card">
+    <form method="post" action="{% url 'adminpanel:account_add' %}">
+        {% csrf_token %}
+        <input type="hidden" name="role" value="{{ role }}">
+
+        <h3>账号信息</h3>
+        <div class="form-row">
+            <div class="form-group">
+                <label>姓名</label>
+                <input type="text" name="name" value="{{ form.name }}" placeholder="真实姓名" required>
+            </div>
+            <div class="form-group">
+                <label>登录账号（8 位数字）</label>
+                <input type="text" name="phone" value="{{ form.phone }}"
+                       placeholder="{% if role == 1 %}1 开头，如 10000003{% elif role == 2 %}2 开头，如 20000003{% else %}4 开头，如 40000001{% endif %}"
+                       required maxlength="8">
+            </div>
+            <div class="form-group">
+                <label>登录密钥</label>
+                <input type="password" name="password" value="" placeholder="至少 6 位" required autocomplete="new-password">
+            </div>
         </div>
 
-        {% if errors %}
-        <div class="form-error">
-            {% for e in errors %}<div>{{ e }}</div>{% endfor %}
+        {% if role == 1 %}
+        <h3>患者档案</h3>
+        <div class="form-row">
+            <div class="form-group">
+                <label>身份证号</label>
+                <input type="text" name="id_card" value="{{ form.id_card }}" placeholder="18 位，末位可为 X" maxlength="18" required>
+            </div>
+            <div class="form-group">
+                <label>性别</label>
+                <select name="gender">
+                    <option value="" {% if not form.gender %}selected{% endif %}>未填写</option>
+                    <option value="男" {% if form.gender == '男' %}selected{% endif %}>男</option>
+                    <option value="女" {% if form.gender == '女' %}selected{% endif %}>女</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>年龄</label>
+                <input type="text" name="age" value="{{ form.age }}" placeholder="0–200" maxlength="3">
+            </div>
         </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label>过敏史</label>
+                <input type="text" name="allergy" value="{{ form.allergy }}" placeholder="如 青霉素过敏，无则留空">
+            </div>
+            <div class="form-group">
+                <label>住址</label>
+                <input type="text" name="address" value="{{ form.address }}" placeholder="如 天津市南开区">
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label>既往病史</label>
+                <input type="text" name="medical_history" value="{{ form.medical_history }}" placeholder="如 慢性胃炎">
+            </div>
+        </div>
+        <p class="empty-tip">病历号按“BL + 年份 + 4 位序号”自动生成，与患者自助注册同一口径。</p>
         {% endif %}
 
-        <div class="card">
-            <form method="post" action="">
-                {% csrf_token %}
-                <div class="form-row">
-                    <div class="form-group">
-                        <label>姓名</label>
-                        <input type="text" name="name" value="{{ form.name }}" placeholder="真实姓名" required>
-                    </div>
-                    <div class="form-group">
-                        <label>工作账号（登录账号）</label>
-                        <input type="text" name="phone" value="{{ form.phone }}" placeholder="8 位数字，2 开头" required maxlength="8">
-                    </div>
-                </div>
-                <div class="form-row">
-                    <div class="form-group">
-                        <label>内部密钥（登录密码）</label>
-                        <input type="password" name="password" value="" placeholder="至少 6 位" required>
-                    </div>
-                    <div class="form-group">
-                        <label>性别</label>
-                        <select name="gender">
-                            <option value="" {% if not form.gender %}selected{% endif %}>未填写</option>
-                            <option value="男" {% if form.gender == '男' %}selected{% endif %}>男</option>
-                            <option value="女" {% if form.gender == '女' %}selected{% endif %}>女</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label>所属科室</label>
-                        <select name="dept_id" required>
-                            <option value="">请选择科室</option>
-                            {% for d in departments %}
-                            <option value="{{ d.dept_id }}" {% if form.dept_id == d.dept_id|stringformat:'s' %}selected{% endif %}>{{ d.dept_name }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                </div>
-                <div class="form-row">
-                    <div class="form-group">
-                        <label>职称</label>
-                        <input type="text" name="title" value="{{ form.title }}" placeholder="如 主治医师">
-                    </div>
-                    <div class="form-group">
-                        <label>擅长</label>
-                        <input type="text" name="skill" value="{{ form.skill }}" placeholder="如 高血压、糖尿病随访">
-                    </div>
-                </div>
-
-                <div class="form-actions">
-                    <button class="btn-primary" type="submit">开通并建立档案</button>
-                    <a class="btn-secondary" href="{% url 'adminpanel:account_list' %}">取消</a>
-                </div>
-            </form>
+        {% if role == 2 %}
+        <h3>医师档案</h3>
+        <div class="form-row">
+            <div class="form-group">
+                <label>所属科室</label>
+                <select name="dept_id" required>
+                    <option value="">请选择科室</option>
+                    {% for d in departments %}
+                    <option value="{{ d.dept_id }}" {% if form.dept_id == d.dept_id|stringformat:'s' %}selected{% endif %}>{{ d.dept_name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label>性别</label>
+                <select name="gender">
+                    <option value="" {% if not form.gender %}selected{% endif %}>未填写</option>
+                    <option value="男" {% if form.gender == '男' %}selected{% endif %}>男</option>
+                    <option value="女" {% if form.gender == '女' %}selected{% endif %}>女</option>
+                </select>
+            </div>
         </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label>职称</label>
+                <input type="text" name="title" value="{{ form.title }}" placeholder="如 主治医师">
+            </div>
+            <div class="form-group">
+                <label>擅长</label>
+                <input type="text" name="skill" value="{{ form.skill }}" placeholder="如 高血压、糖尿病随访">
+            </div>
+            <div class="form-group">
+                <label>号别</label>
+                <label class="form-check">
+                    <input type="checkbox" name="is_expert" value="1" {% if form.is_expert %}checked{% endif %}>
+                    专家号（患者端按专家筛选时可见）
+                </label>
+            </div>
+        </div>
+        <p class="empty-tip">开通后医师默认为在岗状态，停用账号时同步置为离岗。</p>
+        {% endif %}
 
-        <div class="card">
-            <h3>开通后如何使用</h3>
-            <p class="empty-tip">医生在身份选择页点"医生"，输入这里的工作账号和内部密钥即可登录医生工作台；停用后立即无法登录。</p>
-        </div>{% endblock %}
+        {% if role == 0 %}
+        <h3>管理员档案</h3>
+        <div class="form-row">
+            <div class="form-group">
+                <label>登录名</label>
+                <input type="text" name="account" value="{{ form.account }}" placeholder="留空默认为 admin，需在后台内唯一">
+            </div>
+        </div>
+        <p class="empty-tip">管理员账号用于职工登录入口，登录名与登录账号同时校验。</p>
+        {% endif %}
+
+        <div class="form-actions">
+            <button class="btn-primary" type="submit">开通并建立档案</button>
+            <a class="btn-secondary" href="{% url 'adminpanel:account_list' %}">取消</a>
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <h3>开通后如何使用</h3>
+    <p class="empty-tip">
+        患者在患者登录页输入 8 位登录账号与密码登录；医师与管理员在职工登录入口按角色登录，
+        输入这里设置的登录账号与登录密钥。停用后立即无法登录，重新启用即可恢复。
+    </p>
+</div>
+{% endblock %}
