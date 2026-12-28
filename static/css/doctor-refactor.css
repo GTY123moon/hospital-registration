@@ -246,9 +246,16 @@ input.df-input[type="text"] { min-width: 150px; }
 }
 .doc-form-actions { display: flex; gap: 12px; margin-top: 6px; }
 .doc-readonly-line { margin: 0 0 16px; }
-/* 宽屏下表单/详情不再挤在左侧窄条：宽上限放到 1440，普通笔记本仍铺满 */
+/* 表单/详情与工作台表格一样铺满内容区，避免宽屏右侧留半页空白；
+   输入项通过多列栅格控制单行长度，而不是整页限宽。 */
 .doc-form-page,
-.doc-reading-page { max-width: 1440px !important; }
+.doc-reading-page { max-width: none !important; }
+
+/* 双栏表单：卡片等高，底部操作条单独成一行 */
+.doc-two-col { align-items: stretch; }
+.doc-two-col > .doc-card { margin-bottom: 0; display: flex; flex-direction: column; }
+.doc-two-col .doc-textarea { flex: 1; min-height: 110px; }
+.doc-form-footer { padding: 14px 20px; }
 
 /* 复核结论单选项：三等分卡片，避免长短不一、左右不对称 */
 .doc-review-form .review-options {

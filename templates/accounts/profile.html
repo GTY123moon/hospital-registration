@@ -8,10 +8,19 @@
 
 {% block main %}
 <style>
-    /* 个人中心表单限制最大宽度，避免宽屏下输入框被无限拉伸；
-       需覆盖 his-layout 对 .his-body 直接子元素的 max-width:none。
-       与医生端统一为 1440：普通笔记本铺满，超大屏也不留过半空白。 */
-    .profile-form-max { max-width: 1440px !important; }
+    /* 宽屏左右双栏铺满，避免表单挤在左半、右侧与下方大面积留白；
+       窄屏自动堆叠。需覆盖 his-layout 对 .his-body 直接子元素的宽度限制。 */
+    .profile-form-fluid { width: 100%; max-width: none !important; }
+    .pf-grid {
+        display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px; align-items: stretch;
+    }
+    .pf-grid .card { margin-bottom: 0; display: flex; flex-direction: column; }
+    .pf-grid .card .form-textarea { flex: 1; min-height: 96px; }
+    .pf-actions { display: flex; gap: 12px; margin-top: 16px; }
+    @media (max-width: 1100px) {
+        .pf-grid { grid-template-columns: 1fr; }
+    }
 </style>
 <div class="topbar">
     <div>
@@ -30,60 +39,65 @@
 </div>
 {% endif %}
 
-<form class="profile-form-max" method="post" action="{% url 'accounts:profile' %}">
+<form class="profile-form-fluid" method="post" action="{% url 'accounts:profile' %}">
     {% csrf_token %}
-    <div class="card">
-        <h3>基础信息</h3>
-        <div class="form-row">
-            <div class="form-group">
-                <label>姓名</label>
-                <input type="text" name="name" placeholder="请输入真实姓名"
-                       value="{{ form.name|default:'' }}" required>
+    <div class="pf-grid">
+        <div class="card">
+            <h3>基础信息</h3>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>姓名</label>
+                    <input type="text" name="name" placeholder="请输入真实姓名"
+                           value="{{ form.name|default:'' }}" required>
+                </div>
+                <div class="form-group">
+                    <label>手机号</label>
+                    <input type="text" name="phone" placeholder="8 位登录手机号"
+                           value="{{ form.phone|default:'' }}" required>
+                </div>
             </div>
-            <div class="form-group">
-                <label>手机号</label>
-                <input type="text" name="phone" placeholder="8 位登录手机号"
-                       value="{{ form.phone|default:'' }}" required>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>性别</label>
+                    <select name="gender">
+                        <option value="男" {% if form.gender == '男' %}selected{% endif %}>男</option>
+                        <option value="女" {% if form.gender == '女' %}selected{% endif %}>女</option>
+                        <option value="其他" {% if form.gender == '其他' %}selected{% endif %}>其他</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>年龄</label>
+                    <input type="number" name="age" min="0" max="200" placeholder="如 28"
+                           value="{{ form.age|default:'' }}">
+                </div>
             </div>
         </div>
-        <div class="form-row">
-            <div class="form-group">
-                <label>性别</label>
-                <select name="gender">
-                    <option value="男" {% if form.gender == '男' %}selected{% endif %}>男</option>
-                    <option value="女" {% if form.gender == '女' %}selected{% endif %}>女</option>
-                    <option value="其他" {% if form.gender == '其他' %}selected{% endif %}>其他</option>
-                </select>
+
+        <div class="card">
+            <h3>健康档案</h3>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>过敏史（无则填“无”）</label>
+                    <input type="text" name="allergy" placeholder="如：青霉素、花粉、海鲜过敏"
+                           value="{{ form.allergy|default:'' }}">
+                </div>
+                <div class="form-group">
+                    <label>联系地址</label>
+                    <input type="text" name="address" placeholder="省市区 + 详细地址"
+                           value="{{ form.address|default:'' }}">
+                </div>
             </div>
-            <div class="form-group">
-                <label>年龄</label>
-                <input type="number" name="age" min="0" max="200" placeholder="如 28"
-                       value="{{ form.age|default:'' }}">
+            <div class="form-group" style="margin-bottom:0;">
+                <label>既往病史 / 慢性病症</label>
+                <textarea class="form-textarea" name="medical_history" rows="4"
+                          placeholder="如：高血压、慢性胃炎、过敏性鼻炎；无则填“无”">{{ form.medical_history|default:'' }}</textarea>
             </div>
         </div>
     </div>
 
-    <div class="card">
-        <h3>健康档案</h3>
-        <div class="form-group">
-            <label>过敏史（无则填“无”）</label>
-            <input type="text" name="allergy" placeholder="如：青霉素、花粉、海鲜过敏"
-                   value="{{ form.allergy|default:'' }}">
-        </div>
-        <div class="form-group">
-            <label>联系地址</label>
-            <input type="text" name="address" placeholder="省市区 + 详细地址"
-                   value="{{ form.address|default:'' }}">
-        </div>
-        <div class="form-group">
-            <label>既往病史 / 慢性病症</label>
-            <textarea class="form-textarea" name="medical_history" rows="3"
-                      placeholder="如：高血压、慢性胃炎、过敏性鼻炎；无则填“无”">{{ form.medical_history|default:'' }}</textarea>
-        </div>
-        <div class="form-actions">
-            <button class="btn-primary" type="submit">保存资料</button>
-            <a class="btn-secondary" href="{% url 'accounts:dashboard' %}">返回工作台</a>
-        </div>
+    <div class="pf-actions">
+        <button class="btn-primary" type="submit">保存资料</button>
+        <a class="btn-secondary" href="{% url 'accounts:dashboard' %}">返回工作台</a>
     </div>
 </form>
 {% endblock %}
