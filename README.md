@@ -91,6 +91,20 @@ mysql -uroot -p < docs/sql/seed_reg.sql
 
 > 若 `mysql` 未加入 PATH，改用 MySQL 安装目录 `bin\mysql.exe` 的全路径。`create_tables_reg.sql` 自带 `DROP DATABASE` 重建；`seed_reg.sql` 可重复执行（先清空再灌入）。
 
+> 需要和答辩演示一致的全量数据（10 科室 / 45 医生 / 260 患者 / 480 号源 / 1000+ 预约单）时，再顺序导入两份演示数据：
+
+```
+mysql -uroot -p < docs/sql/seed_demo_base_data.sql
+mysql -uroot -p < docs/sql/seed_slots_appointments.sql
+```
+
+> **预问诊数据要单独补。** 演示数据脚本只清空 `pre_assessment` 表、不生成记录，所以导完库以后该表是空的：医生端接诊详情只会出现"无预问诊记录"，AI 摘要、风险分级、复核结论都无法演示。补数脚本（按科室模板生成，含高危/中低危两档，保留空记录分支）：
+
+```
+.venv\Scripts\python.exe docs\sql\seed_pre_assessment.py          # 先预览
+.venv\Scripts\python.exe docs\sql\seed_pre_assessment.py --apply  # 确认后写库
+```
+
 3. 填写本机私有配置：把 `medical_platform/local_settings.example.py` 复制为同目录 `local_settings.py`，填入本机 MySQL 密码（AI Key 可选，不填走本地降级）。`local_settings.py` 已被 `.gitignore` 排除，不提交。
 
 4. 初始化 Django 内置框架表：业务 9 张表由 SQL 直建（`managed=False`），**不要**执行 `makemigrations`；首次启动前执行一次：
