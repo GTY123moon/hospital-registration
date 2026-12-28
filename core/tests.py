@@ -293,14 +293,20 @@ class DoctorRecommendationServiceTests(SimpleTestCase):
         r = self._run(slots, occupied_slot_ids={1})
         self.assertEqual(r['results'], [])
 
-    # 7. 同一医生不同日期/时段独立参与排序
+    # 7. 同一医生不同日期/时段聚合为一张医生卡，避免 Top-N 被同一医生刷屏
     def test_same_doctor_different_slots_independent(self):
         slots = [
             _make_slot(1, 1, 1, _TOMORROW, period='上午'),
             _make_slot(2, 1, 1, _DAY_AFTER, period='下午'),
         ]
         r = self._run(slots)
-        self.assertEqual([x['slot_id'] for x in r['results']], [1, 2])
+        self.assertEqual(len(r['results']), 1)
+        top = r['results'][0]
+        # 综合分相同时取日期更早的时段作为主推荐
+        self.assertEqual(top['slot_id'], 1)
+        self.assertEqual(
+            [s['slot_id'] for s in top['other_slots']], [2]
+        )
 
     # 8. 语义分相同时，号源更充裕者排名更高
     def test_availability_wins_on_tie_semantic(self):

@@ -7,7 +7,7 @@
 {% block tab %}选择科室{% endblock %}
 
 {% block main %}
-<link rel="stylesheet" href="{% static 'css/registration.css' %}?v=2">
+<link rel="stylesheet" href="{% static 'css/registration.css' %}?v=3">
 
 <div class="reg-page">
   <div class="reg-head" style="margin-bottom:14px;">
@@ -22,23 +22,27 @@
     <input type="text" id="dept-search" placeholder="搜索科室名称或诊疗范围" autocomplete="off">
   </div>
 
-  <div class="reg-dept-grid" id="dept-grid" style="margin-top:14px;">
+  <div class="reg-dept-list" id="dept-grid" style="margin-top:14px;">
     {% for dept in departments %}
-    <a class="reg-dept-card dept-row"
+    <a class="reg-dept-row dept-row"
        data-name="{{ dept.dept_name }}"
        data-desc="{{ dept.description|default:'' }}"
        href="{% url 'accounts:schedules' dept.dept_id %}">
-      <h3>{{ dept.dept_name }}</h3>
-      <p>{{ dept.description|default:"门诊科室，点击查看医生与可约号源。" }}</p>
+      <div class="rdr-main">
+        <h3>{{ dept.dept_name }}</h3>
+        <p>{{ dept.description|default:"门诊科室，点击查看医生与可约号源。" }}</p>
+      </div>
       {% if dept.clinic_names %}
-      <div class="reg-dept-clinics">
-        {% for name in dept.clinic_names %}<span>{{ name }}</span>{% endfor %}
+      <div class="rdr-clinics">
+        {% for name in dept.clinic_names %}<span class="reg-dept-clinic">{{ name }}</span>{% endfor %}
       </div>
       {% endif %}
-      <span class="reg-dept-go">查看号源 ›</span>
+      <span class="rdr-go">查看号源
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+      </span>
     </a>
     {% empty %}
-    <div class="reg-empty" style="grid-column:1/-1;">
+    <div class="reg-empty">
       <h3>暂无开放科室</h3>
       <p>请稍后再试，或联系门诊管理员确认排班。</p>
     </div>

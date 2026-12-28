@@ -176,6 +176,61 @@
         padding: 8px 10px;
         font-size: 14px;
     }
+
+    .ai-symptom-line {
+        margin: 4px 0 4px;
+        padding: 10px 14px;
+        background: #f1f7fb;
+        border-radius: 8px;
+        color: #33566c;
+        font-size: 13.5px;
+        line-height: 1.7;
+    }
+    .ai-symptom-line b { color: #173b50; }
+
+    details.ai-refine {
+        margin-top: 14px;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 0 16px;
+    }
+    details.ai-refine[open] { padding: 14px 16px 16px; }
+    details.ai-refine summary {
+        cursor: pointer;
+        padding: 12px 0;
+        color: #1685b8;
+        font-size: 13.5px;
+        font-weight: 600;
+        user-select: none;
+    }
+    details.ai-refine .ai-input { min-height: 72px; }
+
+    .other-slots {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-top: 12px;
+    }
+    .other-slots .os-label {
+        font-size: 13px;
+        color: #64748b;
+    }
+    .os-chip {
+        display: inline-block;
+        border: 1px solid #d7e6f0;
+        background: #f6fafd;
+        color: #2b6a86;
+        border-radius: 999px;
+        padding: 5px 13px;
+        font-size: 12.5px;
+        text-decoration: none;
+        transition: border-color .15s, background .15s;
+    }
+    .os-chip:hover {
+        border-color: #1685b8;
+        background: #e9f4fa;
+    }
 </style>
 
 <div class="ai-card">
@@ -195,27 +250,37 @@
     </div>
     {% endif %}
 
-    <form method="post">
-        {% csrf_token %}
-        <textarea class="ai-input" name="symptom"
-                  placeholder="请描述你的主要症状，如：最近经常反酸、饭后腹胀。">{{ symptom }}</textarea>
-        {% if result and result.dept_results %}
-        <div class="dept-select">
-            <label style="color:#475569;font-size:13px;">限定推荐科室（可选）：</label>
-            <select name="dept_id">
-                <option value="">全部推荐科室</option>
-                {% for d in result.dept_results %}
-                <option value="{{ d.dept_id }}" {% if dept_id == d.dept_id %}selected{% endif %}>
-                    {{ d.dept_name }}
-                </option>
-                {% endfor %}
-            </select>
-        </div>
-        {% elif dept_id %}
-        <input type="hidden" name="dept_id" value="{{ dept_id }}">
-        {% endif %}
-        <button type="submit" class="ai-submit">推荐医生与时段</button>
-    </form>
+    {% if result and symptom %}
+    <div class="ai-symptom-line">
+        当前依据症状 <b>“{{ symptom }}”</b>
+        {% if dept_id %}并限定在所选科室范围内{% endif %}，按医生擅长、号源与履约情况推荐如下；每位医生默认展示综合分最高的时段。
+    </div>
+    {% endif %}
+
+    <details class="ai-refine" {% if not result %}open{% endif %}>
+        {% if result %}<summary>症状或科室不对？重新描述 / 调整范围</summary>{% endif %}
+        <form method="post">
+            {% csrf_token %}
+            <textarea class="ai-input" name="symptom"
+                      placeholder="请描述你的主要症状，如：最近经常反酸、饭后腹胀。">{{ symptom }}</textarea>
+            {% if result and result.dept_results %}
+            <div class="dept-select">
+                <label style="color:#475569;font-size:13px;">限定推荐科室（可选）：</label>
+                <select name="dept_id">
+                    <option value="">全部推荐科室</option>
+                    {% for d in result.dept_results %}
+                    <option value="{{ d.dept_id }}" {% if dept_id == d.dept_id %}selected{% endif %}>
+                        {{ d.dept_name }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            {% elif dept_id %}
+            <input type="hidden" name="dept_id" value="{{ dept_id }}">
+            {% endif %}
+            <button type="submit" class="ai-submit">推荐医生与时段</button>
+        </form>
+    </details>
 
     {% if result %}
     <div class="result-meta">
@@ -255,6 +320,17 @@
                 ｜剩余 {{ item.remaining_quota }} 号 / 共 {{ item.total_quota }} 号
                 ｜<span class="fee">¥{{ item.fee }}</span>
             </div>
+
+            {% if item.other_slots %}
+            <div class="other-slots">
+                <span class="os-label">该医生其他可约时段：</span>
+                {% for s in item.other_slots %}
+                <a class="os-chip" href="{% url 'accounts:booking' s.slot_id %}">
+                    {{ s.work_date|date:"m-d" }} {{ s.period|period_label }} · 余{{ s.remaining_quota }}号 · ¥{{ s.fee }}
+                </a>
+                {% endfor %}
+            </div>
+            {% endif %}
 
             {% if item.matched_keywords %}
             <div class="result-meta">匹配关键词：{{ item.matched_keywords|join:'、' }}</div>

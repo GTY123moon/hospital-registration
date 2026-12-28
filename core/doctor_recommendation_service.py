@@ -2,8 +2,8 @@
 
 在第 7 项科室推荐的基础上，以 **号源时段（ScheduleSlot）** 为推荐单元，
 从真实数据库召回「未来可约、未停诊、医生/科室有效、仍有剩余名额」的排班，
-结合医生擅长方向语义匹配、号源充裕度、历史履约情况融合排序，输出最多 3 条
-可直接跳转预约的号源。
+结合医生擅长方向语义匹配、号源充裕度、历史履约情况融合排序，按医生聚合后输出最多 3 位
+医生（每位给出综合分最高的主时段及少量其他可约时段），可直接跳转预约。
 
 融合评分（初始方案，权重待评测样本验证，不宣称最优）：
 
@@ -336,7 +336,32 @@ def recommend_doctors(text: str, patient_id=None, dept_id=None,
     results.sort(key=lambda x: (
         -x['score'], x['work_date'], period_order.get(x['period'], 9), x['slot_id']
     ))
-    results = results[:top_n]
+
+    # 6. 按医生聚合：同一医生的多个可约时段合并为一张医生卡，
+    #    主时段取综合分最高（同分取日期更早）者，其余近期时段挂到 other_slots，
+    #    避免 Top-N 被同一位医生的不同号源重复刷屏。
+    grouped: list[dict] = []
+    doctor_pos: dict[int, int] = {}
+    for item in results:
+        did = item['doctor_id']
+        if did not in doctor_pos:
+            item['other_slots'] = []
+            doctor_pos[did] = len(grouped)
+            grouped.append(item)
+            continue
+        main = grouped[doctor_pos[did]]
+        if len(main['other_slots']) < 2:
+            main['other_slots'].append({
+                'slot_id': item['slot_id'],
+                'work_date': item['work_date'],
+                'period': item['period'],
+                'reg_type': item['reg_type'],
+                'remaining_quota': item['remaining_quota'],
+                'total_quota': item['total_quota'],
+                'fee': item['fee'],
+            })
+
+    results = grouped[:top_n]
 
     return {
         'results': results,
