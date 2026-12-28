@@ -9,16 +9,29 @@
 {% block main %}
 <div class="workbench-layout">
     <aside class="patient-panel">
-        <div class="queue-group-title">我的预约 <span class="queue-count">{{ appointments|length }}</span></div>
-        {% for a in appointments %}
-        <div class="queue-item">
-            <div class="q-patient">{{ a.patient }}</div>
-            <div class="q-meta">{{ a.visit_date }} · {{ a.period }}</div>
-            <div class="q-chief">{{ a.chief }}</div>
-        </div>
+        <div class="queue-group-title">今日待接诊 <span class="queue-count">{{ stats.today_pending }}</span></div>
+        {% for a in today_rows %}
+        <a class="queue-item" href="{% url 'doctor:appointment_detail' a.id %}">
+            <div class="q-patient">{{ a.name }}<span class="queue-no">{{ a.queue_no|default:'—' }}</span></div>
+            <div class="q-meta">{{ a.period }} · {{ a.reg_type }}{% if a.gender_age %} · {{ a.gender_age }}{% endif %}</div>
+            <div class="q-chief">{{ a.chief|default:'未提交预问诊'|truncatechars:24 }}</div>
+            {% if a.risk_level %}<span class="badge {{ a.risk_badge }}">{{ a.risk_level }}</span>{% endif %}
+        </a>
         {% empty %}
-        <p class="empty-tip">暂无预约患者。</p>
+        <p class="empty-tip">今日暂无待接诊患者。</p>
         {% endfor %}
+
+        {% if later_rows %}
+        <div class="queue-group-title">后续预约 <span class="queue-count">{{ later_rows|length }}</span></div>
+        {% for a in later_rows %}
+        <a class="queue-item" href="{% url 'doctor:appointment_detail' a.id %}">
+            <div class="q-patient">{{ a.name }}<span class="queue-no">{{ a.queue_no|default:'—' }}</span></div>
+            <div class="q-meta">{{ a.visit_date }} {{ a.period }} · {{ a.reg_type }}</div>
+            <div class="q-chief">{{ a.chief|default:'未提交预问诊'|truncatechars:24 }}</div>
+            {% if a.risk_level %}<span class="badge {{ a.risk_badge }}">{{ a.risk_level }}</span>{% endif %}
+        </a>
+        {% endfor %}
+        {% endif %}
     </aside>
 
     <section class="workbench-main">
@@ -32,24 +45,65 @@
         <div class="card">
             <h3>工作概览</h3>
             <div class="info-row">
-                <span>在线状态：{{ doctor.status_text }}</span>
-                <span>今日预约：{{ appointments|length }}</span>
+                <span>在线状态：<span class="badge {{ doctor.status_badge }}">{{ doctor.status_text }}</span></span>
+                <span>今日待接诊：{{ stats.today_pending }}</span>
+                <span>全部待接诊：{{ stats.all_pending }}</span>
+                <span>高危患者：{{ stats.high_risk }}</span>
+                <span>待复核摘要：{{ stats.unreviewed }}</span>
             </div>
+            {% if not ai_ready %}
+            <p class="empty-tip">本机未配置 AI Key：预问诊摘要与风险分级照常展示，AI 复核建议按钮会提示降级，不影响提交复核结论。</p>
+            {% endif %}
         </div>
 
         <div class="card">
             <h3>今日预约患者</h3>
-            {% for a in appointments %}
+            {% for a in today_rows %}
             <div class="list-item">
-                <div>{{ a.patient }} · {{ a.visit_date }} {{ a.period }} · 序号 {{ a.queue_no|default:'—' }}</div>
+                <div>
+                    {{ a.name }}{% if a.gender_age %} · {{ a.gender_age }}{% endif %} · 序号 {{ a.queue_no|default:'—' }} · {{ a.period }} {{ a.reg_type }}
+                    {% if a.risk_level %}<span class="badge {{ a.risk_badge }}">{{ a.risk_level }}</span>{% endif %}
+                </div>
                 <div class="item-right">
-                    <span class="badge badge-green">{{ a.status }}</span>
+                    <span class="badge {{ a.status_badge }}">{{ a.status }}</span>
+                    <a class="btn-secondary btn-sm" href="{% url 'doctor:appointment_detail' a.id %}">查看 / 复核</a>
                 </div>
             </div>
             {% empty %}
             <p class="empty-tip">今日暂无预约患者。</p>
             {% endfor %}
         </div>
+
+        {% if later_rows %}
+        <div class="card">
+            <h3>后续预约</h3>
+            {% for a in later_rows %}
+            <div class="list-item">
+                <div>{{ a.name }} · {{ a.visit_date }} {{ a.period }} {{ a.reg_type }} · 序号 {{ a.queue_no|default:'—' }}</div>
+                <div class="item-right">
+                    <span class="badge {{ a.status_badge }}">{{ a.status }}</span>
+                    <a class="btn-secondary btn-sm" href="{% url 'doctor:appointment_detail' a.id %}">查看 / 复核</a>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if done_rows %}
+        <div class="card">
+            <h3>最近已就诊</h3>
+            {% for a in done_rows %}
+            <div class="list-item">
+                <div>{{ a.name }} · {{ a.visit_date }} {{ a.period }} · 序号 {{ a.queue_no|default:'—' }}</div>
+                <div class="item-right">
+                    <span class="badge {{ a.status_badge }}">{{ a.status }}</span>
+                    <span class="badge badge-gray">{{ a.review_result|default:'未复核' }}</span>
+                    <a class="btn-secondary btn-sm" href="{% url 'doctor:appointment_detail' a.id %}">查看</a>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
     </section>
 </div>
 {% endblock %}
