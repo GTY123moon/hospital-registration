@@ -249,24 +249,36 @@ def register_view(request):
 # 工作台（骨架：后续接入我的预约列表）
 # ---------------------------------------------------------------------------
 
-def dashboard_view(request):
-    """患者工作台：个人信息及本人预约记录。"""
-    patient = _current_patient(request)
-    if not patient:
-        return redirect('accounts:login')
+# 预约状态分组：待就诊（未结束）/ 已完成（终态就诊）/ 已取消
+WAITING_STATUS = {'预约', '已取号'}
+DONE_STATUS = {'已就诊', '爽约'}
+CANCELLED_STATUS = {'已取消'}
 
-    user = SysUser.objects.filter(
-        user_id=patient.patient_id
-    ).first()
+# 我的预约页筛选标签：key -> 中文名 / 所属分组
+APPOINTMENT_TABS = {
+    'waiting': '待就诊',
+    'done': '已完成',
+    'cancelled': '已取消',
+    'all': '全部',
+}
 
-    # 查询当前患者的全部预约记录
+
+def _group_of(status: str) -> str:
+    if status in WAITING_STATUS:
+        return 'waiting'
+    if status in DONE_STATUS:
+        return 'done'
+    return 'cancelled'
+
+
+def _build_appointments(patient):
+    """组装本人预约记录（含预问诊标记与可操作口径），首页与我的预约页共用。"""
     appointments = Appointment.objects.filter(
         patient_id=patient.patient_id
     ).select_related(
         'dept', 'doctor'
     ).order_by('-created_at', '-appointment_id')
 
-    # 批量取这些预约的预问诊报告，避免逐条查库
     report_map = {
         r.appointment_id: r
         for r in PreAssessment.objects.filter(
@@ -279,7 +291,7 @@ def dashboard_view(request):
         report = report_map.get(appointment.appointment_id)
         reviewed = bool(report and report.review_result)
         can_pre_assess = (
-            appointment.status in ('预约', '已取号')
+            appointment.status in WAITING_STATUS
             and appointment.visit_date > timezone.localdate()
             and not reviewed
         )
@@ -294,6 +306,7 @@ def dashboard_view(request):
             'queue_no': appointment.queue_no,
             'fee': appointment.fee,
             'status': appointment.status,
+            'group': _group_of(appointment.status),
             'cancel_time': appointment.cancel_time,
             'created_at': appointment.created_at,
             # 预问诊：是否已有报告 / 是否已被医生复核 / 是否可填写或修改
@@ -306,29 +319,79 @@ def dashboard_view(request):
                 and appointment.visit_date > timezone.localdate()
             ),
         })
+    return appointment_list
+
+
+def _patient_profile(patient, user):
+    """汇总患者基础信息供页面展示。"""
+    return {
+        'name': _user_name(patient.patient_id),
+        'phone': user.phone if user else '',
+        'medical_no': patient.medical_no,
+        'gender': patient.gender or '未填写',
+        'age': patient.age if patient.age is not None else '未填写',
+        'allergy': patient.allergy or '无记录',
+        'address': patient.address or '未填写',
+        'history': patient.medical_history or '无记录',
+    }
+
+
+def dashboard_view(request):
+    """患者首页：欢迎信息、预约入口、待就诊概览与待就诊预约列表。"""
+    patient = _current_patient(request)
+    if not patient:
+        return redirect('accounts:login')
+
+    user = SysUser.objects.filter(user_id=patient.patient_id).first()
+    appointment_list = _build_appointments(patient)
+
+    waiting = [a for a in appointment_list if a['group'] == 'waiting']
+    history = [a for a in appointment_list if a['group'] != 'waiting']
 
     context = {
-        'patient': {
-            'name': _user_name(patient.patient_id),
-            'phone': user.phone if user else '',
-            'medical_no': patient.medical_no,
-            'gender': patient.gender or '未填写',
-            'age': (
-                patient.age
-                if patient.age is not None
-                else '未填写'
-            ),
-            'allergy': patient.allergy or '无记录',
-            'address': patient.address or '未填写',
-            'history': patient.medical_history or '无记录',
-        },
-        'appointments': appointment_list,
+        'patient': _patient_profile(patient, user),
+        'appointments': waiting,
+        'waiting_count': len(waiting),
+        'history_count': len(history),
     }
-    return render(
-        request,
-        'accounts/dashboard.html',
-        context
-    )
+    return render(request, 'accounts/dashboard.html', context)
+
+
+def appointments_view(request):
+    """我的预约独立页：按 待就诊 / 已完成 / 已取消 / 全部 筛选展示。"""
+    patient = _current_patient(request)
+    if not patient:
+        return redirect('accounts:login')
+
+    appointment_list = _build_appointments(patient)
+
+    active_tab = request.GET.get('status', 'waiting')
+    if active_tab not in APPOINTMENT_TABS:
+        active_tab = 'waiting'
+
+    counts = {
+        'waiting': sum(1 for a in appointment_list if a['group'] == 'waiting'),
+        'done': sum(1 for a in appointment_list if a['group'] == 'done'),
+        'cancelled': sum(1 for a in appointment_list if a['group'] == 'cancelled'),
+        'all': len(appointment_list),
+    }
+
+    if active_tab == 'all':
+        filtered = appointment_list
+    else:
+        filtered = [a for a in appointment_list if a['group'] == active_tab]
+
+    tabs = [
+        {'key': key, 'label': label, 'count': counts[key]}
+        for key, label in APPOINTMENT_TABS.items()
+    ]
+
+    return render(request, 'accounts/appointments.html', {
+        'appointments': filtered,
+        'active_tab': active_tab,
+        'tabs': tabs,
+        'counts': counts,
+    })
 
 
 # ---------------------------------------------------------------------------

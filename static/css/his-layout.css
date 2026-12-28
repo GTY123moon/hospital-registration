@@ -160,8 +160,8 @@
 }
 
 .his-tab.active {
-    background: var(--green);
-    border-color: var(--green);
+    background: var(--primary);
+    border-color: var(--primary);
     color: #fff;
     font-weight: 600;
 }

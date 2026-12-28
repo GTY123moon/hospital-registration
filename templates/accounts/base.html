@@ -2,20 +2,30 @@
 {% load static %}
 
 {% block content %}
-<link rel="stylesheet" href="{% static 'css/accounts.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'css/accounts.css' %}?v=4">
 
 <div class="his-shell">
-    <!-- 最左：图标竖栏 -->
+    <!-- 最左：图标竖栏（四项一级菜单） -->
     <nav class="his-rail">
         <a class="his-rail-item {% block menu_dashboard_active %}{% endblock %}"
            href="{% url 'accounts:dashboard' %}">
             <span class="rail-icon">🏠</span>
             <span class="rail-label">首页</span>
         </a>
+        <a class="his-rail-item {% block menu_booking_active %}{% endblock %}"
+           href="{% url 'accounts:departments' %}">
+            <span class="rail-icon">📅</span>
+            <span class="rail-label">预约挂号</span>
+        </a>
+        <a class="his-rail-item {% block menu_appointments_active %}{% endblock %}"
+           href="{% url 'accounts:appointments' %}">
+            <span class="rail-icon">📋</span>
+            <span class="rail-label">我的预约</span>
+        </a>
         <a class="his-rail-item {% block menu_profile_active %}{% endblock %}"
            href="{% url 'accounts:profile' %}">
             <span class="rail-icon">👤</span>
-            <span class="rail-label">我的</span>
+            <span class="rail-label">个人中心</span>
         </a>
     </nav>
 
@@ -29,7 +39,7 @@
                 <span class="crumb-current">{% block crumb %}患者工作台{% endblock %}</span>
             </div>
             <div class="his-topbar-right">
-                <span class="his-topbar-role">👤 患者</span>
+                <span class="his-topbar-role">👤 {{ request.session.name|default:"患者" }}</span>
                 <a class="his-topbar-link" href="{% url 'accounts:logout' %}">退出登录</a>
             </div>
         </header>

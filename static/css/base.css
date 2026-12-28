@@ -5,10 +5,10 @@
 
 /* ===== 设计令牌（统一配色 / 圆角 / 阴影，改主题只动这里） ===== */
 :root {
-    --primary: #206bc4;          /* 主蓝 */
-    --primary-dark: #1a5fa8;
-    --primary-light: #e7f1fb;
-    --bg: #f6f7fb;               /* 页面浅灰背景 */
+    --primary: #1685b8;          /* 医疗蓝 */
+    --primary-dark: #126f99;
+    --primary-light: #e7f3f8;
+    --bg: #f3f6fa;               /* 页面浅灰蓝背景 */
     --card: #ffffff;             /* 卡片底色 */
     --border: #e6e9ef;           /* 卡片/输入框边线 */
     --text: #1f2937;             /* 主文字 */
@@ -17,9 +17,9 @@
     --radius: 12px;
     --radius-sm: 8px;
     --shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
-    --shadow-hover: 0 8px 20px rgba(32, 107, 196, 0.12);
-    --green: #2fb368;
-    --green-light: #e6f6ee;
+    --shadow-hover: 0 8px 20px rgba(22, 133, 184, 0.14);
+    --green: #16805d;
+    --green-light: #e6f6ed;
     --orange: #f59f00;
     --orange-light: #fff4e0;
     --red: #e5484d;
@@ -32,13 +32,13 @@
     --his-side-active: #1f7384;
     --his-head: #d8f0ea;
     --his-head-text: #1c5c52;
-    /* ===== HIS 三层壳：深蓝灰图标竖栏 / 顶栏 / 标签页 ===== */
-    --rail: #2c3e50;
-    --rail-deep: #1f2d3d;
+    /* ===== HIS 三层壳：深蓝图标竖栏 / 顶栏 / 标签页 ===== */
+    --rail: #243c50;
+    --rail-deep: #1b3145;
     --rail-text: #c8d4e0;
-    --rail-active: #3a7ca5;
-    --his-blue: #2080d0;
-    --shell-bg: #f4f6f9;
+    --rail-active: #1685b8;
+    --his-blue: #1685b8;
+    --shell-bg: #f3f6fa;
 }
 
 * {

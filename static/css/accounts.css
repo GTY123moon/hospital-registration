@@ -251,8 +251,8 @@ body:has(.login-wrap) .footer {
 /* 登录卡片内控件：主按钮渐变 + 输入框浅蓝底 */
 .login-card .btn-primary,
 .role-panel .btn-primary {
-    background: linear-gradient(135deg, #2f7ed8 0%, #206bc4 100%);
-    box-shadow: 0 10px 24px rgba(32, 107, 196, 0.32);
+    background: linear-gradient(135deg, #1685b8 0%, #126f99 100%);
+    box-shadow: 0 10px 24px rgba(22, 133, 184, 0.32);
     letter-spacing: 3px;
     font-weight: 600;
     padding: 12px 20px;
@@ -262,8 +262,8 @@ body:has(.login-wrap) .footer {
 
 .login-card .btn-primary:hover,
 .role-panel .btn-primary:hover {
-    background: linear-gradient(135deg, #2a6fc0 0%, #1a5fa8 100%);
-    box-shadow: 0 14px 28px rgba(26, 95, 168, 0.36);
+    background: linear-gradient(135deg, #13749f 0%, #0f5f83 100%);
+    box-shadow: 0 14px 28px rgba(15, 95, 131, 0.36);
 }
 
 .login-card .btn-primary:active,
@@ -368,7 +368,7 @@ body:has(.login-wrap) .footer {
 .form-textarea:focus {
     outline: none;
     border-color: var(--primary);
-    box-shadow: 0 0 0 3px rgba(32, 107, 196, 0.12);
+    box-shadow: 0 0 0 3px rgba(22, 133, 184, 0.12);
 }
 
 .form-textarea {
@@ -406,7 +406,7 @@ body:has(.login-wrap) .footer {
 
 .btn-primary:hover {
     background: var(--primary-dark);
-    box-shadow: 0 4px 12px rgba(32, 107, 196, 0.3);
+    box-shadow: 0 4px 12px rgba(22, 133, 184, 0.3);
 }
 
 .btn-secondary {
@@ -1106,7 +1106,7 @@ body:has(.login-wrap) .footer {
 .chat-input textarea:focus {
     outline: none;
     border-color: var(--primary);
-    box-shadow: 0 0 0 3px rgba(32, 107, 196, 0.12);
+    box-shadow: 0 0 0 3px rgba(22, 133, 184, 0.12);
 }
 
 .img-upload {
@@ -1448,7 +1448,7 @@ body:has(.login-wrap) .footer {
 
 /* 两类入口徽标配色：患者医疗蓝 / 职工青 */
 .role-card--patient .entry-icon {
-    background: linear-gradient(135deg, #3d9be0 0%, #206bc4 100%);
+    background: linear-gradient(135deg, #1685b8 0%, #126f99 100%);
     color: #fff;
 }
 
@@ -1700,4 +1700,165 @@ body:has(.login-wrap) .footer {
 .role-select-card .role-card::after {
     right: 12px;
     font-size: 16px;
+}
+
+/* ===== 我的预约：筛选标签 + 紧凑卡片（首页与独立页共用） ===== */
+.filter-tabs {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+
+.filter-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--card);
+    color: var(--text-2);
+    font-size: 14px;
+    text-decoration: none;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.filter-tab:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.filter-tab.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+    font-weight: 600;
+}
+
+.filter-tab .tab-count {
+    font-size: 12px;
+    opacity: 0.85;
+}
+
+.appt-item {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px 20px;
+    background: var(--card);
+    margin-bottom: 14px;
+    box-shadow: var(--shadow);
+}
+
+.appt-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.appt-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.appt-detail {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 10px 16px;
+    color: var(--text-2);
+    line-height: 1.8;
+    font-size: 14px;
+}
+
+.appt-actions {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.appt-status {
+    display: inline-block;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: #e8eef4;
+    color: var(--text-2);
+    font-size: 13px;
+}
+
+.appt-status.active {
+    background: var(--green-light);
+    color: var(--green);
+}
+
+.appt-status.done {
+    background: var(--primary-light);
+    color: var(--primary);
+}
+
+.appt-status.cancelled {
+    background: #f1f5f9;
+    color: var(--text-muted);
+}
+
+.appt-link {
+    display: inline-block;
+    background: var(--primary);
+    color: #fff;
+    padding: 8px 16px;
+    border-radius: 8px;
+    text-decoration: none;
+    font-size: 13px;
+}
+
+.appt-link:hover {
+    background: var(--primary-dark);
+}
+
+.appt-link--ghost {
+    background: #fff;
+    color: var(--primary);
+    border: 1px solid var(--border);
+}
+
+.appt-link--ghost:hover {
+    background: var(--primary-light);
+    border-color: var(--primary);
+}
+
+.appt-cancel {
+    background: #fff;
+    color: var(--red);
+    border: 1px solid #f0b4b6;
+    border-radius: 8px;
+    padding: 8px 16px;
+    cursor: pointer;
+    font-size: 13px;
+}
+
+.appt-cancel:hover {
+    background: var(--red-light);
+    border-color: var(--red);
+}
+
+/* 操作结果消息条（成功 / 错误） */
+.booking-message {
+    padding: 14px 18px;
+    margin-bottom: 16px;
+    background: var(--green-light);
+    color: var(--green);
+    border-radius: var(--radius-sm);
+    font-size: 14px;
+}
+
+.booking-message.error {
+    background: var(--red-light);
+    color: var(--red);
 }

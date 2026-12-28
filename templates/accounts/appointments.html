@@ -1,0 +1,81 @@
+{% extends 'accounts/base.html' %}
+{% load static %}
+
+{% block title %}我的预约 · 门诊预约挂号系统{% endblock %}
+{% block menu_appointments_active %}active{% endblock %}
+{% block crumb %}我的预约{% endblock %}
+{% block tab %}我的预约{% endblock %}
+
+{% block main %}
+<div class="topbar">
+    <div>
+        <h2>我的预约</h2>
+        <span class="user-info">查看待就诊、已完成与已取消的预约记录</span>
+    </div>
+</div>
+
+<div class="filter-tabs">
+    {% for tab in tabs %}
+    <a class="filter-tab {% if active_tab == tab.key %}active{% endif %}"
+       href="{% url 'accounts:appointments' %}?status={{ tab.key }}">
+        {{ tab.label }}<span class="tab-count">{{ tab.count }}</span>
+    </a>
+    {% endfor %}
+</div>
+
+{% if messages %}
+{% for message in messages %}
+<div class="booking-message {{ message.tags }}">{{ message }}</div>
+{% endfor %}
+{% endif %}
+
+{% for item in appointments %}
+<div class="appt-item">
+    <div class="appt-header">
+        <div class="appt-title">{{ item.dept_name }} · {{ item.doctor_name }}</div>
+        <span class="appt-status
+            {% if item.group == 'waiting' %}active
+            {% elif item.group == 'done' %}done
+            {% else %}cancelled{% endif %}">
+            {{ item.status }}
+        </span>
+    </div>
+    <div class="appt-detail">
+        <div>就诊日期：{{ item.visit_date|date:"Y-m-d" }} · {{ item.period }}</div>
+        <div>门诊类型：{{ item.reg_type }}门诊</div>
+        <div>就诊序号：{{ item.queue_no|default_if_none:"--" }}</div>
+        <div>挂号费用：¥{{ item.fee }}</div>
+        <div>挂号单号：{{ item.order_no }}</div>
+        {% if item.cancel_time %}
+        <div>取消时间：{{ item.cancel_time|date:"Y-m-d H:i" }}</div>
+        {% endif %}
+    </div>
+    <div class="appt-actions">
+        {% if item.has_report %}
+        <a class="appt-link appt-link--ghost"
+           href="{% url 'accounts:pre_assessment_detail' item.appointment_id %}">查看预问诊报告</a>
+        {% endif %}
+        {% if item.can_pre_assess %}
+        <a class="appt-link appt-link--ghost"
+           href="{% url 'accounts:pre_assessment' item.appointment_id %}">
+            {% if item.has_report %}修改预问诊{% else %}AI 预问诊{% endif %}
+        </a>
+        {% endif %}
+        {% if item.can_cancel %}
+        <a class="appt-link appt-link--ghost"
+           href="{% url 'accounts:reschedule' item.appointment_id %}">修改预约</a>
+        <form method="post"
+              action="{% url 'accounts:cancel_appointment' item.appointment_id %}"
+              onsubmit="return confirm('确定取消本次预约吗？取消后将释放该号源。');">
+            {% csrf_token %}
+            <button type="submit" class="appt-cancel">取消预约</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+{% empty %}
+<div class="appt-item">
+    <p class="queue-tip">当前分类下暂无预约记录。</p>
+</div>
+{% endfor %}
+{% endblock %}
