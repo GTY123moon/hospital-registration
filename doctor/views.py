@@ -1,12 +1,12 @@
-"""医生端视图：工作台、接诊详情与 AI 摘要复核、个人中心。
+"""医生端视图：工作台、接诊详情与复核结论、个人中心。
 
 登录口径：独立会话槽位 staff_doctor_id，未登录一律跳 accounts:staff_login(role='doctor')；
 关键动作统一通过 core.log_service.write_log 写入 operation_log；
-AI 只产出复核建议，最终结论由医生本人选择并留痕，AI 结果不自动落库为结论。
+复核结论与参考意见全部由医生本人出具并留痕，不自动生成、不调用 AI 代写。
 
-模块划分（各功能单独成函数，公共取数走 _build_rows / _patient_info / _record_text）：
+模块划分（各功能单独成函数，公共取数走 _build_rows）：
     workbench           医生工作台：本人待接诊与最近已就诊
-    appointment_detail  接诊详情：患者档案 + 预问诊摘要 + AI 建议
+    appointment_detail  接诊详情：患者档案 + 预问诊摘要 + 本人复核表单
     appointment_review  复核结论提交：已采纳 / 已修正 / 已否决
     profile             个人出诊资料维护
 """
@@ -19,15 +19,10 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render, reverse
 from django.utils import timezone
 
-from core.ai_config import health as ai_health
-from core.ai_provider import is_configured as ai_is_configured
-from core.ai_provider import provider_label
 from core.log_service import write_log
 from core.models import (
     Appointment, Doctor, Patient, PreAssessment, ScheduleSlot, SysUser
 )
-
-from . import ai_client
 
 DOCTOR_STATUS_TEXT = {0: '离线', 1: '在线', 2: '忙碌'}
 DOCTOR_STATUS_BADGE = {0: 'badge-gray', 1: 'badge-green', 2: 'badge-orange'}
@@ -215,26 +210,6 @@ def _schedule_rows(doctor_id, today, days=30, limit=20):
     return rows
 
 
-def _patient_info(user, pat):
-    """给 AI 的患者信息串（不含身份证等敏感字段）。"""
-    bits = [user.name if user else '未知患者']
-    if pat:
-        if pat.gender:
-            bits.append(pat.gender)
-        if pat.age is not None:
-            bits.append(f'{pat.age} 岁')
-        bits.append(f'过敏史：{pat.allergy or "否认"}')
-        bits.append(f'既往史：{pat.medical_history or "无特殊"}')
-    return '，'.join(bits)
-
-
-def _record_text(pre):
-    """给 AI 的主诉与采集内容串。"""
-    return '主诉：%s\n现病史：%s\n过敏史：%s\n既往史：%s' % (
-        pre.chief_complaint or '—', pre.present_illness or '—',
-        pre.allergy_history or '—', pre.past_history or '—')
-
-
 # ---------------------------------------------------------------------
 # 工作台
 # ---------------------------------------------------------------------
@@ -269,7 +244,6 @@ def workbench(request):
         'remaining': sum(s['remaining'] for s in schedule_rows if s['state'] != '停诊'),
     }
 
-    ai_info = ai_health()
     context = {
         'nav': 'workbench',
         'doctor': _doctor_brief(doctor),
@@ -284,8 +258,6 @@ def workbench(request):
             'high_risk': len([r for r in waiting if r['risk_level'] == '高危']),
             'unreviewed': len([r for r in waiting if r['has_pre'] and not r['review_result']]),
         },
-        'ai_ready': ai_info['configured'],
-        'ai_label': '%s · %s' % (ai_info['provider'], ai_info['model'] or '模型未指定'),
     }
     return render(request, 'doctor/workbench.html', context)
 
@@ -295,9 +267,9 @@ def workbench(request):
 # ---------------------------------------------------------------------
 @doctor_required
 def appointment_detail(request, appointment_id):
-    """接诊详情：患者档案 + 预问诊结构化病史 + AI 复核建议。
+    """接诊详情：患者档案 + 预问诊结构化病史 + 本人复核表单。
 
-    只有本医生的预约单可看；带 ?ai=1 时按需调 AI，未配 Key 或失败只提示不报错。
+    只有本医生的预约单可看；复核结论与参考意见全部由医生本人填写。
     """
     doctor = _current_doctor(request)
     if not doctor:
@@ -309,30 +281,6 @@ def appointment_detail(request, appointment_id):
     pre = PreAssessment.objects.filter(appointment_id=appt.appointment_id).first()
     pat = Patient.objects.filter(patient_id=appt.patient_id).first()
     user = SysUser.objects.filter(user_id=appt.patient_id).first()
-
-    ai_suggest = None
-    ai_note = ''
-    if request.GET.get('ai') == '1':
-        if not pre:
-            ai_note = '该预约没有预问诊记录，没有可交给 AI 复核的内容。'
-        elif not ai_is_configured():
-            info = ai_health()
-            ai_note = ('本机未配置 AI Key（%s · %s），已降级为人工判断，'
-                       '摘要与风险分级仍按已有记录展示。'
-                       % (info['provider'], info['model'] or '模型未指定'))
-        else:
-            ai_suggest = ai_client.review_suggestion(
-                patient_info=_patient_info(user, pat),
-                record_content=_record_text(pre),
-                ai_summary=pre.ai_summary or '',
-                risk_level=pre.risk_level or '中低危',
-                matched_keyword=pre.matched_dept or '',
-            )
-            if ai_suggest:
-                write_log(doctor.doctor_id, '医生', '请求AI复核建议',
-                          target_type='pre_assessment', target_id=pre.pre_id)
-            else:
-                ai_note = 'AI 调用超时或返回异常，请人工判断。'
 
     context = {
         'nav': 'workbench',
@@ -346,10 +294,6 @@ def appointment_detail(request, appointment_id):
         'pre_time': _fmt_time(pre.created_at) if pre else '',
         'risk_badge': RISK_BADGE.get(pre.risk_level, 'badge-gray') if pre else '',
         'review_choices': REVIEW_CHOICES,
-        'ai_suggest': ai_suggest,
-        'ai_note': ai_note,
-        'ai_ready': ai_is_configured(),
-        'ai_provider': provider_label(),
         # 提交成功后由详情页弹「已提交」弹窗，关闭即回工作台；结论与意见一并带入弹窗
         'saved': request.GET.get('saved') == '1',
         'saved_result': (pre.review_result or '') if request.GET.get('saved') == '1' else '',
@@ -365,9 +309,10 @@ def appointment_detail(request, appointment_id):
 # ---------------------------------------------------------------------
 @doctor_required
 def appointment_review(request, appointment_id):
-    """提交 AI 摘要复核结论：已采纳 / 已修正 / 已否决，并写操作日志。
+    """提交本人复核结论：已采纳 / 已修正 / 已否决，并写操作日志。
 
-    已修正、已否决必须填复核意见，保证留痕可回溯；重复提交覆盖上一次结论。
+    结论与参考意见都由医生本人填写，不调用 AI；已修正、已否决必须填参考意见，
+    保证留痕可回溯；重复提交覆盖上一次结论。
     """
     doctor = _current_doctor(request)
     if not doctor:
@@ -392,10 +337,10 @@ def appointment_review(request, appointment_id):
         messages.error(request, '请选择复核结论：已采纳 / 已修正 / 已否决。')
         return redirect(detail_url)
     if result in ('已修正', '已否决') and not comment:
-        messages.error(request, '选择「已修正」或「已否决」时必须填写复核意见，便于留痕。')
+        messages.error(request, '选择「已修正」或「已否决」时必须填写参考意见，便于留痕。')
         return redirect(detail_url)
     if len(comment) > 1000:
-        messages.error(request, '复核意见不要超过 1000 字。')
+        messages.error(request, '参考意见不要超过 1000 字。')
         return redirect(detail_url)
 
     with transaction.atomic():

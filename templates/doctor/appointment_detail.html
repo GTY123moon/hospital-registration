@@ -91,36 +91,15 @@
 
 {% if pre %}
 <div class="card">
-    <h3>AI 复核建议</h3>
-    {% if ai_suggest %}
-    <div class="ai-suggest">
-        <div class="ai-suggest-head">AI 建议：{{ ai_suggest.recommended }}（{{ ai_provider }}）</div>
-        <div class="ai-suggest-body">
-            <p>理由：{{ ai_suggest.reason|default:'—' }}</p>
-            <p>建议摘要：{{ ai_suggest.refined_summary|default:'—' }}</p>
-            <p>建议分级：{{ ai_suggest.suggested_level|default:'—' }}</p>
-        </div>
-    </div>
-    {% elif ai_note %}
-    <p class="empty-tip">{{ ai_note }}</p>
-    {% else %}
-    <p class="empty-tip">需要参考意见时可以点下面的按钮向 AI 要一条；AI 只给参考，结论由你判断。</p>
-    {% endif %}
-    <div class="action-row">
-        <a class="btn-secondary btn-sm" href="?ai=1">获取 AI 复核建议</a>
-    </div>
-</div>
-
-<div class="card">
-    <h3>我的复核结论</h3>
+    <h3>我的复核结论与参考意见</h3>
     {% if pre.review_result %}
     <div class="review-locked">
         <p>已复核：<span class="badge badge-green">{{ pre.review_result }}</span></p>
-        <p class="empty-tip">{{ pre.review_comment|default:'未填写复核意见' }}</p>
-        <p class="empty-tip">如需修改结论，重新提交会覆盖上一次，每次提交都会写一条操作日志。</p>
+        <p class="empty-tip">{{ pre.review_comment|default:'未填写参考意见' }}</p>
+        <p class="empty-tip">如需修改，重新提交会覆盖上一次，每次提交都会写一条操作日志。</p>
     </div>
     {% else %}
-    <p class="empty-tip">尚未复核。AI 摘要只作参考，采纳、修正与否决都由你判断。</p>
+    <p class="empty-tip">尚未出具结论。结论与参考意见均由你本人填写，预问诊摘要与风险分级只作参考。</p>
     {% endif %}
 
     <form method="post" action="{% url 'doctor:appointment_review' appt.appointment_id %}">
@@ -135,9 +114,9 @@
             {% endfor %}
         </div>
         <div class="form-group">
-            <label>复核意见（选择「已修正」或「已否决」时必填）</label>
-            <textarea class="form-textarea" name="review_comment" rows="3"
-                      placeholder="例如：摘要与主诉一致，采纳；或：现病史遗漏呕血量，需修正">{{ pre.review_comment|default:'' }}</textarea>
+            <label>参考意见（选择「已修正」或「已否决」时必填）</label>
+            <textarea class="form-textarea" name="review_comment" rows="4"
+                      placeholder="例如：摘要与主诉一致，采纳；或：现病史遗漏呕血量，建议补充后修正">{{ pre.review_comment|default:'' }}</textarea>
         </div>
         <div class="form-actions">
             <button class="btn-primary" type="submit">提交复核结论</button>

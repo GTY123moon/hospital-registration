@@ -45,15 +45,13 @@ class AiResponsibilityBoundaryTests(SimpleTestCase):
     """AI 只做辅助：不得把结论写进最终结论字段。"""
 
     def test_final_diagnosis_not_written_by_ai_modules(self):
-        # 静态守卫：AI 服务/客户端源码中不出现对 final_diagnosis 的赋值写入。
-        # 最终结论仅由医生人工出具，AI 只给分级与复核建议。
-        root = Path(__file__).resolve().parent
+        # 静态守卫：AI 服务源码中不出现对 final_diagnosis 的赋值写入。
+        # 医生端 AI 复核建议模块已移除：复核结论与参考意见均由医生本人填写。
         ai_service_source = Path(ai_service.__file__).read_text(encoding='utf-8')
         self.assertIsNone(_ASSIGN_PATTERN.search(ai_service_source),
                           'AI 服务模块不应写入最终结论字段 final_diagnosis')
-        client_source = (root.parent / 'doctor' / 'ai_client.py').read_text(encoding='utf-8')
-        self.assertIsNone(_ASSIGN_PATTERN.search(client_source),
-                          'AI 复核客户端不应写入最终结论字段')
+        self.assertFalse((Path(__file__).resolve().parent.parent / 'doctor' / 'ai_client.py').exists(),
+                         '医生端不应再保留 AI 复核建议客户端（结论由医生人工出具）')
 
     def test_high_risk_keyword_list_nonempty(self):
         self.assertGreater(len(ai_service.HIGH_RISK_KEYWORDS), 0)

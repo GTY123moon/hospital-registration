@@ -25,7 +25,6 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "medical_platform.settings")
 django.setup()
 
 from core import ai_provider, ai_service
-from doctor import ai_client
 
 
 def _masked(key: str) -> str:
@@ -59,22 +58,15 @@ def main() -> None:
         print("    异常：%r" % exc)
     print("-" * 60)
 
-    # 2) 医生端：AI 摘要复核建议（采纳 / 修正 / 否决）
-    print("[2] 医生端 · 摘要复核建议")
-    try:
-        s = ai_client.review_suggestion(
-            "男，28岁，无过敏史", "头痛两天伴轻微鼻塞",
-            "头痛待查，上感可能", "中低危", "")
-        if s:
-            print("    远程建议：推荐「%s」· %s" % (s.get("recommended"), s.get("reason")))
-        else:
-            print("    远程未返回（未配置 / 超时 / 异常），视图层已回退人工复核")
-    except Exception as exc:  # noqa: BLE001
-        print("    异常：%r" % exc)
+    # 2) 医生端：复核结论与参考意见全部由医生本人填写，不再调用 AI；
+    #    这里只确认医生端详情页能在无 Key 的情况下正常打开（本地规则链路）。
+    print("[2] 医生端 · 复核表单（人工出具结论，不依赖 AI）")
+    print("    说明：复核结论（已采纳 / 已修正 / 已否决）与参考意见均由医生本人填写，")
+    print("          预问诊摘要与风险分级只作参考，AI 不参与结论生成。")
     print("=" * 60)
 
     if not ai_provider.is_configured():
-        print("提示：当前未配齐 Key，两条链路均为本地规则降级。")
+        print("提示：当前未配齐 Key，风险分级链走本地规则降级。")
         print("填好 AI_API_KEY 后重跑本脚本，对应条目应显示远程平台来源。")
     else:
         print("配置已就绪；若远程条目仍返回 None，请核对接口地址、模型 ID 与网络。")
