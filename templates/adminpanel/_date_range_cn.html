@@ -1,16 +1,19 @@
-{# 日期区间控件：输入框本体透明、只显示文字层与日历图标，聚焦/点击都不再露出 yyyy / mm / 日 原生占位 #}
-<div class="date-range">
+{# 日期区间控件：中文占位“年/月/日”，点击弹出系统日历，聚焦时不露出原生 yyyy；含起止先后校验 #}
+<div class="date-range" data-date-range>
     <div class="date-field{% if from_value %} has-value{% endif %}">
-        <input type="date" name="{{ from_name|default:'date_from' }}" value="{{ from_value }}" aria-label="起始日期">
+        <input type="date" name="{{ from_name|default:'date_from' }}" value="{{ from_value }}"
+               aria-label="起始日期" autocomplete="off" data-role="from">
         <span class="date-ghost">{% if from_value %}{{ from_value }}{% else %}年/月/日{% endif %}</span>
         <span class="date-ico" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="17" rx="2"></rect><path d="M16 2v4M8 2v4M3 9.5h18"></path></svg></span>
     </div>
     <span class="date-sep">至</span>
     <div class="date-field{% if to_value %} has-value{% endif %}">
-        <input type="date" name="{{ to_name|default:'date_to' }}" value="{{ to_value }}" aria-label="结束日期">
+        <input type="date" name="{{ to_name|default:'date_to' }}" value="{{ to_value }}"
+               aria-label="结束日期" autocomplete="off" data-role="to">
         <span class="date-ghost">{% if to_value %}{{ to_value }}{% else %}年/月/日{% endif %}</span>
         <span class="date-ico" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="17" rx="2"></rect><path d="M16 2v4M8 2v4M3 9.5h18"></path></svg></span>
     </div>
+    <span class="date-range-hint" hidden>结束日期不能早于起始日期</span>
 </div>
 <style>
     .date-range { display: inline-flex; align-items: center; gap: 8px; vertical-align: middle; }
@@ -42,6 +45,14 @@
     .date-range .date-ico {
         position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
         color: #8a94a3; pointer-events: none; display: inline-flex;
+    }
+    /* 起止填反时的提示与红框，提示文字本身不参与布局挤压 */
+    .date-range .date-range-hint {
+        font-size: 12.5px; color: #e5484d; white-space: nowrap; pointer-events: none;
+    }
+    .date-range.is-invalid .date-field { border-color: #e5484d; }
+    .date-range.is-invalid .date-field:focus-within {
+        border-color: #e5484d; box-shadow: 0 0 0 3px rgba(229, 72, 77, .14);
     }
     /* 浏览器不支持 showPicker 时退回原生显示，保证仍可选日期 */
     .date-range .date-field.native-fallback .date-ghost,
@@ -94,6 +105,47 @@
                 });
             }
             sync();
+        });
+
+        // 起止先后校验：结束日期不得早于起始日期，填反了就红字提示、不给提交
+        document.querySelectorAll('[data-date-range]').forEach(function (box) {
+            var from = box.querySelector('[data-role="from"]');
+            var to = box.querySelector('[data-role="to"]');
+            var hint = box.querySelector('.date-range-hint');
+            if (!from || !to) { return; }
+
+            function validate() {
+                var bad = !!(from.value && to.value && to.value < from.value);
+                box.classList.toggle('is-invalid', bad);
+                if (hint) { hint.hidden = !bad; }
+                return !bad;
+            }
+
+            function syncBounds() {
+                if (from.value) { to.min = from.value; }
+                else { to.removeAttribute('min'); }
+            }
+
+            [from, to].forEach(function (el) {
+                ['change', 'input'].forEach(function (ev) {
+                    el.addEventListener(ev, function () {
+                        syncBounds();
+                        validate();
+                    });
+                });
+            });
+
+            var form = box.closest('form');
+            if (form) {
+                form.addEventListener('submit', function (e) {
+                    if (!validate()) {
+                        e.preventDefault();
+                        to.focus();
+                    }
+                });
+            }
+            syncBounds();
+            validate();
         });
     })();
 </script>
