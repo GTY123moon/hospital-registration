@@ -1,7 +1,7 @@
 """患者端视图：登录/注册、工作台、个人中心。
 
 数据全部来自 MySQL（core.models 映射）；关键动作写 operation_log。
-课设演示阶段密码按明文比对；生产环境应使用密码哈希。
+密码统一使用 Django PBKDF2 哈希校验，不再明文存储或比较。
 """
 
 import json
@@ -39,6 +39,13 @@ from core.pre_assessment_service import (
     PreAssessmentError, submit_or_update, submit_chat, get_my_report, MISSING
 )
 from core.pre_assessment_format import doctor_has_acted
+from core.account_security import (
+    verify_password, validate_account, validate_password_strength,
+    validate_id_card, hash_password,
+)
+from core.account_service import change_own_password, AccountError
+from core.qr_utils import build_checkin_url, qrcode_data_uri
+from core.schedule_utils import period_label
 
 
 # 职工角色（医生 / 管理员）内部密钥登录口径：工作账号沿用手机号，
@@ -122,8 +129,8 @@ def _authenticate_staff(role, phone, secret):
     user = SysUser.objects.filter(
         phone=phone, role_type=meta['role_type']).first()
 
-    if not user or user.password != secret:
-        return None, '工作账号或内部密钥错误，请重试'
+    if not user or not verify_password(secret, user.password):
+        return None, '工作账号或密码错误，请重试'
     # 停用账号：医生 / 患者仍允许登录，但只开放消息与退出（见 core.middleware.DisabledAccountGate）；
     # 管理员停用即不能登录，避免停用管理员还能改数据。
     if user.status != 1 and meta['role_type'] == 0:
@@ -204,8 +211,11 @@ def login_view(request):
     if request.method == 'POST':
         phone = request.POST.get('phone', '').strip()
         password = request.POST.get('password', '')
+        if validate_account(1, phone):
+            return render(request, 'accounts/login.html',
+                          {'error': '账号或密码错误，请重试'})
         user = SysUser.objects.filter(phone=phone, role_type=1).first()
-        if user and user.password == password:
+        if user and verify_password(password, user.password):
             # 停用患者仍允许登录：只开放「消息」页与退出（见 core.middleware.DisabledAccountGate）
             try:
                 Patient.objects.get(patient_id=user.user_id)
@@ -234,30 +244,56 @@ def register_view(request):
     name = request.POST.get('name', '').strip()
     phone = request.POST.get('phone', '').strip()
     password = request.POST.get('password', '')
+    confirm_password = (request.POST.get('confirm_password', '')
+                       or request.POST.get('password2', ''))
     gender = request.POST.get('gender', '').strip() or None
-    age = request.POST.get('age', '').strip() or None
+    age_raw = request.POST.get('age', '').strip()
     id_card = request.POST.get('id_card', '').strip()
     allergy = request.POST.get('allergy', '').strip() or None
     address = request.POST.get('address', '').strip() or None
 
-    if not name or not phone.isdigit() or len(phone) != 8:
+    def fail(message):
         return render(request, 'accounts/register.html',
-                      {'register_error': '请填写姓名并输入 8 位手机号', 'form': request.POST})
-    if SysUser.objects.filter(phone=phone).exists():
-        return render(request, 'accounts/register.html',
-                      {'register_error': '该手机号已注册', 'form': request.POST})
-    if Patient.objects.filter(id_card_no=id_card).exists():
-        return render(request, 'accounts/register.html',
-                      {'register_error': '该身份证号已登记', 'form': request.POST})
+                      {'register_error': message, 'form': request.POST})
 
-    age = int(age) if age else None
+    if not name:
+        return fail('姓名不能为空')
+    account_error = validate_account(1, phone)
+    if account_error:
+        return fail(account_error)
+    if SysUser.objects.filter(phone=phone).exists():
+        return fail('该账号已注册，请直接登录或更换账号')
+
+    password_error = validate_password_strength(password)
+    if password_error:
+        return fail(password_error)
+    if password != confirm_password:
+        return fail('两次输入的密码不一致')
+
+    id_ok, id_error, id_card = validate_id_card(id_card)
+    if not id_ok:
+        return fail(id_error)
+    if Patient.objects.filter(id_card_no=id_card).exists():
+        return fail('该身份证号已登记，请勿重复注册')
+
+    if gender not in ('男', '女', '其他'):
+        return fail('请选择合法性别')
+    age = None
+    if age_raw:
+        try:
+            age = int(age_raw)
+        except (TypeError, ValueError):
+            return fail('年龄必须是整数')
+        if not (0 <= age <= 150):
+            return fail('年龄需在 0–150 之间')
+
     seq = Patient.objects.count() + 1
     medical_no = f'BL2026{seq:04d}'
 
     try:
         with transaction.atomic():
             user = SysUser.objects.create(
-                name=name, phone=phone, password=password, role_type=1)
+                name=name, phone=phone, password=hash_password(password), role_type=1)
             Patient.objects.create(
                 patient_id=user.user_id, id_card_no=id_card, gender=gender, age=age,
                 allergy=allergy, address=address, medical_no=medical_no,
@@ -265,9 +301,7 @@ def register_view(request):
             write_log(user.user_id, '患者', '注册',
                       target_type='patient', target_id=user.user_id)
     except Exception:
-        return render(request, 'accounts/register.html',
-                      {'register_error': '注册失败，请检查填写内容后重试',
-                       'form': request.POST})
+        return fail('注册失败：账号、身份证或病历号可能已存在，请核对后重试')
 
     return redirect('accounts:login')
 
@@ -301,7 +335,8 @@ def _group_of(status: str) -> str:
 def _build_appointments(patient):
     """组装本人预约记录（含预问诊标记与可操作口径），首页与我的预约页共用。"""
     appointments = Appointment.objects.filter(
-        patient_id=patient.patient_id
+        patient_id=patient.patient_id,
+        patient_deleted_at__isnull=True,
     ).select_related(
         'dept', 'doctor'
     ).order_by('-created_at', '-appointment_id')
@@ -345,6 +380,16 @@ def _build_appointments(patient):
                 appointment.status == '预约'
                 and appointment.visit_date > timezone.localdate()
             ),
+            # 仅已结束/已取消的历史单允许患者端隐藏；待取号、待接诊单不可删
+            'can_delete': appointment.status in ('已取消', '已就诊', '爽约'),
+            'can_show_qr': appointment.status in ('预约', '已取号'),
+            'status_text': {
+                '预约': '待取号',
+                '已取号': '待接诊',
+                '已就诊': '已完成',
+                '已取消': '已取消',
+                '爽约': '已爽约',
+            }.get(appointment.status, appointment.status),
         })
     return appointment_list
 
@@ -449,10 +494,11 @@ def profile_view(request):
         errors = []
         if not name:
             errors.append('姓名不能为空')
-        if not phone or len(phone) != 8:
-            errors.append('请输入 8 位手机号')
+        account_error = validate_account(1, phone)
+        if account_error:
+            errors.append(account_error)
         elif SysUser.objects.filter(phone=phone).exclude(user_id=patient.patient_id).exists():
-            errors.append('该手机号已被其他账号使用')
+            errors.append('该账号已被其他用户使用')
 
         age = None
         if age_raw:
@@ -496,6 +542,31 @@ def profile_view(request):
         'form': form, 'medical_no': patient.medical_no,
         'saved': request.GET.get('saved') == '1',
     })
+
+
+def change_password_view(request):
+    """患者本人修改密码；成功后清空会话并回到登录页。"""
+    patient = _current_patient(request)
+    if not patient:
+        return redirect('accounts:login')
+    user = SysUser.objects.filter(user_id=patient.patient_id).first()
+
+    error = None
+    if request.method == 'POST':
+        try:
+            change_own_password(
+                user,
+                request.POST.get('old_password', ''),
+                request.POST.get('new_password', ''),
+                request.POST.get('confirm_password', ''),
+            )
+        except AccountError as exc:
+            error = str(exc)
+        else:
+            request.session.flush()
+            return redirect(reverse('accounts:login') + '?password_changed=1')
+
+    return render(request, 'accounts/change_password.html', {'error': error})
 
 
 # ---------------------------------------------------------------------------
@@ -965,6 +1036,7 @@ def booking_submit_view(request, slot_id):
         and not already_reviewed
     )
 
+    checkin_url = build_checkin_url(appointment, request)
     return render(
         request,
         'accounts/booking_result.html',
@@ -973,6 +1045,9 @@ def booking_submit_view(request, slot_id):
             'appointment': appointment,
             'doctor_name': _user_name(appointment.doctor_id),
             'can_pre_assess': can_pre_assess,
+            'checkin_url': checkin_url,
+            'qr_data_uri': qrcode_data_uri(checkin_url),
+            'period_text': period_label(appointment.period),
         }
     )
 
@@ -1012,6 +1087,87 @@ def cancel_appointment_view(request, appointment_id):
         messages.error(request, str(exc))
 
     return redirect('accounts:dashboard')
+
+
+@require_POST
+def delete_appointment_view(request, appointment_id):
+    """患者逻辑删除/隐藏历史预约。
+
+    仅允许已取消、已就诊、爽约等不再占用号源的终态单；不恢复号源、
+    不影响管理员/医生侧记录、不删除预问诊资料。
+    """
+    patient = _current_patient(request)
+    if not patient:
+        return redirect('accounts:login')
+
+    appointment = Appointment.objects.filter(
+        appointment_id=appointment_id,
+        patient_id=patient.patient_id,
+        patient_deleted_at__isnull=True,
+    ).first()
+    if not appointment:
+        messages.error(request, '预约记录不存在或已删除')
+        return redirect('accounts:appointments')
+
+    if appointment.status not in ('已取消', '已就诊', '爽约'):
+        messages.error(request, '待就诊或已取号的预约不能删除，可先按规则取消或完成就诊')
+        return redirect('accounts:appointments')
+
+    appointment.patient_deleted_at = timezone.now()
+    appointment.save(update_fields=['patient_deleted_at'])
+    write_log(
+        patient.patient_id, '患者', '删除记录',
+        target_type='appointment', target_id=appointment.appointment_id,
+    )
+    messages.success(request, '该历史记录已从我的预约中隐藏。')
+    return redirect('accounts:appointments')
+
+
+def appointment_status_json(request, appointment_id):
+    """患者端轻量轮询：仅返回本人预约状态。"""
+    patient = _current_patient_reader(request)
+    if not patient:
+        return JsonResponse({'ok': False, 'error': '未登录'}, status=401)
+    appointment = Appointment.objects.filter(
+        appointment_id=appointment_id,
+        patient_id=patient.patient_id,
+    ).first()
+    if not appointment:
+        return JsonResponse({'ok': False, 'error': '记录不存在'}, status=404)
+    return JsonResponse({
+        'ok': True,
+        'status': appointment.status,
+        'status_text': {
+            '预约': '待取号', '已取号': '待接诊', '已就诊': '已完成',
+            '已取消': '已取消', '爽约': '已爽约',
+        }.get(appointment.status, appointment.status),
+        'checkin_time': timezone.localtime(appointment.checkin_time).strftime('%Y-%m-%d %H:%M')
+        if appointment.checkin_time else '',
+    })
+
+
+def appointment_qr_view(request, appointment_id):
+    """我的预约中的二维码入口（需患者本人登录）。"""
+    patient = _current_patient(request)
+    if not patient:
+        return redirect('accounts:login')
+    appointment = Appointment.objects.select_related('dept').filter(
+        appointment_id=appointment_id,
+        patient_id=patient.patient_id,
+        patient_deleted_at__isnull=True,
+    ).first()
+    if not appointment:
+        messages.error(request, '预约记录不存在')
+        return redirect('accounts:appointments')
+
+    checkin_url = build_checkin_url(appointment, request)
+    return render(request, 'accounts/appointment_qr.html', {
+        'appointment': appointment,
+        'doctor_name': _user_name(appointment.doctor_id),
+        'checkin_url': checkin_url,
+        'qr_data_uri': qrcode_data_uri(checkin_url),
+        'period_text': period_label(appointment.period),
+    })
 
 
 # ---------------------------------------------------------------------------

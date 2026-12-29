@@ -37,12 +37,23 @@ from decimal import Decimal
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, REPO)
 SQL_BASE = os.path.join(REPO, 'docs', 'sql', 'seed_demo_base_data.sql')
 SQL_SLOT = os.path.join(REPO, 'docs', 'sql', 'seed_slots_appointments.sql')
 APPLY = '--apply' in sys.argv
 ALIGN_ONLY = '--align' in sys.argv
 
-PASSWORD = 'demo123456'
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'medical_platform.settings')
+import django  # noqa: E402
+django.setup()
+from core.account_security import correct_id_check_digit, hash_password  # noqa: E402
+
+DEMO_PASSWORD = 'demo123456'
+
+
+def demo_hash():
+    """每个演示账号独立盐哈希；SQL 与 ORM 写入均不保存明文密码。"""
+    return hash_password(DEMO_PASSWORD)
 DOCTOR_COUNT = 45
 PATIENT_COUNT = 260
 DAYS_BEFORE, DAYS_AFTER = 3, 6
@@ -102,10 +113,10 @@ ORIGINAL_DOCTORS = [dict(phone='20000001', name='陈建国', dept_id=1, expert=1
                     dict(phone='20000002', name='赵雪梅', dept_id=3, expert=0)]
 ORIGINAL_PATIENTS = [('10000001', '王芳'), ('10000002', '李强')]
 
-# 第 2 位管理员（组长建了 40000000，本文件补 40000001）
-EXTRA_ADMIN = dict(phone='40000001', name='门诊管理员', account='outpatient_admin')
-# 排班类操作日志挂在组长建的 40000000 名下（就是演示时登录的那个管理员账号）
-ADMIN_PHONE = '40000000'
+# 第 2 位管理员（组长建了 30000001，本文件补 30000002）
+EXTRA_ADMIN = dict(phone='30000002', name='门诊管理员', account='30000002')
+# 排班类操作日志挂在组长建的 30000001 名下（就是演示时登录的那个管理员账号）
+ADMIN_PHONE = '30000001'
 
 # 各科室补充人数：凑齐 45 位医师（1–3 科室已有固定医师，见 FIXED_DOCTORS）
 DEPT_FILL = [(1, 2), (2, 2), (3, 2), (4, 5), (5, 4), (6, 4), (7, 5), (8, 4), (9, 4), (10, 5)]
@@ -233,9 +244,9 @@ def build_patients():
         out.append(dict(
             phone='%08d' % (10000000 + seq), name=name, gender=gender,
             age=rng.randint(18, 82),
-            id_card='120101%s%03d%d' % (
+            id_card=correct_id_check_digit('120101%s%03d%d' % (
                 date(1944 + rng.randint(0, 62), rng.randint(1, 12), rng.randint(1, 28))
-                .strftime('%Y%m%d'), seq, rng.randint(0, 9)),
+                .strftime('%Y%m%d'), seq, rng.randint(0, 9))),
             allergy=rng.choice(ALLERGY_POOL),
             history=rng.choice(HISTORY_POOL) if rng.random() < 0.55 else '',
             address=rng.choice(ADDRESS_POOL),
@@ -438,7 +449,7 @@ def in_list(phones):
 def sql_base():
     L = [
         '-- 成员3 演示基础数据：%d 个科室 + %d 位医师 + %d 位患者 + 1 位管理员（密码统一 %s）' %
-        (len(DEPARTMENTS), len(NEW_DOCTORS), len(NEW_PATIENTS), PASSWORD),
+        (len(DEPARTMENTS), len(NEW_DOCTORS), len(NEW_PATIENTS), DEMO_PASSWORD),
         '-- 由 docs/sql/gen_demo_data.py 生成，可重复执行；只动本文件列出的手机号',
         '',
         'SET NAMES utf8mb4;',
@@ -468,9 +479,9 @@ def sql_base():
         % q(EXTRA_ADMIN['phone']),
         'DELETE FROM sys_user WHERE phone IN %s;' % in_list(PHONES_OWN + [EXTRA_ADMIN['phone']]),
         '',
-        '-- 2. 追加管理员（组长已有 40000000，本文件补 1 位；admin_id 复用 sys_user.user_id）',
+        '-- 2. 追加管理员（组长已有 30000001，本文件补 1 位；admin_id 复用 sys_user.user_id）',
         "INSERT INTO sys_user (name, phone, password, role_type, status) VALUES (%s, %s, %s, 0, 1);"
-        % (q(EXTRA_ADMIN['name']), q(EXTRA_ADMIN['phone']), q(PASSWORD)),
+        % (q(EXTRA_ADMIN['name']), q(EXTRA_ADMIN['phone']), q(demo_hash())),
         'SET @uid = LAST_INSERT_ID();',
         'INSERT INTO admin (admin_id, account, created_at) VALUES (@uid, %s, NOW());'
         % q(EXTRA_ADMIN['account']),
@@ -480,7 +491,7 @@ def sql_base():
     ]
     for d in NEW_DOCTORS:
         L.append("INSERT INTO sys_user (name, phone, password, role_type, status) "
-                 "VALUES (%s, %s, %s, 2, 1);" % (q(d['name']), q(d['phone']), q(PASSWORD)))
+                 "VALUES (%s, %s, %s, 2, 1);" % (q(d['name']), q(d['phone']), q(demo_hash())))
         L.append('SET @uid = LAST_INSERT_ID();')
         L.append("INSERT INTO doctor (doctor_id, dept_id, title, skill, work_status, gender, is_expert) "
                  "VALUES (@uid, %d, %s, %s, 1, %s, %d);"
@@ -489,7 +500,7 @@ def sql_base():
           (NEW_PATIENTS[0]['phone'], NEW_PATIENTS[-1]['phone'])]
     for p in NEW_PATIENTS:
         L.append("INSERT INTO sys_user (name, phone, password, role_type, status) "
-                 "VALUES (%s, %s, %s, 1, 1);" % (q(p['name']), q(p['phone']), q(PASSWORD)))
+                 "VALUES (%s, %s, %s, 1, 1);" % (q(p['name']), q(p['phone']), q(demo_hash())))
         L.append('SET @uid = LAST_INSERT_ID();')
         L.append("INSERT INTO patient (patient_id, id_card_no, gender, age, allergy, address, "
                  "medical_history, medical_no, created_at) "
@@ -654,16 +665,16 @@ def apply_to_db(slots, appts, admin_logs):
 
         # 第 2 位管理员
         extra = SysUser.objects.create(name=EXTRA_ADMIN['name'], phone=EXTRA_ADMIN['phone'],
-                                       password=PASSWORD, role_type=0, status=1)
+                                       password=demo_hash(), role_type=0, status=1)
         Admin.objects.create(admin_id=extra.user_id, account=EXTRA_ADMIN['account'],
                              created_at=timezone.now())
 
         # 账号：批量插入后按手机号回查主键，比逐条 create 快得多
         SysUser.objects.bulk_create(
-            [SysUser(name=d['name'], phone=d['phone'], password=PASSWORD, role_type=2, status=1)
+            [SysUser(name=d['name'], phone=d['phone'], password=demo_hash(), role_type=2, status=1)
              for d in NEW_DOCTORS], batch_size=200)
         SysUser.objects.bulk_create(
-            [SysUser(name=p['name'], phone=p['phone'], password=PASSWORD, role_type=1, status=1)
+            [SysUser(name=p['name'], phone=p['phone'], password=demo_hash(), role_type=1, status=1)
              for p in NEW_PATIENTS], batch_size=200)
         uid = dict(SysUser.objects.filter(phone__in=PHONES_DOCTOR + PHONES_PATIENT)
                    .values_list('phone', 'user_id'))

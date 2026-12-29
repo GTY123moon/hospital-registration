@@ -56,12 +56,12 @@
             <table class="doc-table">
                 <thead>
                 <tr>
+                    <th>就诊序号</th>
                     <th>患者姓名</th>
                     <th>就诊日期</th>
-                    <th>时段</th>
-                    <th>序号</th>
-                    <th>门诊类型</th>
-                    <th>预问诊 / 接诊意见</th>
+                    <th>就诊时段</th>
+                    <th>号别</th>
+                    <th>预问诊状态</th>
                     <th>预约状态</th>
                     <th class="th-actions">操作</th>
                 </tr>
@@ -69,37 +69,23 @@
                 <tbody>
                 {% for a in rows %}
                 <tr>
+                    <td class="td-strong">{{ a.queue_no|default:'—' }}</td>
                     <td class="td-strong">
                         {{ a.name }}
                         {% if a.gender_age %}<span class="td-sub">{{ a.gender_age }}</span>{% endif %}
                     </td>
                     <td>{{ a.visit_date|date:"Y-m-d" }}</td>
                     <td>{{ a.period|period_label }}</td>
-                    <td>{{ a.queue_no|default:'—' }}</td>
                     <td>{{ a.reg_type }}</td>
                     <td><span class="badge {{ a.review_state_badge }}">{{ a.review_state }}</span></td>
                     <td>
-                        <span class="badge {{ a.status_badge }}">{{ a.status }}</span>
-                        {% if a.is_overdue %}<span class="doc-mini-tag tag-overdue">已过期</span>{% endif %}
+                        <span class="badge {{ a.status_badge }}">{{ a.status_text }}</span>
+                        {% if a.is_overdue %}<span class="doc-mini-tag tag-overdue">时段已结束</span>{% endif %}
                     </td>
                     <td class="td-actions">
-                        {% if a.can_mark_done %}
-                        <form class="inline-mark" method="post"
-                              action="{% url 'doctor:appointment_mark_done' a.id %}?next={{ request.get_full_path|urlencode }}">
-                            {% csrf_token %}
-                            <button type="submit" class="doc-btn doc-btn-sm doc-btn-primary">标记已就诊</button>
-                        </form>
-                        {% endif %}
-                        {% if a.can_mark_noshow %}
-                        <form class="inline-mark" method="post"
-                              action="{% url 'doctor:appointment_mark_noshow' a.id %}?next={{ request.get_full_path|urlencode }}">
-                            {% csrf_token %}
-                            <button type="submit" class="doc-btn doc-btn-sm doc-btn-danger-ghost">标记爽约</button>
-                        </form>
-                        {% endif %}
-                        <a class="doc-btn doc-btn-sm"
+                        <a class="doc-btn doc-btn-sm doc-btn-primary"
                            href="{% url 'doctor:appointment_detail' a.id %}?next={{ request.get_full_path|urlencode }}">
-                            {% if a.opinion_saved %}查看 / 修改意见{% else %}接诊详情{% endif %}
+                            {% if a.status == '已取号' %}进入接诊{% elif a.opinion_saved %}查看 / 修改意见{% else %}查看详情{% endif %}
                         </a>
                     </td>
                 </tr>

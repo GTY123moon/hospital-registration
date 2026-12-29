@@ -1,0 +1,122 @@
+{% extends 'adminpanel/base.html' %}
+{% load static %}
+
+{% block title %}科室管理 · 管理员工作台{% endblock %}
+{% block crumb %}科室管理{% endblock %}
+
+{% block main %}
+<link rel="stylesheet" href="{% static 'css/admin-ui.css' %}?v=2">
+
+<div class="au-wrap">
+    <div class="au-head">
+        <div>
+            <h2>科室管理</h2>
+            <p>维护科室名称、别名、简介和 AI 推荐关键词；已有业务记录的科室建议停用，不直接删除。</p>
+        </div>
+        <div class="au-head-actions">
+            <a class="au-btn au-btn-primary" href="{% url 'adminpanel:department_add' %}">+ 新增科室</a>
+        </div>
+    </div>
+
+    {% if ok == 'created' %}<div class="form-success">科室已新增。</div>{% endif %}
+    {% if ok == 'saved' %}<div class="form-success">科室信息已保存，AI 推荐下次请求自动读取最新名称与关键词。</div>{% endif %}
+    {% if ok == 'toggled' %}<div class="form-success">科室状态已更新。</div>{% endif %}
+
+    <div class="au-stats">
+        <div class="au-stat au-blue">
+            <div class="n">{{ total }}</div>
+            <div class="l">科室数量</div>
+            <div class="sub">当前筛选结果</div>
+        </div>
+        <div class="au-stat au-green">
+            <div class="n">{{ rows|length }}</div>
+            <div class="l">本页科室</div>
+        </div>
+    </div>
+
+    <div class="au-panel">
+        <form class="au-toolbar" method="get" action="">
+            <label class="au-field" style="min-width:280px;">
+                <span>关键词</span>
+                <input type="text" name="q" value="{{ keyword }}" placeholder="科室名 / 别名 / 简介 / 推荐词">
+            </label>
+            <label class="au-field">
+                <span>状态</span>
+                <select name="status">
+                    <option value="">全部状态</option>
+                    <option value="1" {% if status == '1' %}selected{% endif %}>启用</option>
+                    <option value="0" {% if status == '0' %}selected{% endif %}>停用</option>
+                </select>
+            </label>
+            <button class="au-btn au-btn-primary au-btn-sm" type="submit">查询</button>
+            <a class="au-btn au-btn-ghost au-btn-sm" href="{% url 'adminpanel:department_list' %}">重置</a>
+        </form>
+    </div>
+
+    <div class="au-panel flush">
+        {% if rows %}
+        <div class="au-table-wrap">
+            <table class="au-table">
+                <thead>
+                    <tr>
+                        <th>科室</th>
+                        <th>别名 / AI 关键词</th>
+                        <th class="au-num">医生</th>
+                        <th class="au-num">排班</th>
+                        <th class="au-num">未来剩余号源</th>
+                        <th class="au-num">预约记录</th>
+                        <th>状态</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for d in rows %}
+                    <tr>
+                        <td>
+                            <div class="au-main">{{ d.dept_name }}</div>
+                            <div class="au-sub">#{{ d.dept_id }}{% if d.description %} · {{ d.description|truncatechars:28 }}{% endif %}</div>
+                        </td>
+                        <td style="max-width:300px;">
+                            {% if d.alias %}<div class="au-sub">别名：{{ d.alias|truncatechars:42 }}</div>{% endif %}
+                            {% if d.disease_keywords %}<div class="au-sub">关键词：{{ d.disease_keywords|truncatechars:42 }}</div>{% endif %}
+                            {% if not d.alias and not d.disease_keywords %}<span class="au-sub">—</span>{% endif %}
+                        </td>
+                        <td class="au-num">{{ d.doctor_total }}<div class="au-sub">在岗 {{ d.doctor_active }}</div></td>
+                        <td class="au-num">{{ d.slot_total }}<div class="au-sub">可约 {{ d.slot_active }}</div></td>
+                        <td class="au-num">{{ d.future_remaining }}</td>
+                        <td class="au-num">{{ d.appointment_total }}</td>
+                        <td>
+                            {% if d.status == 1 %}
+                            <span class="au-tag au-tag-green">启用</span>
+                            {% else %}
+                            <span class="au-tag au-tag-gray">停用</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="au-actions">
+                                <a class="au-link" href="{% url 'adminpanel:department_edit' d.dept_id %}">编辑</a>
+                                <form method="post" action="{% url 'adminpanel:department_toggle' d.dept_id %}" style="display:inline">
+                                    {% csrf_token %}
+                                    {% if d.status == 1 %}
+                                    <button class="au-link danger" type="submit"
+                                            onclick="return confirm('停用后患者端不再推荐或展示该科室，已有预约和历史记录保留。确认停用？')">停用</button>
+                                    {% else %}
+                                    <button class="au-link ok" type="submit">启用</button>
+                                    {% endif %}
+                                </form>
+                            </span>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div style="padding:0 18px 16px;">
+            {% include 'adminpanel/_pager.html' %}
+        </div>
+        {% else %}
+        <div class="au-empty">没有符合条件的科室。</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

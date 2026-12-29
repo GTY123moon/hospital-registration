@@ -111,6 +111,65 @@ def period_end_minutes(period):
     return None
 
 
+def period_interval(period):
+    """把时段转换为当天的 (开始分钟, 结束分钟)；无法识别返回 None。"""
+    value = str(period or '').strip()
+    if value == '上午':
+        return 8 * 60, 12 * 60
+    if value == '下午':
+        # 与既有挂号截止口径保持一致：14:00 开诊、17:30 结束
+        return 14 * 60, 17 * 60 + 30
+    match = _RANGE_RE.match(value)
+    if match:
+        sh, sm, eh, em = (int(x) for x in match.groups())
+        return sh * 60 + sm, eh * 60 + em
+    return None
+
+
+def periods_overlap(period_a, period_b):
+    """同一日期的两个时段是否重叠。
+
+    可解析为区间时按区间相交判断；无法解析的历史自由文本仅在完全相同时
+    视为冲突，避免把上午/下午等不同粗粒度时段误判为重叠。
+    """
+    a = str(period_a or '').strip()
+    b = str(period_b or '').strip()
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    ia, ib = period_interval(a), period_interval(b)
+    if ia is None or ib is None:
+        return False
+    return ia[0] < ib[1] and ib[0] < ia[1]
+
+
+def checkin_window_state(visit_date, period, now=None, early_minutes=30):
+    """返回现场取号时间状态：too_early / open / ended / unknown。
+
+    开诊前 early_minutes 分钟允许取号；时段结束后不可再取号。
+    日期早于今天直接 ended；未来日期 too_early；无法解析时段时当天按 open。
+    """
+    current = now or timezone.now()
+    if timezone.is_aware(current):
+        current = timezone.localtime(current)
+    today = current.date()
+    if visit_date < today:
+        return 'ended'
+    if visit_date > today:
+        return 'too_early'
+    interval = period_interval(period)
+    if interval is None:
+        return 'open'
+    start, end = interval
+    cur_min = current.hour * 60 + current.minute
+    if cur_min > end:
+        return 'ended'
+    if cur_min < start - early_minutes:
+        return 'too_early'
+    return 'open'
+
+
 def is_visit_ended(visit_date, period, now=None):
     """就诊日期 + 时段是否已经结束。
 

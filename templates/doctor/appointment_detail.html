@@ -137,22 +137,31 @@
     </div>
     {% endif %}
 
-    {% if can_mark_done or can_mark_noshow %}
+    {% if appt.status == '预约' or appt.status == '已取号' %}
     <div class="doc-card">
-        <div class="doc-card-head"><h3>标记接诊结果</h3></div>
+        <div class="doc-card-head"><h3>本次就诊结果</h3></div>
+        <p class="doc-head-sub" style="margin-top:0;">
+            {% if appt.status == '已取号' %}
+            患者已现场取号。完成实际接诊并填写接诊意见后，可确认已就诊；已取号患者不能直接按爽约处理。
+            {% elif can_mark_noshow %}
+            就诊时段已结束。若确认患者未到场，可标记爽约；若患者稍后到场，请先按门诊实际流程处理。
+            {% else %}
+            患者尚未取号，且就诊时段尚未结束。请在实际接诊后确认已就诊；未到时段结束时间不能提前标记爽约。
+            {% endif %}
+        </p>
         <div class="doc-outcome-actions">
             {% if can_mark_done %}
             <form class="inline-mark" method="post"
                   action="{% url 'doctor:appointment_mark_done' appt.appointment_id %}?next={{ next_url|urlencode }}">
                 {% csrf_token %}
-                <button type="submit" class="doc-btn doc-btn-primary">标记已就诊</button>
+                <button type="submit" class="doc-btn doc-btn-primary">确认已就诊</button>
             </form>
             {% endif %}
             {% if can_mark_noshow %}
             <form class="inline-mark" method="post"
                   action="{% url 'doctor:appointment_mark_noshow' appt.appointment_id %}?next={{ next_url|urlencode }}">
                 {% csrf_token %}
-                <button type="submit" class="doc-btn doc-btn-danger-ghost">标记爽约</button>
+                <button type="submit" class="doc-btn doc-btn-danger-ghost">确认爽约</button>
             </form>
             {% endif %}
         </div>

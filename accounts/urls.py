@@ -1,5 +1,5 @@
 from django.urls import path
-from . import message_views, views
+from . import checkin_views, message_views, views
 
 app_name = 'accounts'
 
@@ -17,8 +17,19 @@ urlpatterns = [
     # 患者工作台
     path('', views.dashboard_view, name='dashboard'),
     path('dashboard/', views.dashboard_view, name='dashboard_alt'),
-    # 个人中心 / 健康档案
+    # 个人中心 / 健康档案 / 修改密码
     path('profile/', views.profile_view, name='profile'),
+    path('profile/password/', views.change_password_view, name='change_password'),
+    # 患者端逻辑删除（隐藏）已结束/已取消的历史预约
+    path('appointments/<int:appointment_id>/delete/',
+         views.delete_appointment_view, name='appointment_delete'),
+    # 预约状态轮询（仅本人）
+    path('appointments/<int:appointment_id>/status/',
+         views.appointment_status_json, name='appointment_status'),
+    path('appointments/<int:appointment_id>/qrcode/',
+         views.appointment_qr_view, name='appointment_qr'),
+    # 扫码自助取号：token 即授权凭证，无需患者登录
+    path('check-in/<str:token>/', checkin_views.checkin_page, name='checkin'),
     # 预约挂号：挂号方式选择、科室列表、科室下医生与号源
     path('booking/entry/', views.booking_entry_view, name='booking_entry'),
     path('departments/', views.departments_view, name='departments'),

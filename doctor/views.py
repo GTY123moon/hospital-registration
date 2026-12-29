@@ -28,14 +28,20 @@ from core.models import (
 from core.pre_assessment_format import (
     display_pre_assessment, has_doctor_comment,
 )
+from core.account_security import validate_account
+from core.account_service import change_own_password, AccountError
+from core.schedule_utils import is_visit_ended
 
 DOCTOR_STATUS_TEXT = {0: '离线', 1: '在线', 2: '忙碌'}
 DOCTOR_STATUS_BADGE = {0: 'badge-gray', 1: 'badge-green', 2: 'badge-orange'}
 
 # 预约状态口径：预约、已取号、已就诊、已取消、爽约
 PENDING_STATUS = ('预约', '已取号')
-# 可推进为「已就诊」的仅有待接诊状态；已取消 / 已就诊 / 爽约 一律不可再改
+# 旧口径允许“预约/已取号”直接完成；最终版要求先扫码取号，因此：
+# 已就诊仅允许「已取号」，爽约仅允许仍为「预约」且时段确实结束。
 VISIT_MARKABLE_STATUS = PENDING_STATUS
+DONE_ALLOWED_STATUS = ('已取号',)
+NOSHOW_ALLOWED_STATUS = ('预约',)
 APPT_STATUS_BADGE = {
     '预约': 'badge-blue',
     '已取号': 'badge-orange',
@@ -211,6 +217,12 @@ def _build_rows(appts, today):
             'queue_no': appt.queue_no,
             'fee': appt.fee,
             'status': appt.status,
+            'status_text': {
+                '预约': '待取号',
+                '已取号': '待接诊',
+                '已就诊': '已完成',
+            }.get(appt.status, appt.status),
+            'waiting_reception': appt.status == '已取号',
             'status_badge': APPT_STATUS_BADGE.get(appt.status, 'badge-gray'),
             'chief': (pre.chief_complaint if pre else '') or '',
             'risk_level': pre.risk_level if pre else '',
@@ -221,12 +233,16 @@ def _build_rows(appts, today):
             'review_state_badge': review_state_badge,
             'has_pre': pre is not None,
             'is_today': appt.visit_date == today,
-            'can_mark_done': appt.status in VISIT_MARKABLE_STATUS,
-            # 爽约只能标“就诊日已到/已过”的单子；到今天为止还没处理的旧单用 is_overdue 提示
-            'can_mark_noshow': (appt.status in VISIT_MARKABLE_STATUS
-                                and appt.visit_date <= today),
-            'is_overdue': (appt.status in VISIT_MARKABLE_STATUS
-                           and appt.visit_date < today),
+            'can_mark_done': appt.status in DONE_ALLOWED_STATUS,
+            # 未取号且就诊时段结束后才允许爽约；已取号患者不能直接判爽约。
+            'can_mark_noshow': (
+                appt.status in NOSHOW_ALLOWED_STATUS
+                and is_visit_ended(appt.visit_date, appt.period)
+            ),
+            'is_overdue': (
+                appt.status in PENDING_STATUS
+                and is_visit_ended(appt.visit_date, appt.period)
+            ),
         })
     return rows
 
@@ -719,9 +735,15 @@ def appointment_detail(request, appointment_id):
         'pre_time': _fmt_time(pre.created_at) if pre else '',
         'risk_badge': RISK_BADGE.get(pre.risk_level, 'badge-gray') if pre else '',
         'opinion_saved': has_doctor_comment(pre),
-        'can_mark_done': appt.status in VISIT_MARKABLE_STATUS,
-        'can_mark_noshow': (appt.status in VISIT_MARKABLE_STATUS
-                            and appt.visit_date <= timezone.localdate()),
+        'can_mark_done': appt.status in DONE_ALLOWED_STATUS,
+        'can_mark_noshow': (
+            appt.status in NOSHOW_ALLOWED_STATUS
+            and is_visit_ended(appt.visit_date, appt.period)
+        ),
+        'noshow_block_reason': (
+            '已取号患者不能直接标记爽约；如患者未到场，请按门诊异常接诊流程处理。'
+            if appt.status == '已取号' else ''
+        ),
         # 提交成功后由详情页弹“已保存”弹窗；意见内容一并带入弹窗
         'saved': request.GET.get('saved') == '1',
         'saved_comment': (pre.review_comment or '') if (pre and request.GET.get('saved') == '1') else '',
@@ -779,14 +801,11 @@ def appointment_review(request, appointment_id):
 # 标记就诊结果（已就诊 / 爽约）：医生本人推进待接诊预约的终态
 # ---------------------------------------------------------------------
 def _mark_appointment_status(request, appointment_id, new_status,
-                             require_date_passed=False):
-    """把本人名下待接诊的预约推进到指定终态（已就诊 / 爽约）。
+                             allowed_statuses, require_period_ended=False):
+    """把本人名下预约推进到指定终态（已就诊 / 爽约）。
 
-    约束：只接受 POST；只能动本人的预约；只有「预约 / 已取号」可以推进，
-    已取消 / 已就诊 / 爽约 一律拒绝并回原页说明原因。
-    爽约额外要求就诊日期不晚于今天：还没到的预约谈不上爽约。
-    不新增状态枚举，也不改号源计数——已就诊与爽约都仍占用该号，
-    号源模块的 booked_qty / remaining_quota 保持不变，避免对账不一致。
+    已就诊：仅允许已取号；爽约：仅允许仍处于预约且就诊时段已结束。
+    已取号但未接诊的患者不能直接按爽约处理。不改号源计数。
     """
     doctor = _current_doctor(request)
     if not doctor:
@@ -802,16 +821,18 @@ def _mark_appointment_status(request, appointment_id, new_status,
     if request.method != 'POST':
         return redirect(next_url)
 
-    if appt.status not in VISIT_MARKABLE_STATUS:
-        messages.error(
-            request,
-            '该预约当前状态为「%s」，只有待接诊的预约可以标记。' % appt.status)
+    if appt.status not in allowed_statuses:
+        if new_status == '已就诊' and appt.status == '预约':
+            msg = '患者尚未扫码取号，不能确认已就诊；请先完成现场取号。'
+        elif new_status == '爽约' and appt.status == '已取号':
+            msg = '该患者已取号，不能直接标记爽约；请按门诊异常接诊流程处理。'
+        else:
+            msg = '该预约当前状态为「%s」，不允许此操作。' % appt.status
+        messages.error(request, msg)
         return redirect(next_url)
 
-    if require_date_passed and appt.visit_date > timezone.localdate():
-        messages.error(
-            request,
-            '该预约的就诊日期是 %s，还没到就诊日，不能标记为爽约。' % appt.visit_date)
+    if require_period_ended and not is_visit_ended(appt.visit_date, appt.period):
+        messages.error(request, '就诊时段尚未结束，不能提前标记爽约。')
         return redirect(next_url)
 
     action = '标记已就诊' if new_status == '已就诊' else '标记爽约'
@@ -820,7 +841,7 @@ def _mark_appointment_status(request, appointment_id, new_status,
         changed = Appointment.objects.filter(
             appointment_id=appt.appointment_id,
             doctor_id=doctor.doctor_id,
-            status__in=VISIT_MARKABLE_STATUS,
+            status__in=allowed_statuses,
         ).update(status=new_status)
         if not changed:
             messages.error(request, '该预约状态已变化，请刷新后重试。')
@@ -836,16 +857,18 @@ def _mark_appointment_status(request, appointment_id, new_status,
 @doctor_required
 @audit_approved_required
 def appointment_mark_done(request, appointment_id):
-    """标记已就诊：待接诊 → 已就诊。"""
-    return _mark_appointment_status(request, appointment_id, '已就诊')
+    """标记已就诊：已取号 → 已就诊。"""
+    return _mark_appointment_status(
+        request, appointment_id, '已就诊', DONE_ALLOWED_STATUS)
 
 
 @doctor_required
 @audit_approved_required
 def appointment_mark_noshow(request, appointment_id):
-    """标记爽约：待接诊且就诊日已到/已过 → 爽约。"""
+    """标记爽约：未取号且就诊时段已结束 → 爽约。"""
     return _mark_appointment_status(
-        request, appointment_id, '爽约', require_date_passed=True)
+        request, appointment_id, '爽约', NOSHOW_ALLOWED_STATUS,
+        require_period_ended=True)
 
 
 # ---------------------------------------------------------------------
@@ -872,10 +895,11 @@ def profile(request):
         errors = []
         if not name:
             errors.append('姓名不能为空')
-        if not phone or len(phone) != 8:
-            errors.append('请输入 8 位手机号')
+        account_error = validate_account(2, phone)
+        if account_error:
+            errors.append(account_error)
         elif SysUser.objects.filter(phone=phone).exclude(user_id=doctor.doctor_id).exists():
-            errors.append('该手机号已被其他账号使用')
+            errors.append('该账号已被其他用户使用')
         if gender and gender not in ('男', '女', '其他'):
             gender = None
 
@@ -915,4 +939,34 @@ def profile(request):
         'expert_text': expert_text,
         'audit': _audit_brief(doctor),
         'saved': request.GET.get('saved') == '1',
+    })
+
+
+@doctor_required
+def change_password(request):
+    """医生本人修改密码，成功后清空会话并重新登录。"""
+    doctor = _current_doctor(request)
+    if not doctor:
+        return redirect('accounts:staff_login', role='doctor')
+    user = SysUser.objects.filter(user_id=doctor.doctor_id).first()
+    error = None
+
+    if request.method == 'POST':
+        try:
+            change_own_password(
+                user,
+                request.POST.get('old_password', ''),
+                request.POST.get('new_password', ''),
+                request.POST.get('confirm_password', ''),
+            )
+        except AccountError as exc:
+            error = str(exc)
+        else:
+            request.session.flush()
+            return redirect(reverse('accounts:staff_login', args=['doctor'])
+                            + '?password_changed=1')
+
+    return render(request, 'doctor/change_password.html', {
+        'nav': 'profile',
+        'error': error,
     })

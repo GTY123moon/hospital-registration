@@ -1,0 +1,66 @@
+{% extends 'adminpanel/base.html' %}
+{% load static %}
+
+{% block title %}{% if is_create %}新增科室{% else %}编辑科室{% endif %} · 管理员工作台{% endblock %}
+{% block crumb %}<a href="{% url 'adminpanel:department_list' %}">科室管理</a> / {% if is_create %}新增{% else %}编辑{% endif %}{% endblock %}
+
+{% block main %}
+<link rel="stylesheet" href="{% static 'css/admin-ui.css' %}?v=2">
+
+<div class="au-wrap" style="max-width:860px;">
+    <div class="au-head">
+        <div>
+            <h2>{% if is_create %}新增科室{% else %}编辑科室{% endif %}</h2>
+            <p>科室别名用于兼容历史名称，疾病关键词用于 AI 导诊召回；保存后下一次推荐自动生效。</p>
+        </div>
+    </div>
+
+    {% if errors %}
+    <div class="form-error">
+        {% for e in errors %}<div>{{ e }}</div>{% endfor %}
+    </div>
+    {% endif %}
+
+    <form method="post" class="au-panel" style="padding:24px 26px;">
+        {% csrf_token %}
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px 22px;">
+            <label class="au-field" style="grid-column:1 / -1;">
+                <span>科室名称 <em style="color:#dc2626;">*</em></span>
+                <input type="text" name="dept_name" maxlength="50" required value="{{ form.dept_name }}">
+            </label>
+
+            <label class="au-field" style="grid-column:1 / -1;">
+                <span>科室别名</span>
+                <input type="text" name="alias" maxlength="200" value="{{ form.alias }}"
+                       placeholder="多个别名用英文或中文逗号分隔，例如：耳鼻喉科">
+            </label>
+
+            <label class="au-field" style="grid-column:1 / -1;">
+                <span>科室简介</span>
+                <textarea name="description" maxlength="255" rows="3"
+                          style="width:100%;resize:vertical;">{{ form.description }}</textarea>
+            </label>
+
+            <label class="au-field" style="grid-column:1 / -1;">
+                <span>AI 推荐疾病关键词</span>
+                <textarea name="disease_keywords" maxlength="500" rows="4"
+                          style="width:100%;resize:vertical;"
+                          placeholder="例如：鼻塞、咽痛、耳鸣、鼻炎、咽炎、中耳炎">{{ form.disease_keywords }}</textarea>
+            </label>
+
+            <label class="au-field">
+                <span>状态</span>
+                <select name="status">
+                    <option value="1" {% if form.status == 1 %}selected{% endif %}>启用</option>
+                    <option value="0" {% if form.status == 0 %}selected{% endif %}>停用</option>
+                </select>
+            </label>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:24px;">
+            <a class="au-btn" href="{% url 'adminpanel:department_list' %}">取消</a>
+            <button class="au-btn au-btn-primary" type="submit">保存科室</button>
+        </div>
+    </form>
+</div>
+{% endblock %}

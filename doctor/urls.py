@@ -37,6 +37,7 @@ urlpatterns = [
     # 标记爽约：就诊日已到/已过且仍待接诊的预约
     path('appointments/<int:appointment_id>/noshow/', views.appointment_mark_noshow,
          name='appointment_mark_noshow'),
-    # 个人中心
+    # 个人中心 / 修改密码
     path('profile/', views.profile, name='profile'),
+    path('profile/password/', views.change_password, name='change_password'),
 ]

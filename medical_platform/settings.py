@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/4.2/ref/settings/
 """
 
 import os
+import socket
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -30,10 +31,33 @@ SECRET_KEY = os.environ.get(
 # 生产环境设 DJANGO_DEBUG=0 关闭；默认为 True 仅用于本地开发。
 DEBUG = os.environ.get('DJANGO_DEBUG', 'True').lower() in ('1', 'true', 'yes', 'on')
 
-# 课设本机演示：允许本机与测试客户端；部署时用 DJANGO_ALLOWED_HOSTS 收敛为正式域名/IP。
-ALLOWED_HOSTS = [
-    h.strip() for h in os.environ.get('DJANGO_ALLOWED_HOSTS', '*').split(',') if h.strip()
-]
+def _detect_lan_ip():
+    """探测本机局域网 IPv4；仅用于本地演示默认 Host 与二维码地址，不产生实际连接。"""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.connect(('10.255.255.255', 9))
+        return sock.getsockname()[0]
+    except OSError:
+        return ''
+    finally:
+        sock.close()
+
+
+LOCAL_LAN_IP = _detect_lan_ip()
+
+# 默认只放行本机、测试客户端和探测到的局域网地址；服务器部署用
+# DJANGO_ALLOWED_HOSTS=example.com,服务器IP 显式收敛，不默认开放任意 Host。
+_env_hosts = os.environ.get('DJANGO_ALLOWED_HOSTS', '').strip()
+if _env_hosts:
+    ALLOWED_HOSTS = [h.strip() for h in _env_hosts.split(',') if h.strip()]
+else:
+    ALLOWED_HOSTS = ['127.0.0.1', 'localhost', '[::1]', 'testserver']
+    if LOCAL_LAN_IP:
+        ALLOWED_HOSTS.append(LOCAL_LAN_IP)
+
+# 手机扫码访问地址，例如 http://192.168.1.10:8000；服务器演示可配为 HTTPS 域名。
+# 留空时：电脑浏览器用局域网 IP 打开则沿用当前域名；用 localhost 打开则尝试自动替换为局域网 IP。
+CHECKIN_BASE_URL = os.environ.get('CHECKIN_BASE_URL', '').strip()
 
 
 # Application definition

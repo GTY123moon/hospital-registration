@@ -125,6 +125,11 @@ class Appointment(models.Model):
     fee = models.DecimalField(max_digits=8, decimal_places=2, default=0)
     status = models.CharField(max_length=20, default='预约')
     cancel_time = models.DateTimeField(null=True, blank=True)
+    checkin_time = models.DateTimeField(null=True, blank=True,
+                                        help_text='患者扫码自助取号时间')
+    patient_deleted_at = models.DateTimeField(
+        null=True, blank=True,
+        help_text='患者端逻辑删除/隐藏时间；管理员与医生侧仍保留记录')
     created_at = models.DateTimeField()
 
     class Meta:

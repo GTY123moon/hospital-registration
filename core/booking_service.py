@@ -13,12 +13,47 @@ from core.models import (
     ScheduleSlot, Appointment
 )
 from core.log_service import write_log
-from core.schedule_utils import is_visit_ended, period_label
+from core.schedule_utils import is_visit_ended, period_label, periods_overlap
 
 
 class BookingError(Exception):
     """预约业务异常。"""
     pass
+
+
+def find_time_conflict(patient_id, visit_date, period,
+                       exclude_appointment_id=None, exclude_slot_id=None):
+    """查找同一患者同一天时间重叠的有效预约（跨科室/医生/号别）。
+
+    已取消预约不参与冲突；返回冲突预约，没有则 None。
+    """
+    candidates = Appointment.objects.filter(
+        patient_id=patient_id,
+        visit_date=visit_date,
+    ).exclude(status='已取消')
+    if exclude_appointment_id:
+        candidates = candidates.exclude(appointment_id=exclude_appointment_id)
+    for appt in candidates:
+        if exclude_slot_id and appt.slot_id == exclude_slot_id:
+            continue
+        if periods_overlap(appt.period, period):
+            return appt
+    return None
+
+
+def assert_no_time_conflict(patient_id, visit_date, period,
+                            exclude_appointment_id=None, exclude_slot_id=None):
+    conflict = find_time_conflict(
+        patient_id, visit_date, period,
+        exclude_appointment_id=exclude_appointment_id,
+        exclude_slot_id=exclude_slot_id,
+    )
+    if conflict:
+        raise BookingError(
+            '您在 %s %s 已有时间重叠的预约（单号 %s），不能重复挂号'
+            % (visit_date.strftime('%Y-%m-%d'), period_label(period),
+               conflict.order_no)
+        )
 
 
 @transaction.atomic
@@ -53,6 +88,9 @@ def create_appointment(patient_id, slot_id, allow_today=False, admin_mode=False)
         patient_id=patient_id
     ).exists():
         raise BookingError('患者档案不存在')
+
+    # 同一患者串行化挂号，防止并发挂不同号源绕过时间冲突校验。
+    SysUser.objects.select_for_update().filter(user_id=patient_id).exists()
 
     # 2. 锁定号源，防止并发超额预约
     slot = ScheduleSlot.objects.select_for_update().filter(
@@ -106,6 +144,12 @@ def create_appointment(patient_id, slot_id, allow_today=False, admin_mode=False)
         status='已取消'
     ).exists():
         raise BookingError('您已有该时段的预约记录')
+
+    # 4.2 同一天重叠时段冲突（即使科室、医生或号别不同也拦截）
+    assert_no_time_conflict(
+        patient_id, slot.work_date, slot.period,
+        exclude_slot_id=slot.slot_id,
+    )
 
     # 5. 生成挂号单号和就诊序号
     now = timezone.now()

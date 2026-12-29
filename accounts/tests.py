@@ -83,7 +83,7 @@ class ProfileSaveDbTests(TransactionTestCase):
             'name': '王芳', 'phone': '123', 'gender': '女', 'age': '29',
         })
         self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, '8 位手机号')
+        self.assertContains(resp, '账号必须是 8 位纯数字')
         from core.models import Patient
         self.assertEqual(Patient.objects.get(patient_id=101).age, 28)
 

@@ -26,6 +26,9 @@ from django.shortcuts import redirect, render, reverse
 
 from core.log_service import write_log
 from core.models import Department, Doctor, SysUser
+from core.account_security import (
+    validate_account, validate_password_strength, hash_password,
+)
 
 ROLE_DOCTOR = 2
 TITLE_CHOICES = ('主任医师', '副主任医师', '主治医师', '住院医师', '医师')
@@ -54,19 +57,19 @@ def _read_form(post):
     elif len(name) > 100:
         errors.append('姓名不要超过 100 字')
 
-    if not (phone.isdigit() and len(phone) == 8):
-        errors.append('工作账号必须是 8 位数字，例如 20000015')
-    elif not phone.startswith('2'):
-        errors.append('医生工作账号首位必须是 2，例如 20000015')
+    account_error = validate_account(ROLE_DOCTOR, phone)
+    if account_error:
+        errors.append(account_error)
     elif SysUser.objects.filter(phone=phone).exists():
         errors.append('工作账号 %s 已被占用，请换一个' % phone)
 
-    if len(password) < 6:
-        errors.append('内部密钥至少 6 位')
+    password_error = validate_password_strength(password)
+    if password_error:
+        errors.append(password_error)
     elif len(password) > 200:
-        errors.append('内部密钥过长')
+        errors.append('密码过长')
     elif password != password2:
-        errors.append('两次输入的内部密钥不一致')
+        errors.append('两次输入的密码不一致')
 
     if not dept_id.isdigit():
         errors.append('请选择所属科室')
@@ -111,7 +114,8 @@ def register(request):
                 with transaction.atomic():
                     user = SysUser.objects.create(
                         name=data['name'], phone=data['phone'],
-                        password=data['password'], role_type=ROLE_DOCTOR,
+                        password=hash_password(data['password']),
+                        role_type=ROLE_DOCTOR,
                         # 注册后默认「停用」，等管理员审核通过才启用；停用期间仍可登录看审核状态
                         status=0)
                     Doctor.objects.create(

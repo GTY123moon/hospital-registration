@@ -212,7 +212,7 @@ class AccountEditDbTests(TransactionTestCase):
             'phone': '10000101',
             'password': '',
             'gender': '女',
-            'id_card': '12010219900101001X',
+            'id_card': '120102199001010013',
             'age': '31',
             'allergy': '青霉素',
             'address': '天津市南开区',

@@ -36,8 +36,11 @@
         <span class="appt-status
             {% if item.group == 'waiting' %}active
             {% elif item.group == 'done' %}done
-            {% else %}cancelled{% endif %}">
-            {{ item.status }}
+            {% else %}cancelled{% endif %}"
+            data-status-for="{{ item.appointment_id }}"
+            data-status-url="{% url 'accounts:appointment_status' item.appointment_id %}"
+            data-current-status="{{ item.status }}">
+            {{ item.status_text }}
         </span>
     </div>
     <div class="appt-detail">
@@ -49,8 +52,15 @@
         {% if item.cancel_time %}
         <div>取消时间：{{ item.cancel_time|date:"Y-m-d H:i" }}</div>
         {% endif %}
+        {% if item.status == '已取号' %}
+        <div>取号状态：已取号，等待接诊</div>
+        {% endif %}
     </div>
     <div class="appt-actions">
+        {% if item.can_show_qr %}
+        <a class="appt-link appt-link--ghost"
+           href="{% url 'accounts:appointment_qr' item.appointment_id %}">取号二维码</a>
+        {% endif %}
         {% if item.has_report %}
         <a class="appt-link appt-link--ghost"
            href="{% url 'accounts:pre_assessment_detail' item.appointment_id %}">查看预问诊报告</a>
@@ -71,6 +81,17 @@
             <button type="submit" class="appt-cancel">取消预约</button>
         </form>
         {% endif %}
+        {% if item.can_delete %}
+        <form method="post"
+              action="{% url 'accounts:appointment_delete' item.appointment_id %}"
+              onsubmit="return confirm('确定从我的预约列表删除该历史记录吗？删除后仅在患者端隐藏，管理员和医生记录仍保留。');">
+            {% csrf_token %}
+            <button type="submit" class="appt-cancel"
+                    style="background:#fff;color:#64748b;border:1px solid #d7e0e8;">
+                删除记录
+            </button>
+        </form>
+        {% endif %}
     </div>
 </div>
 {% empty %}
@@ -78,4 +99,26 @@
     <p class="queue-tip">当前分类下暂无预约记录。</p>
 </div>
 {% endfor %}
+
+<script>
+(function () {
+    var nodes = document.querySelectorAll('[data-status-url]');
+    var polling = Array.prototype.filter.call(nodes, function (el) {
+        return el.dataset.currentStatus === '预约' || el.dataset.currentStatus === '已取号';
+    });
+    if (!polling.length) return;
+    setInterval(function () {
+        polling.forEach(function (el) {
+            fetch(el.dataset.statusUrl, {headers: {'X-Requested-With': 'XMLHttpRequest'}})
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    if (data.ok && data.status !== el.dataset.currentStatus) {
+                        window.location.reload();
+                    }
+                })
+                .catch(function () {});
+        });
+    }, 8000);
+})();
+</script>
 {% endblock %}

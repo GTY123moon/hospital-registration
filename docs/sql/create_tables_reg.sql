@@ -42,7 +42,7 @@ CREATE TABLE `sys_user` (
     `user_id` bigint NOT NULL AUTO_INCREMENT COMMENT '用户ID',
     `name` varchar(100) NOT NULL COMMENT '姓名',
     `phone` varchar(11) NOT NULL COMMENT '手机号（唯一登录账号）',
-    `password` varchar(200) NOT NULL COMMENT '登录密码（课设演示明文比对）',
+    `password` varchar(200) NOT NULL COMMENT 'Django PBKDF2 密码哈希，不存明文',
     `role_type` smallint NOT NULL COMMENT '角色类型：0=管理员，1=患者，2=医生',
     `status` tinyint NOT NULL DEFAULT '1' COMMENT '帐号状态：0=停用，1=启用',
     `last_login` datetime DEFAULT NULL COMMENT '最近登录时间',
@@ -161,6 +161,8 @@ CREATE TABLE `appointment` (
     `fee` decimal(8,2) NOT NULL DEFAULT '0.00' COMMENT '挂号费（快照）',
     `status` enum('预约','已取号','已就诊','已取消','爽约') NOT NULL DEFAULT '预约' COMMENT '预约状态',
     `cancel_time` datetime DEFAULT NULL COMMENT '取消时间',
+    `checkin_time` datetime DEFAULT NULL COMMENT '扫码自助取号时间',
+    `patient_deleted_at` datetime DEFAULT NULL COMMENT '患者端逻辑删除/隐藏时间；管理员与医生侧保留',
     `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '挂号时间',
     `active_slot_id` bigint GENERATED ALWAYS AS (
         CASE WHEN `status` = '已取消' THEN NULL ELSE `slot_id` END
@@ -170,6 +172,7 @@ CREATE TABLE `appointment` (
     UNIQUE KEY `uk_appt_patient_active_slot` (`patient_id`,`active_slot_id`),
     KEY `idx_appt_visit` (`visit_date`,`status`),
     KEY `idx_appt_patient` (`patient_id`),
+    KEY `idx_appt_patient_visible` (`patient_id`,`patient_deleted_at`),
     KEY `idx_appt_doctor` (`doctor_id`),
     KEY `idx_appt_slot` (`slot_id`),
     CONSTRAINT `fk_appt_patient` FOREIGN KEY (`patient_id`) REFERENCES `patient` (`patient_id`),

@@ -58,7 +58,8 @@
                 <span class="crumb-current">{% block crumb %}管理员工作台{% endblock %}</span>
             </div>
             <div class="his-topbar-right">
-                <span class="his-topbar-role">🛡️ 管理员</span>
+                <span class="his-topbar-role">管理员</span>
+                <a class="his-topbar-link" href="{% url 'adminpanel:change_password' %}">修改密码</a>
                 <a class="his-topbar-link" href="{% url 'accounts:logout' %}">退出登录</a>
             </div>
         </header>

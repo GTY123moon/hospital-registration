@@ -21,6 +21,10 @@ from django.utils.dateparse import parse_date
 
 from core.log_service import write_log
 from core.message_service import notify_account_status
+from core.account_security import (
+    validate_account, validate_password_strength, validate_id_card, hash_password,
+)
+from core.account_service import change_own_password, AccountError
 from core.models import (
     Admin, Appointment, Department, Doctor, OperationLog, Patient,
     ScheduleSlot, SysUser,
@@ -30,8 +34,8 @@ from .paging import paginate, qs_with  # 列表分页（与号源/预约单列�
 ROLE_ADMIN, ROLE_PATIENT, ROLE_DOCTOR = 0, 1, 2
 ROLE_CN = {ROLE_ADMIN: '管理员', ROLE_PATIENT: '患者', ROLE_DOCTOR: '医师'}
 ROLE_OPTIONS = [(ROLE_PATIENT, '患者'), (ROLE_DOCTOR, '医师'), (ROLE_ADMIN, '管理员')]
-# 登录账号（sys_user.phone）按角色分段：1 患者、2 医师、4 管理员，均为 8 位数字
-ROLE_PREFIX = {ROLE_ADMIN: '4', ROLE_PATIENT: '1', ROLE_DOCTOR: '2'}
+# 登录账号（sys_user.phone）按角色分段：1 患者、2 医师、3 管理员，均为 8 位数字
+ROLE_PREFIX = {ROLE_ADMIN: '3', ROLE_PATIENT: '1', ROLE_DOCTOR: '2'}
 
 # 操作人类型与日志表内既有取值一致（患者 / 医生 / 管理员）
 OPERATOR_TYPES = ['患者', '医生', '管理员']
@@ -423,13 +427,10 @@ def _read_account_form(role, post, user=None):
         errors.append('姓名不能为空')
 
     phone = data['phone']
-    if not (phone.isdigit() and len(phone) == 8):
-        errors.append('登录账号必须是 8 位数字')
+    account_error = validate_account(role, phone)
+    if account_error:
+        errors.append(account_error)
     else:
-        prefix = ROLE_PREFIX[role]
-        if not phone.startswith(prefix):
-            errors.append('%s账号首位必须是 %s，例如 %s0000015'
-                          % (ROLE_CN[role], prefix, prefix))
         duplicated = SysUser.objects.filter(phone=phone)
         if user is not None:
             duplicated = duplicated.exclude(pk=user.pk)
@@ -437,11 +438,10 @@ def _read_account_form(role, post, user=None):
             errors.append('登录账号 %s 已被占用，请换一个' % phone)
 
     password = data['password']
-    if user is None:
-        if len(password) < 6:
-            errors.append('登录密钥至少 6 位')
-    elif password and len(password) < 6:
-        errors.append('登录密钥至少 6 位，留空表示不修改')
+    if user is None or password:
+        password_error = validate_password_strength(password)
+        if password_error:
+            errors.append(password_error + ('（留空表示不修改）' if user is not None else ''))
 
     if role == ROLE_DOCTOR:
         if not data['dept_id'].isdigit():
@@ -455,29 +455,24 @@ def _read_account_form(role, post, user=None):
             id_card = Patient.objects.filter(pk=user.pk).values_list(
                 'id_card_no', flat=True).first() or ''
             data['id_card'] = id_card
-        if not (len(id_card) == 18 and id_card[:17].isdigit()
-                and (id_card[17].isdigit() or id_card[17] in ('X', 'x'))):
-            errors.append('身份证号必须是 18 位，末位可为 X')
+        id_ok, id_error, normalized_id = validate_id_card(id_card)
+        data['id_card'] = normalized_id
+        if not id_ok:
+            errors.append(id_error)
         else:
-            duplicated = Patient.objects.filter(id_card_no=id_card)
+            duplicated = Patient.objects.filter(id_card_no=normalized_id)
             if user is not None:
                 duplicated = duplicated.exclude(pk=user.pk)
             if duplicated.exists():
-                errors.append('身份证号 %s 已被登记' % id_card)
+                errors.append('身份证号 %s 已被登记' % normalized_id)
         age = data['age']
         if age and (not age.isdigit() or not 0 <= int(age) <= 200):
             errors.append('年龄需在 0–200 之间')
 
     if role == ROLE_ADMIN:
-        account = data['account']
-        if user is None and not account:
-            account = 'admin'
-        duplicated = Admin.objects.filter(account=account)
-        if user is not None:
-            duplicated = duplicated.exclude(pk=user.pk)
-        if account and duplicated.exists():
-            errors.append('登录名 %s 已被占用，请换一个' % account)
-        data['account'] = account
+        # 实际登录统一使用 sys_user.phone；admin.account 仅作镜像字段，
+        # 不再允许维护第二套登录名，避免同一管理员出现两个登录账号。
+        data['account'] = phone
 
     return data, errors
 
@@ -542,9 +537,11 @@ def account_edit(request, user_id):
                     with transaction.atomic():
                         user.name = data['name']
                         user.phone = data['phone']
+                        update_fields = ['name', 'phone']
                         if data['password']:
-                            user.password = data['password']
-                        user.save(update_fields=['name', 'phone', 'password'])
+                            user.password = hash_password(data['password'])
+                            update_fields.append('password')
+                        user.save(update_fields=update_fields)
                         if role == ROLE_DOCTOR:
                             profile = doctor_profile or Doctor(
                                 doctor_id=user.user_id, work_status=1)
@@ -573,9 +570,9 @@ def account_edit(request, user_id):
                             if profile is None:
                                 profile = Admin(admin_id=user.user_id,
                                                 created_at=timezone.now())
-                            profile.account = (data['account'] or profile.account
-                                               or 'admin%s' % user.user_id)
-                            profile.save()
+                            # 与实际登录账号保持同一来源
+                            profile.account = user.phone
+                            profile.save(update_fields=['account'])
                         write_log(request.admin_profile.admin_id, '管理员',
                                   '修改账号资料', 'sys_user', user.user_id)
                 except IntegrityError:
@@ -645,6 +642,30 @@ def account_toggle(request, user_id):
     role = request.GET.get('role', '')
     tail = '?ok=toggled' + ('&role=%s' % role if role in ('0', '1', '2') else '')
     return redirect(reverse('adminpanel:account_list') + tail)
+
+
+@admin_required
+def change_password(request):
+    """管理员本人修改密码；成功后旧会话失效并重新登录。"""
+    error = None
+    if request.method == 'POST':
+        try:
+            change_own_password(
+                request.admin_user,
+                request.POST.get('old_password', ''),
+                request.POST.get('new_password', ''),
+                request.POST.get('confirm_password', ''),
+            )
+        except AccountError as exc:
+            error = str(exc)
+        else:
+            request.session.flush()
+            return redirect(reverse('accounts:staff_login', args=['admin'])
+                            + '?password_changed=1')
+
+    ctx = _common(request, 'password')
+    ctx['error'] = error
+    return render(request, 'adminpanel/change_password.html', ctx)
 
 
 # --------------------------------------------------------------------------

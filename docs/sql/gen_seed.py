@@ -32,10 +32,21 @@ from decimal import Decimal
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, REPO)
 SQL_OUT = os.path.join(REPO, 'docs', 'sql', 'seed_reg.sql')
 APPLY = '--apply' in sys.argv
 
-PASSWORD = 'demo123456'
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'medical_platform.settings')
+import django  # noqa: E402
+django.setup()
+from core.account_security import correct_id_check_digit, hash_password  # noqa: E402
+
+DEMO_PASSWORD = 'demo123456'
+
+
+def demo_hash():
+    """每个种子账号生成独立盐哈希，避免 SQL 中出现明文密码。"""
+    return hash_password(DEMO_PASSWORD)
 TODAY = date.today()
 NOW = datetime.now().replace(microsecond=0)
 
@@ -115,7 +126,7 @@ PATIENTS = [
     ('10000020', '冯磊', '120102198505096782', '男', 40, '无', '胆囊结石术后', '天津市河北区王串场', 'M00020'),
 ]
 
-ADMIN = ('30000001', '系统管理员', 'admin')
+ADMIN = ('30000001', '系统管理员', '30000001')
 
 # 各科室典型主诉/病史模板（供预问诊结构化填充）
 COMPLAINT_BY_DEPT = {
@@ -309,7 +320,7 @@ def render_sql(slots, appts, preassess, logs):
 
     L += ['', '-- 2. 管理员（role_type=0）']
     L.append('INSERT INTO `sys_user` (`name`, `phone`, `password`, `role_type`, `status`) VALUES '
-             '(%s, %s, %s, 0, 1);' % (q(ADMIN[1]), q(ADMIN[0]), q(PASSWORD)))
+             '(%s, %s, %s, 0, 1);' % (q(ADMIN[1]), q(ADMIN[0]), q(demo_hash())))
     L.append('SET @admin_uid = LAST_INSERT_ID();')
     L.append('INSERT INTO `admin` (`admin_id`, `account`, `created_at`) VALUES '
              '(@admin_uid, %s, NOW());' % q(ADMIN[2]))
@@ -317,7 +328,7 @@ def render_sql(slots, appts, preassess, logs):
     L += ['', '-- 3. 医生账号与档案（role_type=2）']
     for doc in DOCTOR_META:
         L.append('INSERT INTO `sys_user` (`name`, `phone`, `password`, `role_type`, `status`) VALUES '
-                 '(%s, %s, %s, 2, 1);' % (q(doc['name']), q(doc['phone']), q(PASSWORD)))
+                 '(%s, %s, %s, 2, 1);' % (q(doc['name']), q(doc['phone']), q(demo_hash())))
         L.append('SET @uid = LAST_INSERT_ID();')
         L.append('INSERT INTO `doctor` (`doctor_id`, `dept_id`, `title`, `skill`, `work_status`, `gender`, `is_expert`) VALUES '
                  '(@uid, %d, %s, %s, 1, %s, %d);' % (doc['dept_id'], q(doc['title']), q(doc['skill']),
@@ -326,12 +337,12 @@ def render_sql(slots, appts, preassess, logs):
     L += ['', '-- 4. 患者账号与档案（role_type=1）']
     for ph, name, idc, gender, age, allergy, history, address, mno in PATIENTS:
         L.append('INSERT INTO `sys_user` (`name`, `phone`, `password`, `role_type`, `status`) VALUES '
-                 '(%s, %s, %s, 1, 1);' % (q(name), q(ph), q(PASSWORD)))
+                 '(%s, %s, %s, 1, 1);' % (q(name), q(ph), q(demo_hash())))
         L.append('SET @uid = LAST_INSERT_ID();')
         L.append('INSERT INTO `patient` (`patient_id`, `id_card_no`, `gender`, `age`, `allergy`, `address`, '
                  '`medical_history`, `medical_no`, `created_at`) VALUES '
                  '(@uid, %s, %s, %d, %s, %s, %s, %s, NOW());'
-                 % (q(idc), q(gender), age, q(allergy), q(address), q(history), q(mno)))
+                 % (q(correct_id_check_digit(idc)), q(gender), age, q(allergy), q(address), q(history), q(mno)))
 
     L += ['', '-- 5. 排班号源（日期相对执行当天动态生成）']
     for s in slots:
@@ -414,13 +425,13 @@ def apply_to_db(slots, appts, preassess, logs):
             Department.objects.create(dept_id=did, dept_name=name, alias=alias, description=desc,
                                       disease_keywords=kw, status=1, created_at=timezone.now())
 
-        admin_u = SysUser.objects.create(name=ADMIN[1], phone=ADMIN[0], password=PASSWORD,
+        admin_u = SysUser.objects.create(name=ADMIN[1], phone=ADMIN[0], password=demo_hash(),
                                          role_type=0, status=1)
         Admin.objects.create(admin_id=admin_u.user_id, account=ADMIN[2], created_at=timezone.now())
 
         doc_uid = {}
         for doc in DOCTOR_META:
-            u = SysUser.objects.create(name=doc['name'], phone=doc['phone'], password=PASSWORD,
+            u = SysUser.objects.create(name=doc['name'], phone=doc['phone'], password=demo_hash(),
                                        role_type=2, status=1)
             Doctor.objects.create(doctor_id=u.user_id, dept_id=doc['dept_id'], title=doc['title'],
                                   skill=doc['skill'], work_status=1, gender=doc['gender'],
@@ -429,8 +440,8 @@ def apply_to_db(slots, appts, preassess, logs):
 
         pat_uid = {}
         for ph, name, idc, gender, age, allergy, history, address, mno in PATIENTS:
-            u = SysUser.objects.create(name=name, phone=ph, password=PASSWORD, role_type=1, status=1)
-            Patient.objects.create(patient_id=u.user_id, id_card_no=idc, gender=gender, age=age,
+            u = SysUser.objects.create(name=name, phone=ph, password=demo_hash(), role_type=1, status=1)
+            Patient.objects.create(patient_id=u.user_id, id_card_no=correct_id_check_digit(idc), gender=gender, age=age,
                                    allergy=allergy, address=address, medical_history=history,
                                    medical_no=mno, created_at=timezone.now())
             pat_uid[ph] = u.user_id

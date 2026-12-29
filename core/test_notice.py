@@ -20,7 +20,10 @@ from django.db import connection
 from django.test import Client, TransactionTestCase
 from django.utils import timezone
 
+from core.account_security import hash_password
 from core.message_service import notify_slot_stopped, unread_count
+
+TEST_PASSWORD_HASH = hash_password('x')
 
 
 class NoticeBase(TransactionTestCase):
@@ -59,19 +62,19 @@ class NoticeBase(TransactionTestCase):
                                   description='', disease_keywords='心悸',
                                   status=1, created_at=now)
         SysUser.objects.create(user_id=201, name='陈建国', phone='20000201',
-                               password='x', role_type=2, status=1)
+                               password=TEST_PASSWORD_HASH, role_type=2, status=1)
         Doctor.objects.create(doctor_id=201, dept_id=1, title='主任医师',
                               skill='高血压', work_status=1, gender='男',
                               is_expert=1)
         for uid, name in ((101, '王芳'), (102, '李强')):
             SysUser.objects.create(user_id=uid, name=name, phone='10000%d' % uid,
-                                   password='x', role_type=1, status=1)
+                                   password=TEST_PASSWORD_HASH, role_type=1, status=1)
             Patient.objects.create(patient_id=uid, id_card_no='1201021990010%03d' % uid,
                                    gender='女', age=28, allergy='无', address='天津',
                                    medical_history='无', medical_no='M%05d' % uid,
                                    created_at=now)
         SysUser.objects.create(user_id=301, name='系统管理员', phone='30000001',
-                               password='x', role_type=0, status=1)
+                               password=TEST_PASSWORD_HASH, role_type=0, status=1)
         Admin.objects.create(admin_id=301, account='admin', created_at=now)
 
         self.slot = ScheduleSlot.objects.create(
@@ -239,7 +242,7 @@ class ScheduleChangeNoticeTest(NoticeBase):
         from core.models import Doctor, SysUser, SysMessage
         now = timezone.now()
         SysUser.objects.create(user_id=202, name='周慧敏', phone='20000202',
-                               password='x', role_type=2, status=1)
+                               password=TEST_PASSWORD_HASH, role_type=2, status=1)
         Doctor.objects.create(doctor_id=202, dept_id=1, title='副主任医师',
                               skill='心律失常', work_status=1, gender='女',
                               is_expert=1)
@@ -321,7 +324,7 @@ class PatientSelfServiceNoticeTest(NoticeBase):
                                  SysMessage)
         now = timezone.now()
         SysUser.objects.create(user_id=202, name='周慧敏', phone='20000202',
-                               password='x', role_type=2, status=1)
+                               password=TEST_PASSWORD_HASH, role_type=2, status=1)
         Doctor.objects.create(doctor_id=202, dept_id=1, title='副主任医师',
                               skill='心律失常', work_status=1, gender='女',
                               is_expert=1)

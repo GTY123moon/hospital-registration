@@ -1,6 +1,9 @@
 from django.urls import path
 
-from . import appointment_views, doctor_audit_views, schedule_views, views
+from . import (
+    appointment_views, department_views, doctor_audit_views,
+    schedule_views, views,
+)
 
 app_name = 'adminpanel'
 
@@ -16,6 +19,15 @@ urlpatterns = [
     path('accounts/', views.account_list, name='account_list'),
     path('accounts/<int:user_id>/edit/', views.account_edit, name='account_edit'),
     path('accounts/<int:user_id>/toggle/', views.account_toggle, name='account_toggle'),
+    path('password/', views.change_password, name='change_password'),
+
+    # 科室设置
+    path('departments/', department_views.department_list, name='department_list'),
+    path('departments/add/', department_views.department_create, name='department_add'),
+    path('departments/<int:dept_id>/edit/',
+         department_views.department_edit, name='department_edit'),
+    path('departments/<int:dept_id>/toggle/',
+         department_views.department_toggle, name='department_toggle'),
 
     # 医生注册审核 —— 成员2，视图在 adminpanel/doctor_audit_views.py
     path('doctor-audit/', doctor_audit_views.doctor_audit_list, name='doctor_audit'),

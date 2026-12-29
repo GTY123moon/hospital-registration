@@ -328,6 +328,6 @@ class DoctorWorkspaceTests(TransactionTestCase):
             'title': '主任医师', 'skill': 'x',
         })
         self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, '8 位手机号')
+        self.assertContains(resp, '账号必须是 8 位纯数字')
         self.assertEqual(Doctor.objects.get(doctor_id=201).title, '主任医师')
 
