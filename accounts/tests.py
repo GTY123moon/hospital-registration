@@ -4,6 +4,8 @@ from django.test import RequestFactory
 import re
 from pathlib import Path
 
+from datetime import timedelta
+
 from django.db import connection
 from django.utils import timezone
 
@@ -106,5 +108,105 @@ class PreAssessmentViewGuardTests(SimpleTestCase):
         with patch('accounts.views._current_patient', return_value=None):
             req = self.factory.get('/accounts/appointments/101/pre-assessment/detail/')
             resp = views.pre_assessment_detail_view(req, 101)
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn('login', resp.url)
+
+
+class BookingSlotSwitchTests(TransactionTestCase):
+    """确认预约页可切换同医生同科室的其他可约时段。"""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        sql_file = (Path(__file__).resolve().parent.parent
+                    / 'docs' / 'sql' / 'create_tables_reg.sql')
+        text = sql_file.read_text(encoding='utf-8')
+        stmts = re.findall(r'CREATE TABLE.*?;', text, re.S)
+        with connection.cursor() as cur:
+            cur.execute('SET FOREIGN_KEY_CHECKS = 0')
+            for stmt in stmts:
+                stmt = re.sub(r'^CREATE TABLE', 'CREATE TABLE IF NOT EXISTS',
+                              stmt, count=1)
+                cur.execute(stmt)
+            cur.execute('SET FOREIGN_KEY_CHECKS = 1')
+
+    def setUp(self):
+        from core.models import (
+            SysUser, Patient, Department, Doctor, ScheduleSlot)
+
+        with connection.cursor() as cur:
+            cur.execute('SET FOREIGN_KEY_CHECKS = 0')
+            for t in ('appointment', 'schedule_slot', 'doctor',
+                      'department', 'patient', 'sys_user'):
+                cur.execute(f'TRUNCATE TABLE `{t}`')
+            cur.execute('SET FOREIGN_KEY_CHECKS = 1')
+
+        now = timezone.now()
+        today = timezone.localdate()
+
+        SysUser.objects.create(
+            user_id=101, name='王芳', phone='10000101', password='x',
+            role_type=1, status=1)
+        Patient.objects.create(
+            patient_id=101, id_card_no='12010219900101001', gender='女',
+            age=28, allergy='无', address='天津', medical_history='无',
+            medical_no='M00101', created_at=now)
+
+        SysUser.objects.create(
+            user_id=201, name='孙倩', phone='10000201', password='x',
+            role_type=2, status=1)
+        Department.objects.create(
+            dept_id=1, dept_name='骨科', status=1, created_at=now)
+        Doctor.objects.create(
+            doctor_id=201, dept_id=1, title='主治医师', work_status=1)
+
+        def make_slot(day, period, remaining, status=1, reg_type='普通'):
+            return ScheduleSlot.objects.create(
+                doctor_id=201, dept_id=1, work_date=today + timedelta(days=day),
+                period=period, reg_type=reg_type, total_quota=20,
+                booked_qty=20 - remaining, remaining_quota=remaining,
+                fee=20, status=status, created_at=now)
+
+        self.s1 = make_slot(3, '下午', 19)
+        self.s2 = make_slot(4, '上午', 17)
+        # 停诊/无号/过期时段均不应出现在切换列表
+        self.s_stopped = make_slot(5, '下午', 19, status=0)
+        self.s_empty = make_slot(6, '上午', 0)
+        self.s_expired = make_slot(-1, '上午', 19)
+
+        self.client = Client()
+        session = self.client.session
+        session['patient_id'] = 101
+        session['role_type'] = 1
+        session.save()
+
+    def test_booking_page_lists_other_bookable_slots(self):
+        resp = self.client.get(f'/accounts/booking/{self.s1.slot_id}/')
+        self.assertEqual(resp.status_code, 200)
+
+        option_ids = {s.slot_id for s in resp.context['slot_options']}
+        self.assertEqual(option_ids, {self.s1.slot_id, self.s2.slot_id})
+
+        self.assertContains(resp, '选择就诊时段')
+        self.assertContains(resp, f'/accounts/booking/{self.s2.slot_id}/')
+        # 表单仍提交到当前选中的 s1
+        self.assertContains(
+            resp, f'/accounts/booking/{self.s1.slot_id}/submit/')
+
+    def test_switch_to_second_slot_rerenders_context_and_form(self):
+        resp = self.client.get(f'/accounts/booking/{self.s2.slot_id}/')
+        self.assertEqual(resp.status_code, 200)
+
+        self.assertEqual(resp.context['slot'].slot_id, self.s2.slot_id)
+        self.assertContains(
+            resp, (timezone.localdate() + timedelta(days=4)).strftime('%Y-%m-%d'))
+        self.assertContains(
+            resp, f'/accounts/booking/{self.s2.slot_id}/submit/')
+        # 切换后 s2 为高亮当前项，且仍可切回 s1
+        self.assertContains(resp, f'/accounts/booking/{self.s1.slot_id}/')
+
+    def test_anonymous_booking_redirects_to_login(self):
+        self.client.session.flush()
+        resp = self.client.get(f'/accounts/booking/{self.s1.slot_id}/')
         self.assertEqual(resp.status_code, 302)
         self.assertIn('login', resp.url)
