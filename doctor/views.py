@@ -34,6 +34,8 @@ DOCTOR_STATUS_BADGE = {0: 'badge-gray', 1: 'badge-green', 2: 'badge-orange'}
 
 # 预约状态口径：预约、已取号、已就诊、已取消、爽约
 PENDING_STATUS = ('预约', '已取号')
+# 可推进为「已就诊」的仅有待接诊状态；已取消 / 已就诊 / 爽约 一律不可再改
+VISIT_MARKABLE_STATUS = PENDING_STATUS
 APPT_STATUS_BADGE = {
     '预约': 'badge-blue',
     '已取号': 'badge-orange',
@@ -219,6 +221,12 @@ def _build_rows(appts, today):
             'review_state_badge': review_state_badge,
             'has_pre': pre is not None,
             'is_today': appt.visit_date == today,
+            'can_mark_done': appt.status in VISIT_MARKABLE_STATUS,
+            # 爽约只能标“就诊日已到/已过”的单子；到今天为止还没处理的旧单用 is_overdue 提示
+            'can_mark_noshow': (appt.status in VISIT_MARKABLE_STATUS
+                                and appt.visit_date <= today),
+            'is_overdue': (appt.status in VISIT_MARKABLE_STATUS
+                           and appt.visit_date < today),
         })
     return rows
 
@@ -684,6 +692,9 @@ def appointment_detail(request, appointment_id):
         'pre_time': _fmt_time(pre.created_at) if pre else '',
         'risk_badge': RISK_BADGE.get(pre.risk_level, 'badge-gray') if pre else '',
         'opinion_saved': has_doctor_comment(pre),
+        'can_mark_done': appt.status in VISIT_MARKABLE_STATUS,
+        'can_mark_noshow': (appt.status in VISIT_MARKABLE_STATUS
+                            and appt.visit_date <= timezone.localdate()),
         # 提交成功后由详情页弹“已保存”弹窗；意见内容一并带入弹窗
         'saved': request.GET.get('saved') == '1',
         'saved_comment': (pre.review_comment or '') if (pre and request.GET.get('saved') == '1') else '',
@@ -735,6 +746,79 @@ def appointment_review(request, appointment_id):
               target_type='pre_assessment', target_id=pre.pre_id)
 
     return redirect(detail_url + '?saved=1')
+
+
+# ---------------------------------------------------------------------
+# 标记就诊结果（已就诊 / 爽约）：医生本人推进待接诊预约的终态
+# ---------------------------------------------------------------------
+def _mark_appointment_status(request, appointment_id, new_status,
+                             require_date_passed=False):
+    """把本人名下待接诊的预约推进到指定终态（已就诊 / 爽约）。
+
+    约束：只接受 POST；只能动本人的预约；只有「预约 / 已取号」可以推进，
+    已取消 / 已就诊 / 爽约 一律拒绝并回原页说明原因。
+    爽约额外要求就诊日期不晚于今天：还没到的预约谈不上爽约。
+    不新增状态枚举，也不改号源计数——已就诊与爽约都仍占用该号，
+    号源模块的 booked_qty / remaining_quota 保持不变，避免对账不一致。
+    """
+    doctor = _current_doctor(request)
+    if not doctor:
+        return redirect('accounts:staff_login', role='doctor')
+
+    appt = get_object_or_404(
+        Appointment, appointment_id=appointment_id, doctor_id=doctor.doctor_id)
+
+    next_url = request.GET.get('next', '').strip()
+    if not (next_url.startswith('/doctor/') and '//' not in next_url):
+        next_url = reverse('doctor:patients')
+
+    if request.method != 'POST':
+        return redirect(next_url)
+
+    if appt.status not in VISIT_MARKABLE_STATUS:
+        messages.error(
+            request,
+            '该预约当前状态为「%s」，只有待接诊的预约可以标记。' % appt.status)
+        return redirect(next_url)
+
+    if require_date_passed and appt.visit_date > timezone.localdate():
+        messages.error(
+            request,
+            '该预约的就诊日期是 %s，还没到就诊日，不能标记为爽约。' % appt.visit_date)
+        return redirect(next_url)
+
+    action = '标记已就诊' if new_status == '已就诊' else '标记爽约'
+    with transaction.atomic():
+        # 带上状态条件更新，防止并发下把已被取消 / 已处理的单子覆盖掉
+        changed = Appointment.objects.filter(
+            appointment_id=appt.appointment_id,
+            doctor_id=doctor.doctor_id,
+            status__in=VISIT_MARKABLE_STATUS,
+        ).update(status=new_status)
+        if not changed:
+            messages.error(request, '该预约状态已变化，请刷新后重试。')
+            return redirect(next_url)
+        write_log(doctor.doctor_id, '医生', action,
+                  target_type='appointment', target_id=appt.appointment_id)
+
+    messages.success(
+        request, '预约 %s 已标记为%s。' % (appt.order_no, new_status))
+    return redirect(next_url)
+
+
+@doctor_required
+@audit_approved_required
+def appointment_mark_done(request, appointment_id):
+    """标记已就诊：待接诊 → 已就诊。"""
+    return _mark_appointment_status(request, appointment_id, '已就诊')
+
+
+@doctor_required
+@audit_approved_required
+def appointment_mark_noshow(request, appointment_id):
+    """标记爽约：待接诊且就诊日已到/已过 → 爽约。"""
+    return _mark_appointment_status(
+        request, appointment_id, '爽约', require_date_passed=True)
 
 
 # ---------------------------------------------------------------------

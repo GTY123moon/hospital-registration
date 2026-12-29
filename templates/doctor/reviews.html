@@ -34,37 +34,46 @@
     <div class="doc-card doc-card-flush">
         {% if rows %}
         <div class="doc-table-wrap">
-            <table class="doc-table">
+            <table class="doc-table doc-table-fixed">
+                <colgroup>
+                    <col style="width:9%">
+                    <col style="width:19%">
+                    <col style="width:22%">
+                    <col style="width:11%">
+                    <col style="width:15%">
+                    <col style="width:12%">
+                    <col style="width:12%">
+                </colgroup>
                 <thead>
                 <tr>
                     <th>患者</th>
                     <th>就诊日期 / 时段</th>
                     <th>主诉简述</th>
-                    <th>风险等级</th>
+                    <th class="td-center">风险等级</th>
                     <th>提交时间</th>
-                    <th>接诊意见</th>
-                    <th class="ta-right">操作</th>
+                    <th class="td-center">接诊意见</th>
+                    <th class="th-actions">操作</th>
                 </tr>
                 </thead>
                 <tbody>
                 {% for a in rows %}
                 <tr>
                     <td class="td-strong">{{ a.name }}</td>
-                    <td>{{ a.visit_date|date:"Y-m-d" }} {{ a.period|period_label }}</td>
+                    <td class="td-nowrap">{{ a.visit_date|date:"Y-m-d" }} {{ a.period|period_label }}</td>
                     <td class="td-chief">{{ a.chief|default:'—' }}</td>
-                    <td>
+                    <td class="td-center">
                         {% if a.risk_level %}
                         <span class="badge {{ a.risk_badge }}">{{ a.risk_level }}</span>
                         {% else %}—{% endif %}
                     </td>
-                    <td class="td-muted">{{ a.submitted_at|default:'—' }}</td>
-                    <td>
+                    <td class="td-muted td-nowrap">{{ a.submitted_at|default:'—' }}</td>
+                    <td class="td-center">
                         <span class="badge {{ a.review_state_badge }}">{{ a.review_state }}</span>
                         {% if a.opinion_saved and a.review_comment %}
                         <div class="td-muted" style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ a.review_comment }}</div>
                         {% endif %}
                     </td>
-                    <td class="ta-right">
+                    <td class="td-actions">
                         <a class="doc-btn doc-btn-sm"
                            href="{% url 'doctor:appointment_detail' a.id %}?from=reviews&next={{ request.get_full_path|urlencode }}">
                             {% if a.opinion_saved %}查看 / 修改意见{% else %}填写意见{% endif %}

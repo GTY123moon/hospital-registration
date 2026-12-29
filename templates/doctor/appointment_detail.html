@@ -21,7 +21,9 @@
                 · 序号 {{ appt.queue_no|default:'—' }} · {{ dept_name }} · 挂号费 ¥{{ appt.fee }}
             </span>
         </div>
-        <a class="doc-btn doc-btn-ghost" href="{{ next_url }}">返回列表</a>
+        <div class="doc-head-actions">
+            <a class="doc-btn doc-btn-ghost" href="{{ next_url }}">返回列表</a>
+        </div>
     </div>
 
     {% if saved %}
@@ -51,9 +53,9 @@
             <div><span class="di-label">年龄</span><span class="di-value">{% if patient.age is not None %}{{ patient.age }} 岁{% else %}—{% endif %}</span></div>
             <div><span class="di-label">病历号</span><span class="di-value">{{ patient.medical_no }}</span></div>
             <div><span class="di-label">过敏史</span><span class="di-value">{{ patient.allergy|default:'否认' }}</span></div>
-            <div><span class="di-label">既往病史</span><span class="di-value">{{ patient.medical_history|default:'无特殊' }}</span></div>
-            <div class="di-full"><span class="di-label">联系地址</span><span class="di-value">{{ patient.address|default:'—' }}</span></div>
             <div><span class="di-label">挂号单号</span><span class="di-value">{{ appt.order_no }}</span></div>
+            <div class="di-span2"><span class="di-label">既往病史</span><span class="di-value">{{ patient.medical_history|default:'无特殊' }}</span></div>
+            <div class="di-full"><span class="di-label">联系地址</span><span class="di-value">{{ patient.address|default:'—' }}</span></div>
         </div>
         {% else %}
         <p class="doc-empty-inline">该患者缺少档案信息，请提醒患者补全个人档案后再接诊。</p>
@@ -132,6 +134,28 @@
     {% else %}
     <div class="doc-card">
         <p class="doc-empty-inline">该预约暂无预问诊记录。</p>
+    </div>
+    {% endif %}
+
+    {% if can_mark_done or can_mark_noshow %}
+    <div class="doc-card">
+        <div class="doc-card-head"><h3>标记接诊结果</h3></div>
+        <div class="doc-outcome-actions">
+            {% if can_mark_done %}
+            <form class="inline-mark" method="post"
+                  action="{% url 'doctor:appointment_mark_done' appt.appointment_id %}?next={{ next_url|urlencode }}">
+                {% csrf_token %}
+                <button type="submit" class="doc-btn doc-btn-primary">标记已就诊</button>
+            </form>
+            {% endif %}
+            {% if can_mark_noshow %}
+            <form class="inline-mark" method="post"
+                  action="{% url 'doctor:appointment_mark_noshow' appt.appointment_id %}?next={{ next_url|urlencode }}">
+                {% csrf_token %}
+                <button type="submit" class="doc-btn doc-btn-danger-ghost">标记爽约</button>
+            </form>
+            {% endif %}
+        </div>
     </div>
     {% endif %}
 

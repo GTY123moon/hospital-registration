@@ -29,6 +29,12 @@ urlpatterns = [
     # 复核结论提交：已采纳 / 已修正 / 已否决
     path('appointments/<int:appointment_id>/review/', views.appointment_review,
          name='appointment_review'),
+    # 标记已就诊：医生本人把待接诊的预约推进到「已就诊」
+    path('appointments/<int:appointment_id>/visited/', views.appointment_mark_done,
+         name='appointment_mark_done'),
+    # 标记爽约：就诊日已到/已过且仍待接诊的预约
+    path('appointments/<int:appointment_id>/noshow/', views.appointment_mark_noshow,
+         name='appointment_mark_noshow'),
     # 个人中心
     path('profile/', views.profile, name='profile'),
 ]

@@ -95,7 +95,23 @@ a.doc-stat-card:hover {
 }
 .doc-table tbody tr:last-child td { border-bottom: none; }
 .doc-table tbody tr:hover { background: #f7fbfd; }
+/* 固定列宽表格：列宽由 colgroup 指定，表头与内容左边界严格对齐 */
+.doc-table-fixed { table-layout: fixed; }
+.doc-table-fixed th, .doc-table-fixed td { overflow: hidden; text-overflow: ellipsis; }
+.doc-table-fixed .td-center, .doc-table-fixed th.td-center { text-align: center; }
+.doc-table-fixed .td-nowrap { white-space: nowrap; }
+/* 固定列宽时列宽由 colgroup 决定，这里放开主诉列的字数上限，交给列宽做省略 */
+.doc-table-fixed .td-chief { max-width: none; }
+.td-actions { white-space: nowrap; }
+.doc-table th.th-actions, .doc-table td.td-actions { width: 1px; text-align: left; }
+.doc-table-fixed th.th-actions, .doc-table-fixed td.td-actions { padding-left: 12px; padding-right: 8px; }
+.inline-mark { display: inline-block; vertical-align: middle; margin: 0 10px 0 0; }
+.inline-mark .doc-btn { vertical-align: middle; }
+.doc-head-actions { display: flex; align-items: center; gap: 14px; flex: none; }
 .ta-right { text-align: right; }
+/* 表头默认左对齐（.doc-table th 的权重更高），这里补回右对齐/居中，避免表头与内容错位 */
+.doc-table th.ta-right, .doc-table td.ta-right { text-align: right; }
+.doc-table th.td-center, .doc-table td.td-center { text-align: center; }
 .td-strong { font-weight: 600; color: #243447; white-space: nowrap; }
 .td-sub { display: block; font-weight: 400; font-size: 12px; color: #94a3b8; margin-top: 2px; }
 .td-muted { color: #64748b; font-size: 13px; white-space: nowrap; }
@@ -107,6 +123,7 @@ a.doc-stat-card:hover {
     display: inline-block; margin-left: 7px; font-size: 11px; font-weight: 500;
     color: #1683ac; background: #e7f4f9; border-radius: 5px; padding: 1px 7px;
 }
+.doc-mini-tag.tag-overdue { color: #b4463f; background: #fdecea; }
 
 /* 按钮 */
 .doc-btn {
@@ -120,6 +137,9 @@ a.doc-stat-card:hover {
 .doc-btn-primary:hover { background: #126f93; color: #fff; }
 .doc-btn-ghost { background: #fff; border-color: #d3dde6; color: #475569; }
 .doc-btn-ghost:hover { border-color: #1683ac; color: #1683ac; }
+.doc-btn-danger-ghost { background: #fdf3f2; border-color: #f0c8c3; color: #b4463f; }
+.doc-btn-danger-ghost:hover { background: #b4463f; border-color: #b4463f; color: #fff; }
+.doc-outcome-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 
 /* 分类标签 */
 .doc-tabs {
@@ -192,11 +212,15 @@ input.df-input[type="text"] { min-width: 150px; }
 .todo-meta { font-size: 12px; color: #94a3b8; white-space: nowrap; }
 .todo-risk a:hover { background: #fef6f6; }
 
-/* 详情：信息栅格 */
+/* 详情：信息栅格（固定 4 列，长字段跨列，避免宽屏自动排布把单列挤到下一行） */
 .doc-info-grid {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 20px;
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 20px;
 }
 .doc-info-grid .di-full { grid-column: 1 / -1; }
+.doc-info-grid .di-span2 { grid-column: span 2; }
+@media (max-width: 900px) {
+    .doc-info-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .di-label { display: block; font-size: 12px; color: #94a3b8; margin-bottom: 3px; }
 .di-value { font-size: 14px; color: #243447; line-height: 1.6; }
 
@@ -285,6 +309,7 @@ input.df-input[type="text"] { min-width: 150px; }
 /* 响应式 */
 @media (max-width: 1200px) {
     .doc-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .doc-table-fixed { min-width: 920px; }
 }
 @media (max-width: 900px) {
     .doc-two-col, .doc-raw-grid, .doc-form-grid { grid-template-columns: 1fr; }
