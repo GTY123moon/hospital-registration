@@ -256,3 +256,67 @@ CREATE TABLE `sys_message` (
 
 
 SET FOREIGN_KEY_CHECKS = 1;
+
+-- ---------------------------------------------------------------------
+-- 11. 身份证号患者/医生跨表唯一触发器
+--     同表唯一由 uk_patient_idcard / uk_doctor_idcard 保证；
+--     触发器额外阻止同一身份证分别登记到患者表和医生表。
+-- ---------------------------------------------------------------------
+DROP TRIGGER IF EXISTS `trg_patient_idcard_unique_bi`;
+DROP TRIGGER IF EXISTS `trg_patient_idcard_unique_bu`;
+DROP TRIGGER IF EXISTS `trg_doctor_idcard_unique_bi`;
+DROP TRIGGER IF EXISTS `trg_doctor_idcard_unique_bu`;
+
+DELIMITER $$
+
+CREATE TRIGGER `trg_patient_idcard_unique_bi`
+BEFORE INSERT ON `patient`
+FOR EACH ROW
+BEGIN
+    IF NEW.`id_card_no` IS NOT NULL
+       AND EXISTS (SELECT 1 FROM `doctor` d
+                   WHERE d.`id_card_no` = NEW.`id_card_no`) THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = '该身份证号已登记为医生账号，不能重复登记为患者';
+    END IF;
+END$$
+
+CREATE TRIGGER `trg_patient_idcard_unique_bu`
+BEFORE UPDATE ON `patient`
+FOR EACH ROW
+BEGIN
+    IF NEW.`id_card_no` IS NOT NULL
+       AND NOT (NEW.`id_card_no` <=> OLD.`id_card_no`)
+       AND EXISTS (SELECT 1 FROM `doctor` d
+                   WHERE d.`id_card_no` = NEW.`id_card_no`) THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = '该身份证号已登记为医生账号，不能重复登记为患者';
+    END IF;
+END$$
+
+CREATE TRIGGER `trg_doctor_idcard_unique_bi`
+BEFORE INSERT ON `doctor`
+FOR EACH ROW
+BEGIN
+    IF NEW.`id_card_no` IS NOT NULL
+       AND EXISTS (SELECT 1 FROM `patient` p
+                   WHERE p.`id_card_no` = NEW.`id_card_no`) THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = '该身份证号已登记为患者账号，不能重复登记为医生';
+    END IF;
+END$$
+
+CREATE TRIGGER `trg_doctor_idcard_unique_bu`
+BEFORE UPDATE ON `doctor`
+FOR EACH ROW
+BEGIN
+    IF NEW.`id_card_no` IS NOT NULL
+       AND NOT (NEW.`id_card_no` <=> OLD.`id_card_no`)
+       AND EXISTS (SELECT 1 FROM `patient` p
+                   WHERE p.`id_card_no` = NEW.`id_card_no`) THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = '该身份证号已登记为患者账号，不能重复登记为医生';
+    END IF;
+END$$
+
+DELIMITER ;

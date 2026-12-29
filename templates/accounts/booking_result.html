@@ -35,13 +35,14 @@
     </div>
 
     <div style="margin:8px auto 4px;">
-        <img src="{{ qr_data_uri }}" alt="自助取号二维码"
+        <img src="{{ qr_data_uri }}" alt="门诊取号凭证二维码"
              width="200" height="200"
              style="width:200px;height:200px;background:#fff;padding:10px;
                     border:1px solid #e2e8f0;border-radius:12px;">
-        <div style="font-weight:700;margin-top:10px;color:#243447;">现场自助取号二维码</div>
+        <div style="font-weight:700;margin-top:10px;color:#243447;">现场取号凭证</div>
         <div style="color:#64748b;font-size:14px;line-height:1.7;margin-top:4px;">
-            就诊当天可在时段开始前 30 分钟内，用手机微信扫码确认取号。<br>
+            就诊当天时段开始前 30 分钟内，可在院内自助取号机扫码，或凭预约单号到人工柜台取号。<br>
+            <span style="font-size:12px;color:#94a3b8;">课设演示环境可使用手机扫码模拟现场识别。</span><br>
             就诊序号：<b style="color:#1683ac;">{{ appointment.queue_no }}</b>
         </div>
     </div>

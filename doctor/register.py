@@ -30,6 +30,7 @@ from core.account_security import (
     validate_account, validate_password_strength, validate_id_card,
     hash_password,
 )
+from core.identity_service import duplicate_id_card_message
 
 ROLE_DOCTOR = 2
 TITLE_CHOICES = ('主任医师', '副主任医师', '主治医师', '住院医师', '医师')
@@ -81,8 +82,10 @@ def _read_form(post):
     id_ok, id_error, id_card = validate_id_card(id_card)
     if not id_ok:
         errors.append(id_error)
-    elif Doctor.objects.filter(id_card_no=id_card).exists():
-        errors.append('该身份证号已被其他医生登记，不能重复注册')
+    else:
+        duplicate_message = duplicate_id_card_message(id_card, current_role=2)
+        if duplicate_message:
+            errors.append(duplicate_message)
 
     if len(title) > 50:
         errors.append('职称不要超过 50 字')

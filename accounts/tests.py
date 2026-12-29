@@ -32,7 +32,7 @@ class ProfileSaveDbTests(TransactionTestCase):
         from core.models import SysUser, Patient
         with connection.cursor() as cur:
             cur.execute('SET FOREIGN_KEY_CHECKS = 0')
-            for t in ('operation_log', 'patient', 'sys_user'):
+            for t in ('operation_log', 'doctor', 'department', 'patient', 'sys_user'):
                 cur.execute(f'TRUNCATE TABLE `{t}`')
             cur.execute('SET FOREIGN_KEY_CHECKS = 1')
 
@@ -87,6 +87,34 @@ class ProfileSaveDbTests(TransactionTestCase):
         self.assertContains(resp, '账号必须是 8 位纯数字')
         from core.models import Patient
         self.assertEqual(Patient.objects.get(patient_id=101).age, 28)
+
+    def test_register_rejects_id_card_used_by_doctor(self):
+        from core.models import Department, Doctor, SysUser
+
+        Department.objects.create(
+            dept_id=1, dept_name='内科', status=1, created_at=timezone.now())
+        SysUser.objects.create(
+            user_id=201, name='李医生', phone='20000201', password='x',
+            role_type=2, status=1)
+        Doctor.objects.create(
+            doctor_id=201, id_card_no='222222222222222222', dept_id=1,
+            title='主治医师', skill='', work_status=1, gender='女', is_expert=0)
+
+        resp = self.client.post('/accounts/register/', {
+            'name': '郭明',
+            'phone': '10000999',
+            'password': 'demo123456',
+            'confirm_password': 'demo123456',
+            'gender': '男',
+            'age': '73',
+            'id_card': '222222222222222222',
+            'allergy': '无',
+            'address': '天津',
+        })
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, '已登记为医生账号')
+        self.assertFalse(SysUser.objects.filter(phone='10000999').exists())
 
 
 

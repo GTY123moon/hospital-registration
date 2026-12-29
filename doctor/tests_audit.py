@@ -17,7 +17,7 @@ from django.db import connection
 from django.test import Client, TransactionTestCase
 from django.utils import timezone
 
-from core.models import Admin, Department, Doctor, SysMessage, SysUser
+from core.models import Admin, Department, Doctor, Patient, SysMessage, SysUser
 
 SQL_FILE = (Path(__file__).resolve().parent.parent
             / 'docs' / 'sql' / 'create_tables_reg.sql')
@@ -66,12 +66,12 @@ class DoctorAuditFlowTests(TransactionTestCase):
                              created_at=timezone.now())
 
     # ---------------- 工具 ----------------
-    def _register(self, phone='20000901', name='新医生'):
+    def _register(self, phone='20000901', name='新医生', id_card=None):
         return self.client.post('/doctor/register/', {
             'name': name, 'phone': phone, 'password': 'demo123456',
             'password2': 'demo123456', 'dept_id': '1', 'title': '主治医师',
             'skill': '反酸烧心', 'gender': '女',
-            'id_card': '2' + phone.zfill(17),
+            'id_card': id_card or ('2' + phone.zfill(17)),
         })
 
     def _doctor_session(self, user_id):
@@ -106,6 +106,21 @@ class DoctorAuditFlowTests(TransactionTestCase):
         self.assertEqual(doctor.work_status, 0)
         self.assertEqual(doctor.is_expert, 0)
         self.assertEqual(doctor.id_card_no, '2' + '20000901'.zfill(17))
+
+    def test_01a_register_rejects_id_card_used_by_patient(self):
+        SysUser.objects.create(
+            user_id=101, name='患者', phone='10000901', password='x',
+            role_type=1, status=1)
+        Patient.objects.create(
+            patient_id=101, id_card_no='111111111111111111', gender='男',
+            age=73, allergy='无', address='天津', medical_history='无',
+            medical_no='M000901', created_at=timezone.now())
+
+        resp = self._register(id_card='111111111111111111')
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, '已登记为患者账号')
+        self.assertEqual(Doctor.objects.count(), 0)
 
     def test_01b_pending_doctor_can_login_and_see_messages(self):
         """注册后停用，但能登录：工作台看审核状态、消息页能读消息，接诊页被挡回工作台。"""

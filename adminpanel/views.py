@@ -25,6 +25,7 @@ from core.account_security import (
     validate_account, validate_password_strength, validate_id_card, hash_password,
 )
 from core.account_service import change_own_password, AccountError
+from core.identity_service import duplicate_id_card_message
 from core.models import (
     Admin, Appointment, Department, Doctor, OperationLog, Patient,
     ScheduleSlot, SysUser,
@@ -460,11 +461,11 @@ def _read_account_form(role, post, user=None):
         if not id_ok:
             errors.append(id_error)
         else:
-            duplicated = Doctor.objects.filter(id_card_no=normalized_id)
-            if user is not None:
-                duplicated = duplicated.exclude(pk=user.pk)
-            if duplicated.exists():
-                errors.append('身份证号 %s 已被其他医生登记' % normalized_id)
+            duplicate_message = duplicate_id_card_message(
+                normalized_id, ROLE_DOCTOR, user.pk if user is not None else None
+            )
+            if duplicate_message:
+                errors.append(duplicate_message)
 
     if role == ROLE_PATIENT:
         id_card = data['id_card']
@@ -477,11 +478,11 @@ def _read_account_form(role, post, user=None):
         if not id_ok:
             errors.append(id_error)
         else:
-            duplicated = Patient.objects.filter(id_card_no=normalized_id)
-            if user is not None:
-                duplicated = duplicated.exclude(pk=user.pk)
-            if duplicated.exists():
-                errors.append('身份证号 %s 已被登记' % normalized_id)
+            duplicate_message = duplicate_id_card_message(
+                normalized_id, ROLE_PATIENT, user.pk if user is not None else None
+            )
+            if duplicate_message:
+                errors.append(duplicate_message)
         age = data['age']
         if age and (not age.isdigit() or not 0 <= int(age) <= 200):
             errors.append('年龄需在 0–200 之间')

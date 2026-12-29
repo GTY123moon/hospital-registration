@@ -248,10 +248,45 @@ class AccountEditDbTests(TransactionTestCase):
         resp = self._doctor_post(0, id_card='200000000000000002')
 
         self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, '已被其他医生登记')
+        self.assertContains(resp, '已被医生账号登记')
         self.assertEqual(
             Doctor.objects.get(doctor_id=201).id_card_no,
             '200000000000000001',
+        )
+
+    def test_doctor_id_card_used_by_patient_is_rejected(self):
+        from core.models import Doctor
+
+        resp = self._doctor_post(0, id_card='12010219900101001X')
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, '已登记为患者账号')
+        self.assertEqual(
+            Doctor.objects.get(doctor_id=201).id_card_no,
+            '200000000000000001',
+        )
+
+    def test_patient_id_card_used_by_doctor_is_rejected(self):
+        from core.models import Patient
+
+        resp = self.client.post(reverse('adminpanel:account_edit', args=[101]), {
+            'action': 'save',
+            'name': '王芳',
+            'phone': '10000101',
+            'password': '',
+            'gender': '女',
+            'id_card': '200000000000000001',
+            'age': '31',
+            'allergy': '青霉素',
+            'address': '天津市南开区',
+            'medical_history': '慢性胃炎',
+        })
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, '已登记为医生账号')
+        self.assertEqual(
+            Patient.objects.get(patient_id=101).id_card_no,
+            '12010219900101001X',
         )
 
     def test_patient_page_shows_patient_archive_only(self):

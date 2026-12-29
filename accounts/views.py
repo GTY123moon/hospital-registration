@@ -43,6 +43,7 @@ from core.account_security import (
     verify_password, validate_account, validate_password_strength,
     validate_id_card, hash_password,
 )
+from core.identity_service import duplicate_id_card_message
 from core.account_service import change_own_password, AccountError
 from core.qr_utils import build_checkin_url, qrcode_data_uri
 from core.schedule_utils import period_label
@@ -273,8 +274,9 @@ def register_view(request):
     id_ok, id_error, id_card = validate_id_card(id_card)
     if not id_ok:
         return fail(id_error)
-    if Patient.objects.filter(id_card_no=id_card).exists():
-        return fail('该身份证号已登记，请勿重复注册')
+    duplicate_message = duplicate_id_card_message(id_card, current_role=1)
+    if duplicate_message:
+        return fail(duplicate_message)
 
     if gender not in ('男', '女', '其他'):
         return fail('请选择合法性别')
