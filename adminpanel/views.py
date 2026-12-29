@@ -450,6 +450,22 @@ def _read_account_form(role, post, user=None):
         elif not Department.objects.filter(pk=int(data['dept_id'])).exists():
             errors.append('所选科室不存在，请重新选择')
 
+        id_card = data['id_card']
+        if user is not None and not id_card:
+            id_card = Doctor.objects.filter(pk=user.pk).values_list(
+                'id_card_no', flat=True).first() or ''
+            data['id_card'] = id_card
+        id_ok, id_error, normalized_id = validate_id_card(id_card)
+        data['id_card'] = normalized_id
+        if not id_ok:
+            errors.append(id_error)
+        else:
+            duplicated = Doctor.objects.filter(id_card_no=normalized_id)
+            if user is not None:
+                duplicated = duplicated.exclude(pk=user.pk)
+            if duplicated.exists():
+                errors.append('身份证号 %s 已被其他医生登记' % normalized_id)
+
     if role == ROLE_PATIENT:
         id_card = data['id_card']
         if user is not None and not id_card:
@@ -547,6 +563,7 @@ def account_edit(request, user_id):
                             profile = doctor_profile or Doctor(
                                 doctor_id=user.user_id, work_status=1)
                             profile.dept_id = int(data['dept_id'])
+                            profile.id_card_no = data['id_card'] or None
                             profile.title = data['title'] or None
                             profile.skill = data['skill'] or None
                             profile.gender = data['gender'] or None
@@ -590,7 +607,10 @@ def account_edit(request, user_id):
             'phone': user.phone,
             'password': '',
             'gender': '',
-            'id_card': patient_profile.id_card_no if patient_profile else '',
+            'id_card': (
+                patient_profile.id_card_no if patient_profile
+                else doctor_profile.id_card_no if doctor_profile else ''
+            ),
             'age': str(patient_profile.age) if (patient_profile and patient_profile.age is not None) else '',
             'allergy': (patient_profile.allergy or '') if patient_profile else '',
             'address': (patient_profile.address or '') if patient_profile else '',

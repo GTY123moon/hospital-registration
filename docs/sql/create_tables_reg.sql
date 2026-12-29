@@ -74,7 +74,7 @@ CREATE TABLE `admin` (
 DROP TABLE IF EXISTS `patient`;
 CREATE TABLE `patient` (
     `patient_id` bigint NOT NULL COMMENT '患者ID，关联 sys_user.user_id',
-    `id_card_no` varchar(18) NOT NULL COMMENT '身份证号',
+    `id_card_no` varchar(18) NOT NULL COMMENT '身份证号（课设演示数据为1开头顺序号）',
     `gender` varchar(20) DEFAULT NULL COMMENT '性别：男/女/其他',
     `age` int DEFAULT NULL COMMENT '年龄：0 ≤ age ≤ 200',
     `allergy` varchar(500) DEFAULT NULL COMMENT '过敏史',
@@ -96,6 +96,7 @@ CREATE TABLE `patient` (
 DROP TABLE IF EXISTS `doctor`;
 CREATE TABLE `doctor` (
     `doctor_id` bigint NOT NULL COMMENT '医生ID，关联 sys_user.user_id',
+    `id_card_no` varchar(18) DEFAULT NULL COMMENT '身份证号（课设演示数据为1/2开头顺序号）',
     `dept_id` bigint NOT NULL COMMENT '所属科室，关联 department',
     `title` varchar(50) DEFAULT NULL COMMENT '职称：主任医师/副主任医师/主治医师/住院医师',
     `skill` varchar(200) DEFAULT NULL COMMENT '擅长方向简介',
@@ -105,6 +106,7 @@ CREATE TABLE `doctor` (
     `audit_status` varchar(10) NOT NULL DEFAULT '已通过' COMMENT '注册审核状态：待审核/已通过/已驳回',
     `audit_note` varchar(200) DEFAULT NULL COMMENT '管理员驳回理由',
     PRIMARY KEY (`doctor_id`),
+    UNIQUE KEY `uk_doctor_idcard` (`id_card_no`),
     KEY `idx_doctor_dept` (`dept_id`),
     CONSTRAINT `fk_doctor_user` FOREIGN KEY (`doctor_id`) REFERENCES `sys_user` (`user_id`),
     CONSTRAINT `fk_doctor_dept` FOREIGN KEY (`dept_id`) REFERENCES `department` (`dept_id`),

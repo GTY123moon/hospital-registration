@@ -79,6 +79,11 @@
                 </div>
             </div>
             <div class="form-group">
+                <label>身份证号</label>
+                <input type="text" name="id_card" value="{{ form.id_card }}" maxlength="18"
+                       inputmode="text" placeholder="18 位身份证号" required>
+            </div>
+            <div class="form-group">
                 <label>擅长方向</label>
                 <input type="text" name="skill" value="{{ form.skill }}" maxlength="200"
                        placeholder="如 消化道溃疡、胃食管反流">

@@ -74,24 +74,21 @@ def verify_password(raw, stored):
 
 
 def validate_id_card(id_card):
-    """校验 18 位身份证的格式、出生日期与 GB11643 校验位。
+    """校验 18 位身份证基础格式。
+
+    课设演示口径：只要求 18 位字符（前 17 位为数字，末位为数字或 X），
+    不校验出生日期与 GB11643 校验位，以支持 1/2 开头的连续演示号码。
+    唯一性由各业务表查询和数据库唯一索引保证。
 
     返回 (是否合法, 错误消息, 大写规范化号码)。
     """
     value = (id_card or '').strip().upper()
     if not value:
         return False, '身份证号不能为空', value
+    if len(value) != 18:
+        return False, '身份证号必须为 18 位（当前 %d 位）' % len(value), value
     if not ID_CARD_RE.match(value):
-        return False, '身份证号必须为 18 位（末位可为 X）', value
-    try:
-        birth = datetime(int(value[6:10]), int(value[10:12]), int(value[12:14]))
-    except ValueError:
-        return False, '身份证中的出生日期无效', value
-    if birth.date() > datetime.now().date():
-        return False, '身份证中的出生日期不能晚于今天', value
-    check = _ID_CHECK_MAP[sum(int(value[i]) * _ID_WEIGHTS[i] for i in range(17)) % 11]
-    if check != value[17]:
-        return False, '身份证校验位不正确', value
+        return False, '身份证号格式不正确：前 17 位应为数字，末位可为数字或 X', value
     return True, None, value
 
 

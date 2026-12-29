@@ -514,6 +514,7 @@ def profile_view(request):
         if errors:
             return render(request, 'accounts/profile.html', {
                 'form': request.POST, 'medical_no': patient.medical_no,
+                'id_card_no': patient.id_card_no,
                 'errors': errors, 'saved': False,
             })
 
@@ -533,6 +534,7 @@ def profile_view(request):
         'name': user.name if user else '',
         'phone': user.phone if user else '',
         'gender': patient.gender or '',
+        'id_card': patient.id_card_no or '',
         'age': patient.age if patient.age is not None else '',
         'allergy': patient.allergy or '',
         'address': patient.address or '',
@@ -540,6 +542,7 @@ def profile_view(request):
     }
     return render(request, 'accounts/profile.html', {
         'form': form, 'medical_no': patient.medical_no,
+        'id_card_no': patient.id_card_no,
         'saved': request.GET.get('saved') == '1',
     })
 

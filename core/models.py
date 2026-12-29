@@ -73,6 +73,7 @@ class Department(models.Model):
 class Doctor(models.Model):
     """医生信息表，与 sys_user 共享主键（主键即 sys_user.user_id）。"""
     doctor_id = models.BigIntegerField(primary_key=True)
+    id_card_no = models.CharField(max_length=18, unique=True, null=True, blank=True)
     dept = models.ForeignKey(Department, db_column='dept_id', on_delete=models.PROTECT)
     title = models.CharField(max_length=50, null=True, blank=True)
     skill = models.CharField(max_length=200, null=True, blank=True)

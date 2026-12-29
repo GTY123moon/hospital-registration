@@ -148,7 +148,8 @@ class AccountEditDbTests(TransactionTestCase):
             user_id=201, name='陈医生', phone='20000201', password='x',
             role_type=2, status=1)
         Doctor.objects.create(
-            doctor_id=201, dept_id=1, title='主治医师', skill='慢病随访',
+            doctor_id=201, id_card_no='200000000000000001',
+            dept_id=1, title='主治医师', skill='慢病随访',
             work_status=1, gender='男', is_expert=1)
 
         SysUser.objects.create(
@@ -164,13 +165,14 @@ class AccountEditDbTests(TransactionTestCase):
         session['staff_admin_id'] = 303
         session.save()
 
-    def _doctor_post(self, is_expert):
+    def _doctor_post(self, is_expert, id_card='200000000000000001'):
         return self.client.post(reverse('adminpanel:account_edit', args=[201]), {
             'action': 'save',
             'name': '陈医生',
             'phone': '20000201',
             'password': '',
             'gender': '男',
+            'id_card': id_card,
             'dept_id': '1',
             'title': '副主任医师',
             'skill': '慢性胃炎',
@@ -225,11 +227,32 @@ class AccountEditDbTests(TransactionTestCase):
         from core.models import Doctor
         r1 = self._doctor_post(0)
         self.assertEqual(r1.status_code, 302)
-        self.assertEqual(Doctor.objects.get(doctor_id=201).is_expert, 0)
+        doctor = Doctor.objects.get(doctor_id=201)
+        self.assertEqual(doctor.is_expert, 0)
+        self.assertEqual(doctor.id_card_no, '200000000000000001')
 
         r2 = self._doctor_post(1)
         self.assertEqual(r2.status_code, 302)
         self.assertEqual(Doctor.objects.get(doctor_id=201).is_expert, 1)
+
+    def test_doctor_duplicate_id_card_is_rejected(self):
+        from core.models import Doctor, SysUser
+
+        SysUser.objects.create(
+            user_id=202, name='李医生', phone='20000202', password='x',
+            role_type=2, status=1)
+        Doctor.objects.create(
+            doctor_id=202, id_card_no='200000000000000002', dept_id=1,
+            title='主治医师', skill='', work_status=1, gender='女', is_expert=0)
+
+        resp = self._doctor_post(0, id_card='200000000000000002')
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, '已被其他医生登记')
+        self.assertEqual(
+            Doctor.objects.get(doctor_id=201).id_card_no,
+            '200000000000000001',
+        )
 
     def test_patient_page_shows_patient_archive_only(self):
         resp = self.client.get(reverse('adminpanel:account_edit', args=[101]))

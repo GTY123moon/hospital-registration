@@ -15,12 +15,13 @@ import re
 from pathlib import Path
 from unittest.mock import patch
 
+from django.core.management import call_command
 from django.db import connection
 from django.test import Client, TransactionTestCase
 from django.utils import timezone
 
 from core.account_security import (
-    correct_id_check_digit, hash_password, validate_account,
+    hash_password, validate_account,
     validate_id_card, validate_password_strength, verify_password,
 )
 from core.account_service import AccountError, change_own_password
@@ -59,16 +60,24 @@ class SecurityRuleTests(TransactionTestCase):
         self.assertTrue(verify_password('demo123456', h1))
         self.assertFalse(verify_password('wrong-password', h1))
 
-    def test_id_card_checksum(self):
-        valid = correct_id_check_digit('12010219900101001')
-        ok, error, normalized = validate_id_card(valid)
+    def test_id_card_only_checks_length_and_charset(self):
+        # 课设演示号不要求合法出生日期和 GB11643 校验位。
+        demo_id = '100000000000000001'
+        ok, error, normalized = validate_id_card(demo_id)
         self.assertTrue(ok, error)
-        self.assertEqual(normalized, valid)
+        self.assertEqual(normalized, demo_id)
 
-        bad = valid[:-1] + ('0' if valid[-1] != '0' else '1')
-        ok, error, _ = validate_id_card(bad)
+        ok, error, normalized = validate_id_card('12010219900101001x')
+        self.assertTrue(ok, error)
+        self.assertEqual(normalized, '12010219900101001X')
+
+        ok, error, _ = validate_id_card('123')
         self.assertFalse(ok)
-        self.assertIn('校验位', error)
+        self.assertIn('18 位', error)
+
+        ok, error, _ = validate_id_card('10000000000000000A')
+        self.assertFalse(ok)
+        self.assertIn('格式不正确', error)
 
         ok, error, _ = validate_id_card('')
         self.assertFalse(ok)
@@ -153,7 +162,7 @@ class FinalUnifyDbTests(TransactionTestCase):
             'confirm_password': 'demo123456',
             'gender': '男',
             'age': '20',
-            'id_card': correct_id_check_digit('12010220050101001'),
+            'id_card': '100000000000000001',
         })
         self.assertEqual(resp.status_code, 302)
         user = SysUser.objects.get(phone='10000888')
@@ -170,10 +179,31 @@ class FinalUnifyDbTests(TransactionTestCase):
             'confirm_password': 'demo123456',
             'gender': '男',
             'age': '20',
-            'id_card': correct_id_check_digit('12010220050101002'),
+            'id_card': '100000000000000002',
         })
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(SysUser.objects.count(), before_users)
+
+    def test_sequential_id_card_command_uses_role_prefix_and_pk_order(self):
+        self._create_patient(102, phone='10000102',
+                             id_card='120102199203040024')
+        self._create_patient(101, phone='10000101',
+                             id_card='120102199001010013')
+
+        call_command('normalize_sequential_id_cards', apply=True)
+
+        self.assertEqual(
+            Patient.objects.get(patient_id=101).id_card_no,
+            '100000000000000001',
+        )
+        self.assertEqual(
+            Patient.objects.get(patient_id=102).id_card_no,
+            '100000000000000002',
+        )
+        self.assertEqual(
+            Doctor.objects.get(doctor_id=201).id_card_no,
+            '200000000000000001',
+        )
 
     def test_patient_login_rejects_wrong_password_and_wrong_doctor_entry(self):
         self._create_patient()

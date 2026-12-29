@@ -71,6 +71,7 @@ class DoctorAuditFlowTests(TransactionTestCase):
             'name': name, 'phone': phone, 'password': 'demo123456',
             'password2': 'demo123456', 'dept_id': '1', 'title': '主治医师',
             'skill': '反酸烧心', 'gender': '女',
+            'id_card': '2' + phone.zfill(17),
         })
 
     def _doctor_session(self, user_id):
@@ -104,6 +105,7 @@ class DoctorAuditFlowTests(TransactionTestCase):
         self.assertEqual(doctor.audit_status, PENDING)
         self.assertEqual(doctor.work_status, 0)
         self.assertEqual(doctor.is_expert, 0)
+        self.assertEqual(doctor.id_card_no, '2' + '20000901'.zfill(17))
 
     def test_01b_pending_doctor_can_login_and_see_messages(self):
         """注册后停用，但能登录：工作台看审核状态、消息页能读消息，接诊页被挡回工作台。"""

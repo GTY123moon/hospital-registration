@@ -198,6 +198,11 @@
                     </select>
                 </div>
                 <div class="uc-field">
+                    <label for="id_id_card">身份证号</label>
+                    <input id="id_id_card" type="text" name="id_card" value="{{ form.id_card }}"
+                           maxlength="18" placeholder="18 位身份证号" required>
+                </div>
+                <div class="uc-field">
                     <label for="id_expert">号别</label>
                     <select id="id_expert" name="is_expert">
                         <option value="0" {% if form.is_expert != '1' %}selected{% endif %}>普通号</option>

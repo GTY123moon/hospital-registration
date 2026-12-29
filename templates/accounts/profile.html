@@ -70,6 +70,11 @@
                     <input id="id_age" type="number" name="age" min="0" max="200" placeholder="如 28"
                            value="{{ form.age|default:'' }}">
                 </div>
+                <div class="uc-field">
+                    <label>身份证号（由管理员维护）</label>
+                    <input type="text" class="uc-readonly"
+                           value="{{ form.id_card|default:id_card_no }}" readonly>
+                </div>
             </div>
         </section>
 

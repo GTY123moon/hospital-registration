@@ -27,7 +27,8 @@ from django.shortcuts import redirect, render, reverse
 from core.log_service import write_log
 from core.models import Department, Doctor, SysUser
 from core.account_security import (
-    validate_account, validate_password_strength, hash_password,
+    validate_account, validate_password_strength, validate_id_card,
+    hash_password,
 )
 
 ROLE_DOCTOR = 2
@@ -50,6 +51,7 @@ def _read_form(post):
     title = post.get('title', '').strip()
     skill = post.get('skill', '').strip()
     gender = post.get('gender', '').strip()
+    id_card = post.get('id_card', '').strip().upper()
 
     errors = []
     if not name:
@@ -76,6 +78,12 @@ def _read_form(post):
     elif not Department.objects.filter(dept_id=int(dept_id), status=1).exists():
         errors.append('所选科室不存在或已停诊，请重新选择')
 
+    id_ok, id_error, id_card = validate_id_card(id_card)
+    if not id_ok:
+        errors.append(id_error)
+    elif Doctor.objects.filter(id_card_no=id_card).exists():
+        errors.append('该身份证号已被其他医生登记，不能重复注册')
+
     if len(title) > 50:
         errors.append('职称不要超过 50 字')
     if len(skill) > 200:
@@ -91,12 +99,16 @@ def _read_form(post):
         'title': title or None,
         'skill': skill or None,
         'gender': gender or None,
+        'id_card': id_card or None,
     }, errors
 
 
 def register(request):
     """医生自主注册页：填资料 → 建 sys_user(role=2) + doctor 档案 → 回登录页。"""
-    form = {'name': '', 'phone': '', 'dept_id': '', 'title': '', 'skill': '', 'gender': ''}
+    form = {
+        'name': '', 'phone': '', 'dept_id': '', 'title': '',
+        'skill': '', 'gender': '', 'id_card': '',
+    }
     errors = []
 
     if request.method == 'POST':
@@ -108,6 +120,7 @@ def register(request):
             'title': request.POST.get('title', ''),
             'skill': request.POST.get('skill', ''),
             'gender': request.POST.get('gender', ''),
+            'id_card': request.POST.get('id_card', ''),
         }
         if not errors:
             try:
@@ -120,13 +133,14 @@ def register(request):
                         status=0)
                     Doctor.objects.create(
                         doctor_id=user.user_id, dept_id=data['dept_id'],
+                        id_card_no=data['id_card'],
                         title=data['title'], skill=data['skill'],
                         gender=data['gender'], work_status=0, is_expert=0,
                         audit_status='待审核')
                     write_log(user.user_id, '医生', '注册',
                               target_type='doctor', target_id=user.user_id)
             except IntegrityError:
-                errors.append('注册失败：工作账号可能已被占用，请换一个后重试')
+                errors.append('注册失败：工作账号或身份证号可能已被占用，请核对后重试')
             else:
                 return redirect(
                     reverse('accounts:staff_login', args=['doctor'])

@@ -40,7 +40,7 @@ class ProfileSaveDbTests(TransactionTestCase):
             user_id=101, name='王芳', phone='10000101', password='x',
             role_type=1, status=1)
         Patient.objects.create(
-            patient_id=101, id_card_no='12010219900101001', gender='女',
+            patient_id=101, id_card_no='100000000000000001', gender='女',
             age=28, allergy='无', address='天津', medical_history='无',
             medical_no='M00101', created_at=timezone.now())
 
@@ -55,6 +55,7 @@ class ProfileSaveDbTests(TransactionTestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, 'uc-shell')
         self.assertContains(resp, '病历号：M00101')
+        self.assertContains(resp, '100000000000000001')
         self.assertContains(resp, '健康档案')
 
     def test_profile_post_updates_all_fields_once(self):

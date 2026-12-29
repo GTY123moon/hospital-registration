@@ -908,7 +908,8 @@ def profile(request):
                 'nav': 'profile',
                 'form': request.POST, 'errors': errors,
                 'doctor': {'name': name, 'title': title or '',
-                           'skill': skill or '', 'gender': gender or ''},
+                           'skill': skill or '', 'gender': gender or '',
+                           'id_card_no': doctor.id_card_no or ''},
                 'dept_name': dept_name,
                 'expert_text': expert_text,
             })
@@ -928,13 +929,17 @@ def profile(request):
         'name': user.name if user else '',
         'phone': user.phone if user else '',
         'gender': doctor.gender or '',
+        'id_card': doctor.id_card_no or '',
         'title': doctor.title or '',
         'skill': doctor.skill or '',
     }
     return render(request, 'doctor/profile.html', {
         'nav': 'profile',
         'form': form,
-        'doctor': {'name': form['name'], 'title': form['title'], 'skill': form['skill']},
+        'doctor': {
+            'name': form['name'], 'title': form['title'], 'skill': form['skill'],
+            'id_card_no': form['id_card'],
+        },
         'dept_name': dept_name,
         'expert_text': expert_text,
         'audit': _audit_brief(doctor),
