@@ -286,8 +286,9 @@ def appointment_action(request, appointment_id, mode):
         except BookingError as exc:
             # 服务层校验失败（如已取号/就诊当天不可线上取消改约、号源异常等）
             messages.error(request, str(exc))
-            return redirect('adminpanel:appointment_action',
-                            appointment_id=appt.appointment_id, mode=mode)
+            back = ('adminpanel:appointment_change' if mode == 'change'
+                    else 'adminpanel:appointment_cancel')
+            return redirect(back, appointment_id=appt.appointment_id)
 
     ctx = _common(request, 'appointment')
     ctx.update({
