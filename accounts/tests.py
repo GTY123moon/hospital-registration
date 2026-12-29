@@ -116,6 +116,24 @@ class ProfileSaveDbTests(TransactionTestCase):
         self.assertContains(resp, '已登记为医生账号')
         self.assertFalse(SysUser.objects.filter(phone='10000999').exists())
 
+    def test_register_rejects_duplicate_patient_id_card(self):
+        from core.models import SysUser
+
+        resp = self.client.post('/accounts/register/', {
+            'name': '另一位患者',
+            'phone': '10000888',
+            'password': 'demo123456',
+            'confirm_password': 'demo123456',
+            'gender': '女',
+            'age': '30',
+            'id_card': '100000000000000001',
+            'allergy': '无',
+            'address': '天津',
+        })
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, '已被患者账号登记')
+        self.assertFalse(SysUser.objects.filter(phone='10000888').exists())
 
 
 class PreAssessmentViewGuardTests(SimpleTestCase):
