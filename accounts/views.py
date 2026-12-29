@@ -21,6 +21,9 @@ from core.models import (
     Department, ScheduleSlot, Appointment, PreAssessment
 )
 from core.log_service import write_log
+from core.message_service import (
+    notify_patient_cancelled, notify_patient_rescheduled, notify_booking_created,
+)
 from core.booking_service import (
     create_appointment, cancel_appointment, reschedule_appointment, BookingError
 )
@@ -828,6 +831,13 @@ def booking_submit_view(request, slot_id):
             }
         )
 
+    # 站内消息：患者收预约成功确认，医生收新预约提醒
+    dept_name = (Department.objects.filter(dept_id=appointment.dept_id)
+                 .values_list('dept_name', flat=True).first() or '科室')
+    notify_booking_created(appointment, dept_name,
+                           _user_name(appointment.doctor_id),
+                           _user_name(appointment.patient_id))
+
     # 预约成功后引导填写 AI 预问诊：口径与“我的预约”按钮一致。
     # 医生已保存接诊意见或存在历史复核结论时，不再引导患者覆盖报告。
     existing_report = PreAssessment.objects.filter(
@@ -863,10 +873,21 @@ def cancel_appointment_view(request, appointment_id):
         return redirect('accounts:login')
 
     try:
+        # 取消前先取一份预约快照，用于给当事医生发「号已释放」的站内消息
+        snapshot = Appointment.objects.filter(
+            appointment_id=appointment_id, patient_id=patient.patient_id
+        ).select_related('dept', 'doctor').first()
         cancel_appointment(
             patient_id=patient.patient_id,
             appointment_id=appointment_id
         )
+        if snapshot:
+            notify_patient_cancelled(
+                snapshot,
+                snapshot.dept.dept_name if snapshot.dept_id else '未分配科室',
+                _user_name(snapshot.doctor_id),
+                _user_name(snapshot.patient_id),
+            )
         messages.success(
             request,
             '预约已取消，号源已恢复。'
@@ -926,6 +947,15 @@ def reschedule_view(request, appointment_id):
                 patient_id=patient.patient_id,
                 appointment_id=appointment_id,
                 new_slot_id=new_slot_id
+            )
+            # 站内消息：原时段医生收到「号已释放」，新时段医生收到「新增预约」
+            notify_patient_rescheduled(
+                appointment, new_appointment, _user_name(appointment.patient_id),
+                appointment.dept.dept_name if appointment.dept_id else '未分配科室',
+                _user_name(appointment.doctor_id),
+                Department.objects.filter(dept_id=new_appointment.dept_id)
+                .values_list('dept_name', flat=True).first() or '未分配科室',
+                _user_name(new_appointment.doctor_id),
             )
             messages.success(
                 request,

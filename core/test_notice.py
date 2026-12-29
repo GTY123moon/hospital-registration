@@ -23,7 +23,8 @@ from django.utils import timezone
 from core.message_service import notify_slot_stopped, unread_count
 
 
-class NoticeFlowTest(TransactionTestCase):
+class NoticeBase(TransactionTestCase):
+    """公共夹具：手动建业务表 + 一套医生/患者/管理员与两个预约单。"""
 
     @classmethod
     def setUpClass(cls):
@@ -105,7 +106,9 @@ class NoticeFlowTest(TransactionTestCase):
         c.cookies[settings.SESSION_COOKIE_NAME] = s.session_key
         return c
 
-    # ---- 用例 ----
+class NoticeFlowTest(NoticeBase):
+    """停诊 / 恢复出诊通知：服务层 + 管理端 + 双端页面读取。"""
+
     def test_service_writes_doctor_and_patient_messages(self):
         from core.models import Appointment, SysMessage
         affected = list(Appointment.objects.filter(slot_id=101, status='预约'))
@@ -168,3 +171,174 @@ class NoticeFlowTest(TransactionTestCase):
         doctor = self._client_with('staff_doctor_id', 201, 2, '陈建国')
         html = doctor.get('/doctor/messages/').content.decode('utf-8')
         self.assertNotIn('noticeMask', html)
+
+
+class ScheduleChangeNoticeTest(NoticeBase):
+    """改排班通知：医生 + 受影响患者，文案写清「原时段 → 新时段」。"""
+
+    def _edit_payload(self, **overrides):
+        payload = {
+            'dept_id': '1', 'doctor_id': '201',
+            'work_date': self.tomorrow.strftime('%Y-%m-%d'),
+            'period': '上午', 'total_quota': '8', 'fee': '50',
+        }
+        payload.update(overrides)
+        return payload
+
+    def test_edit_notifies_doctor_and_affected_patients(self):
+        from core.models import Appointment, SysMessage
+        admin = self._client_with('staff_admin_id', 301, 0, '系统管理员')
+        new_day = self.tomorrow + datetime.timedelta(days=1)
+        resp = admin.post('/adminpanel/schedule/101/edit/',
+                          self._edit_payload(work_date=new_day.strftime('%Y-%m-%d'),
+                                             period='下午'))
+        self.assertEqual(resp.status_code, 302)
+
+        # 医生 1 条 + 两位「预约」患者各 1 条；已取消的单不通知
+        self.assertEqual(SysMessage.objects.count(), 3)
+        doctor_msg = SysMessage.objects.get(user_id=201)
+        self.assertEqual(doctor_msg.category, '排班调整')
+        self.assertIn('上午', doctor_msg.title)
+        self.assertIn('下午', doctor_msg.title)  # 标题写清 原时段 → 新时段
+        self.assertIn('→', doctor_msg.title)
+        patient_msgs = SysMessage.objects.filter(role_type=1)
+        self.assertEqual(patient_msgs.count(), 2)
+        for msg in patient_msgs:
+            self.assertIn('已调整为', msg.content)
+            self.assertIn('原预约继续有效', msg.content)
+        self.assertFalse(SysMessage.objects.filter(user_id=101,
+                                                    ref_id=109).exists())
+
+    def test_edit_syncs_affected_appointments(self):
+        """改排班后，仍有效的预约单要跟着换日期/时段，已取消的不动。"""
+        from core.models import Appointment
+        admin = self._client_with('staff_admin_id', 301, 0, '系统管理员')
+        new_day = self.tomorrow + datetime.timedelta(days=1)
+        resp = admin.post('/adminpanel/schedule/101/edit/',
+                          self._edit_payload(work_date=new_day.strftime('%Y-%m-%d'),
+                                             period='下午'))
+        self.assertEqual(resp.status_code, 302)
+
+        for appt in Appointment.objects.filter(slot_id=101, status='预约'):
+            self.assertEqual(appt.visit_date, new_day)
+            self.assertEqual(appt.period, '下午')
+        cancelled = Appointment.objects.get(appointment_id=109)
+        self.assertEqual(cancelled.visit_date, self.tomorrow)
+        self.assertEqual(cancelled.period, '上午')
+
+    def test_quota_only_change_does_not_notify(self):
+        from core.models import SysMessage
+        admin = self._client_with('staff_admin_id', 301, 0, '系统管理员')
+        resp = admin.post('/adminpanel/schedule/101/edit/',
+                          self._edit_payload(total_quota='10'))
+        self.assertEqual(resp.status_code, 302)
+        # 只改号数不打扰医生与患者
+        self.assertEqual(SysMessage.objects.count(), 0)
+
+    def test_doctor_change_notifies_both_doctors(self):
+        from core.models import Doctor, SysUser, SysMessage
+        now = timezone.now()
+        SysUser.objects.create(user_id=202, name='周慧敏', phone='20000202',
+                               password='x', role_type=2, status=1)
+        Doctor.objects.create(doctor_id=202, dept_id=1, title='副主任医师',
+                              skill='心律失常', work_status=1, gender='女',
+                              is_expert=1)
+        admin = self._client_with('staff_admin_id', 301, 0, '系统管理员')
+        resp = admin.post('/adminpanel/schedule/101/edit/',
+                          self._edit_payload(doctor_id='202'))
+        self.assertEqual(resp.status_code, 302)
+
+        old_doctor = SysMessage.objects.get(user_id=201)
+        new_doctor = SysMessage.objects.get(user_id=202)
+        self.assertIn('已移交', old_doctor.title)
+        self.assertIn('新增', new_doctor.title)
+        # 两位患者各 1 条
+        self.assertEqual(SysMessage.objects.filter(role_type=1).count(), 2)
+
+
+class NewBookingNoticeTest(NoticeBase):
+    """管理员新增号源通知医生；患者预约成功通知患者本人与当事医生。"""
+
+    def _new_slot(self, slot_id=102, period='下午'):
+        from core.models import ScheduleSlot
+        return ScheduleSlot.objects.create(
+            slot_id=slot_id, doctor_id=201, dept_id=1, work_date=self.tomorrow,
+            period=period, reg_type='专家', total_quota=8, booked_qty=0,
+            remaining_quota=8, fee=50, status=1, created_at=timezone.now())
+
+    def test_slot_create_notifies_doctor(self):
+        from core.models import SysMessage
+        admin = self._client_with('staff_admin_id', 301, 0, '系统管理员')
+        new_day = self.tomorrow + datetime.timedelta(days=3)
+        resp = admin.post('/adminpanel/schedule/add/', {
+            'dept_id': '1', 'doctor_id': '201',
+            'work_date': new_day.strftime('%Y-%m-%d'),
+            'period': '下午', 'total_quota': '8', 'fee': '50',
+        })
+        self.assertEqual(resp.status_code, 302)
+
+        msg = SysMessage.objects.get(user_id=201)
+        self.assertEqual(msg.category, '排班调整')
+        self.assertIn('新增', msg.title)
+        self.assertIn('下午', msg.title)
+        self.assertIn('心血管内科', msg.content)
+
+    def test_booking_created_notifies_patient_and_doctor(self):
+        from core.models import SysMessage
+        self._new_slot()
+        patient = self._client_with('patient_id', 101, 1, '王芳')
+        resp = patient.post('/accounts/booking/102/submit/')
+        self.assertEqual(resp.status_code, 200)
+
+        # 患者 1 条确认 + 医生 1 条新预约提醒
+        self.assertEqual(SysMessage.objects.count(), 2)
+        mine = SysMessage.objects.get(user_id=101, role_type=1)
+        self.assertEqual(mine.category, '预约通知')
+        self.assertIn('预约成功', mine.title)
+        self.assertIn('下午 14:00–17:30', mine.title)
+        doctor_msg = SysMessage.objects.get(user_id=201, role_type=2)
+        self.assertIn('新预约', doctor_msg.title)
+        self.assertIn('王芳', doctor_msg.content)
+
+
+class PatientSelfServiceNoticeTest(NoticeBase):
+    """患者自助取消 / 改约，通知当事医生。"""
+
+    def test_patient_cancel_notifies_doctor(self):
+        from core.models import Appointment, SysMessage
+        patient = self._client_with('patient_id', 101, 1, '王芳')
+        resp = patient.post('/accounts/appointments/101/cancel/')
+        self.assertEqual(resp.status_code, 302)
+
+        self.assertEqual(Appointment.objects.get(pk=101).status, '已取消')
+        msg = SysMessage.objects.get(user_id=201)
+        self.assertEqual(msg.category, '取消通知')
+        self.assertIn('王芳', msg.content)
+        self.assertIn('已释放回号池', msg.content)
+
+    def test_patient_reschedule_notifies_old_and_new_doctor(self):
+        from core.models import (Appointment, Doctor, ScheduleSlot, SysUser,
+                                 SysMessage)
+        now = timezone.now()
+        SysUser.objects.create(user_id=202, name='周慧敏', phone='20000202',
+                               password='x', role_type=2, status=1)
+        Doctor.objects.create(doctor_id=202, dept_id=1, title='副主任医师',
+                              skill='心律失常', work_status=1, gender='女',
+                              is_expert=1)
+        ScheduleSlot.objects.create(
+            slot_id=202, doctor_id=202, dept_id=1, work_date=self.tomorrow,
+            period='下午', reg_type='专家', total_quota=8, booked_qty=0,
+            remaining_quota=8, fee=50, status=1, created_at=now)
+
+        patient = self._client_with('patient_id', 101, 1, '王芳')
+        resp = patient.post('/accounts/appointments/101/reschedule/',
+                            {'new_slot_id': '202'})
+        self.assertEqual(resp.status_code, 302)
+
+        self.assertEqual(Appointment.objects.get(pk=101).status, '已取消')
+        old_msg = SysMessage.objects.get(user_id=201)
+        new_msg = SysMessage.objects.get(user_id=202)
+        self.assertEqual(old_msg.category, '改约通知')
+        self.assertIn('原号源已释放回号池', old_msg.content)
+        self.assertIn('改约到您的号源', new_msg.title)
+        self.assertIn('王芳', new_msg.content)

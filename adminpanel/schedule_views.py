@@ -1,7 +1,10 @@
 """管理员端：号源（排班）管理模块 —— 成员3。
 
 数据口径（与 docs/sql/create_tables_reg.sql、core/models.py 严格对齐）：
-- 只读写 schedule_slot；本模块不修改 appointment 的任何记录内容；
+- 以 schedule_slot 为主表；仅当排班要素（日期/时段/医生/科室/号别）发生变化时，
+  同步更新该号源下仍有效（预约 / 已取号）的预约单的 visit_date、period、reg_type、
+  doctor_id、dept_id，保证「我的预约」与站内消息里的新时段一致；挂号费与就诊序号
+  属下单时锁定的快照，不随改排班变化；
 - 停诊只把 schedule_slot.status 置 0，不删除号源、不删除预约单（§7.4）；
 - 号别 reg_type 由 doctor.is_expert 带出，表单只读，避免与医生档案双写不一致；
 - 号源科室 dept_id 由医生所属科室带出，不允许另选，避免冗余字段互相矛盾；
@@ -22,13 +25,17 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from core.log_service import write_log
-from core.message_service import notify_slot_resumed, notify_slot_stopped
+from core.message_service import (
+    AFFECTED_STATUS, notify_schedule_changed, notify_slot_added,
+    notify_slot_resumed, notify_slot_stopped,
+)
 from core.models import Appointment, Department, Doctor, ScheduleSlot, SysUser
 
 from .paging import paginate, qs_with
 from .views import _common, _fmt_show, admin_required
 from core.schedule_utils import (
     PERIOD_FILTERS, PERIOD_FORM_GROUPS, PERIOD_CHOICES, is_valid_period,
+    period_label,
 )
 
 PERIODS = ['上午', '下午']
@@ -47,6 +54,41 @@ MAX_QUOTA_PER_SLOT = 200
 # --------------------------------------------------------------------------
 def _today():
     return timezone.localdate()
+
+
+def _slot_snapshot(work_date, period, reg_type, doctor_id, dept_id):
+    """给「改排班」通知用的快照：时段文案 + 医生/科室名称。
+
+    只读 sys_user / department 取名，不写任何表。
+    """
+    doctor_name = (SysUser.objects.filter(user_id=doctor_id)
+                   .values_list('name', flat=True).first() or '医生%s' % doctor_id)
+    dept_name = (Department.objects.filter(dept_id=dept_id)
+                 .values_list('dept_name', flat=True).first() or '未分配科室')
+    return {
+        'when': '%s %s' % (work_date.strftime('%Y-%m-%d'), period_label(period)),
+        'work_date': work_date,
+        'period': period,
+        'reg_type': reg_type or '普通',
+        'doctor_id': int(doctor_id),
+        'doctor_name': doctor_name,
+        'dept_name': dept_name,
+    }
+
+
+def _dept_name(dept_id):
+    """只读 department 取科室名，用于新增排班通知文案。"""
+    return (Department.objects.filter(dept_id=dept_id)
+            .values_list('dept_name', flat=True).first() or '未分配科室')
+
+
+def _slot_changed(old, new):
+    """日期 / 时段 / 医生 / 科室 / 号别 有变化才算“改排班”，只改号数或挂号费不打扰患者。"""
+    return (old['work_date'] != new['work_date']
+            or old['period'] != new['period']
+            or old['doctor_id'] != new['doctor_id']
+            or old['reg_type'] != new['reg_type']
+            or old['dept_name'] != new['dept_name'])
 
 
 def _doctor_options(approved_only=False, include_id=None):
@@ -357,6 +399,8 @@ def schedule_create(request):
                     )
                     write_log(request.admin_profile.admin_id, '管理员', '新增排班',
                               'slot', slot.slot_id)
+                    # 站内消息：提醒当事医生按新排班出诊
+                    notify_slot_added(slot, _dept_name(slot.dept_id))
             except IntegrityError as exc:
                 errors.append('新增失败：与已有号源冲突或违反数据库约束（%s）' % exc)
             else:
@@ -411,6 +455,17 @@ def schedule_edit(request, slot_id):
             if not errors:
                 booked = slot.booked_qty
                 remaining = data['total_quota'] - booked
+                # 改排班前的旧快照 + 新快照：日期/时段/医生/科室有变化才通知
+                old_snap = _slot_snapshot(slot.work_date, slot.period, slot.reg_type,
+                                          slot.doctor_id, slot.dept_id)
+                new_snap = _slot_snapshot(data['work_date'], data['period'],
+                                          data['reg_type'], data['doctor_id'],
+                                          data['dept_id'])
+                changed = _slot_changed(old_snap, new_snap)
+                notify_targets = []
+                if changed:
+                    notify_targets = list(Appointment.objects.filter(
+                        slot_id=slot.slot_id, status__in=AFFECTED_STATUS))
                 try:
                     with transaction.atomic():
                         ScheduleSlot.objects.filter(slot_id=slot.slot_id).update(
@@ -423,8 +478,23 @@ def schedule_edit(request, slot_id):
                             remaining_quota=remaining,
                             fee=data['fee'],
                         )
+                        if changed:
+                            # 同步该号源下仍有效的预约单，避免「我的预约」还显示旧时段
+                            Appointment.objects.filter(
+                                slot_id=slot.slot_id, status__in=AFFECTED_STATUS,
+                            ).update(
+                                visit_date=data['work_date'],
+                                period=data['period'],
+                                reg_type=data['reg_type'],
+                                doctor_id=data['doctor_id'],
+                                dept_id=data['dept_id'],
+                            )
                         write_log(request.admin_profile.admin_id, '管理员', '修改排班',
                                   'slot', slot.slot_id)
+                        if changed:
+                            # 站内消息：当事医生 + 该号源仍在有效占用的患者
+                            notify_schedule_changed(slot, notify_targets,
+                                                    old_snap, new_snap)
                 except IntegrityError as exc:
                     errors.append('保存失败：与已有号源冲突或违反数据库约束（%s）' % exc)
                 else:

@@ -14,6 +14,11 @@
     notify_slot_resumed     恢复出诊：同上
     notify_appointment_cancelled  管理员代取消：通知患者
     notify_appointment_rescheduled 管理员代改约：通知患者
+    notify_schedule_changed       管理员改排班：通知当事医生 + 该号源预约患者
+    notify_slot_added             管理员新增号源：通知当事医生
+    notify_booking_created        患者预约成功：通知患者本人 + 当事医生
+    notify_patient_cancelled      患者自助取消：通知当事医生
+    notify_patient_rescheduled    患者自助改约：通知原时段与新时段的医生
     unread_count / recent / list_for / mark_all_read  页面取数与阅读状态
 """
 
@@ -27,6 +32,8 @@ CATEGORY_STOP = '停诊通知'
 CATEGORY_RESUME = '恢复出诊'
 CATEGORY_CANCEL = '取消通知'
 CATEGORY_CHANGE = '改约通知'
+CATEGORY_ADJUST = '排班调整'
+CATEGORY_BOOK = '预约通知'
 CATEGORY_SYSTEM = '系统通知'
 
 ROLE_ADMIN, ROLE_PATIENT, ROLE_DOCTOR = 0, 1, 2
@@ -136,6 +143,143 @@ def notify_appointment_rescheduled(old_appt, new_appt, dept_name, doctor_name,
            new_appt.order_no, old_appt.order_no, old_when),
         ref_type='appointment', ref_id=new_appt.appointment_id,
     )
+
+
+def notify_schedule_changed(slot, appointments, old, new):
+    """改排班：通知当事医生与仍有效预约的患者，文案统一写成「原时段 → 新时段」。
+
+    old / new 均为 dict，键为 when（2026-12-31 上午 08:00–12:00）、doctor_id、
+    doctor_name、dept_name、reg_type；由调用方在改排班前拍好旧快照、改完后传新值。
+    医生被换人时分别通知原医生（已移交）与新医生（新增排班）。
+    """
+    sent = 0
+    old_when, new_when = old['when'], new['when']
+    old_doctor_id = old.get('doctor_id')
+    new_doctor_id = new.get('doctor_id')
+    counted = len(appointments)
+
+    if old_doctor_id and new_doctor_id and old_doctor_id != new_doctor_id:
+        if push(old_doctor_id, ROLE_DOCTOR, CATEGORY_ADJUST,
+                '排班调整：%s 已移交' % old_when,
+                '您 %s 的%s门诊（%s）已由门诊管理员移交给 %s 医生，'
+                '新安排为 %s · %s（%s）。原时段 %d 位已预约患者已同步调整。'
+                % (old_when, old.get('reg_type') or '普通', old['dept_name'],
+                   new.get('doctor_name') or '其他医生', new_when,
+                   new.get('doctor_name') or '其他医生', new['dept_name'],
+                   counted),
+                ref_type='slot', ref_id=slot.slot_id):
+            sent += 1
+        if push(new_doctor_id, ROLE_DOCTOR, CATEGORY_ADJUST,
+                '排班调整：新增 %s' % new_when,
+                '原 %s · %s 医生（%s）的%s门诊已移交给您，新安排为 %s · %s（%s），'
+                '该时段现有 %d 位患者预约，请按新排班出诊。'
+                % (old_when, old.get('doctor_name') or '其他医生',
+                   old['dept_name'], old.get('reg_type') or '普通',
+                   new_when, new['dept_name'], new.get('reg_type') or '普通',
+                   counted),
+                ref_type='slot', ref_id=slot.slot_id):
+            sent += 1
+    elif new_doctor_id:
+        if push(new_doctor_id, ROLE_DOCTOR, CATEGORY_ADJUST,
+                '排班调整：%s → %s' % (old_when, new_when),
+                '您 %s 的%s门诊（%s）已由门诊管理员调整为 %s · %s（%s）。'
+                '该时段 %d 位已预约患者已同步收到调整通知。'
+                % (old_when, old.get('reg_type') or '普通', old['dept_name'],
+                   new_when, new['dept_name'], new.get('reg_type') or '普通',
+                   counted),
+                ref_type='slot', ref_id=slot.slot_id):
+            sent += 1
+
+    for appt in appointments:
+        push(
+            appt.patient_id, ROLE_PATIENT, CATEGORY_ADJUST,
+            '就诊安排调整：%s → %s' % (old_when, new_when),
+            '您预约的 %s · %s 医生 %s（预约单号 %s，就诊序号 %s）已调整为 '
+            '%s · %s 医生 %s，原预约继续有效，请按新时间到院。'
+            % (old['dept_name'], old.get('doctor_name') or '医生', old_when,
+               appt.order_no, appt.queue_no if appt.queue_no is not None else '--',
+               new['dept_name'], new.get('doctor_name') or '医生', new_when),
+            ref_type='appointment', ref_id=appt.appointment_id,
+        )
+        sent += 1
+    return sent
+
+
+def notify_slot_added(slot, dept_name):
+    """新增号源：提醒当事医生有新排班要出诊（新号源还没有患者，患者侧不通知）。"""
+    when = _slot_time_text(slot.work_date, slot.period)
+    return push(
+        slot.doctor_id, ROLE_DOCTOR, CATEGORY_ADJUST,
+        '排班调整：新增 %s' % when,
+        '门诊管理员为您新增 %s 的%s门诊（%s），放号 %s 个，挂号费 %s 元，'
+        '请按新排班出诊。'
+        % (when, dept_name, slot.reg_type or '普通', slot.total_quota, slot.fee),
+        ref_type='slot', ref_id=slot.slot_id,
+    )
+
+
+def notify_booking_created(appt, dept_name, doctor_name, patient_name):
+    """预约成功：患者收到确认与到院提示，当事医生收到新预约提醒。"""
+    when = _slot_time_text(appt.visit_date, appt.period)
+    queue_no = appt.queue_no if appt.queue_no is not None else '--'
+    sent = 0
+    if push(appt.patient_id, ROLE_PATIENT, CATEGORY_BOOK,
+            '预约成功：%s' % when,
+            '您已成功预约 %s · %s 医生 %s 的号源（预约单号 %s，就诊序号 %s，'
+            '挂号费 %s 元），请携带身份证按预约时段到院。'
+            '如需取消或改约，请在就诊日前到「我的预约」操作。'
+            % (dept_name, doctor_name, when, appt.order_no, queue_no, appt.fee),
+            ref_type='appointment', ref_id=appt.appointment_id):
+        sent += 1
+    if push(appt.doctor_id, ROLE_DOCTOR, CATEGORY_BOOK,
+            '新预约：%s' % when,
+            '患者 %s 已预约您 %s 的%s门诊（预约单号 %s，就诊序号 %s）。'
+            % (patient_name, when, dept_name, appt.order_no, queue_no),
+            ref_type='appointment', ref_id=appt.appointment_id):
+        sent += 1
+    return sent
+
+
+def notify_patient_cancelled(appt, dept_name, doctor_name, patient_name):
+    """患者自助取消：通知当事医生号源已释放（医生端由此知道有人退号）。"""
+    when = _slot_time_text(appt.visit_date, appt.period)
+    return push(
+        appt.doctor_id, ROLE_DOCTOR, CATEGORY_CANCEL,
+        '患者取消预约：%s' % when,
+        '患者 %s 已取消 %s 的预约（预约单号 %s，就诊序号 %s），'
+        '该号源已释放回号池。' % (patient_name, when, appt.order_no,
+                                appt.queue_no if appt.queue_no is not None else '--'),
+        ref_type='appointment', ref_id=appt.appointment_id,
+    )
+
+
+def notify_patient_rescheduled(old_appt, new_appt, patient_name,
+                               old_dept_name, old_doctor_name,
+                               new_dept_name, new_doctor_name):
+    """患者自助改约：原时段的医生收到「号已释放」，新时段的医生收到「新增预约」。"""
+    old_when = _slot_time_text(old_appt.visit_date, old_appt.period)
+    new_when = _slot_time_text(new_appt.visit_date, new_appt.period)
+    sent = 0
+    if push(old_appt.doctor_id, ROLE_DOCTOR, CATEGORY_CHANGE,
+            '患者改约：原 %s 已释放' % old_when,
+            '患者 %s 已把 %s 的预约（原预约单号 %s，就诊序号 %s）改到 %s · %s 医生 %s，'
+            '原号源已释放回号池。'
+            % (patient_name, old_when, old_appt.order_no,
+               old_appt.queue_no if old_appt.queue_no is not None else '--',
+               new_dept_name, new_doctor_name, new_when),
+            ref_type='appointment', ref_id=old_appt.appointment_id):
+        sent += 1
+    if new_appt.doctor_id != old_appt.doctor_id:
+        if push(new_appt.doctor_id, ROLE_DOCTOR, CATEGORY_CHANGE,
+                '患者改约到您的号源：%s' % new_when,
+                '患者 %s 已改约到您 %s 的号源（新预约单号 %s，就诊序号 %s），'
+                '原预约 %s · %s 医生 %s 已释放。'
+                % (patient_name, new_when, new_appt.order_no,
+                   new_appt.queue_no if new_appt.queue_no is not None else '--',
+                   old_dept_name, old_doctor_name, old_when),
+                ref_type='appointment', ref_id=new_appt.appointment_id):
+            sent += 1
+    return sent
 
 
 # --------------------------------------------------------------------------
