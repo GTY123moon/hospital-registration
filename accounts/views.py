@@ -617,10 +617,10 @@ def _today_open_slots():
 
 
 def _today_slot_counts():
-    """按科室统计今天可挂号源数量，供科室列表 / AI 推荐展示。"""
+    """按科室统计今天仍可预约的剩余号源总数，供科室列表 / AI 推荐展示。"""
     counts = {}
     for slot in _today_open_slots():
-        counts[slot.dept_id] = counts.get(slot.dept_id, 0) + 1
+        counts[slot.dept_id] = counts.get(slot.dept_id, 0) + slot.remaining_quota
     return counts
 
 

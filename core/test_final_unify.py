@@ -211,7 +211,7 @@ class FinalUnifyDbTests(TransactionTestCase):
             change_own_password(
                 user, 'newDemo456', 'short1', 'short1')
 
-    def test_overlapping_period_conflict_and_cancelled_excluded(self):
+    def test_overlapping_period_conflict_and_terminal_status_excluded(self):
         self._create_patient()
         slot1 = self._create_slot(101, '09:00-09:30')
         slot2 = self._create_slot(102, '09:15-09:45')
@@ -228,6 +228,11 @@ class FinalUnifyDbTests(TransactionTestCase):
         appt1.status = '已取消'
         appt1.save(update_fields=['status'])
         Appointment.objects.filter(appointment_id=1002).update(status='已取消')
+        assert_no_time_conflict(101, self.today, '09:20-09:50')
+
+        # 已就诊、爽约属于终态，也不能继续阻止患者重新挂号。
+        Appointment.objects.filter(appointment_id=1001).update(status='已就诊')
+        Appointment.objects.filter(appointment_id=1002).update(status='爽约')
         assert_no_time_conflict(101, self.today, '09:20-09:50')
 
     @patch('core.checkin_service.is_visit_ended', return_value=False)

@@ -21,16 +21,22 @@ class BookingError(Exception):
     pass
 
 
+# 仍占用患者就诊时间的预约状态；已就诊、已取消、爽约均为终态，
+# 不再阻止患者后续重新挂号（号源占用/历史统计口径另行维护）。
+ACTIVE_BOOKING_STATUSES = ('预约', '已取号')
+
+
 def find_time_conflict(patient_id, visit_date, period,
                        exclude_appointment_id=None, exclude_slot_id=None):
-    """查找同一患者同一天时间重叠的有效预约（跨科室/医生/号别）。
+    """查找同一患者同一天时间重叠的未结束预约（跨科室/医生/号别）。
 
-    已取消预约不参与冲突；返回冲突预约，没有则 None。
+    已取消、已就诊、爽约等终态预约不参与冲突；返回冲突预约，没有则 None。
     """
     candidates = Appointment.objects.filter(
         patient_id=patient_id,
         visit_date=visit_date,
-    ).exclude(status='已取消')
+        status__in=ACTIVE_BOOKING_STATUSES,
+    )
     if exclude_appointment_id:
         candidates = candidates.exclude(appointment_id=exclude_appointment_id)
     for appt in candidates:
@@ -136,12 +142,11 @@ def create_appointment(patient_id, slot_id, allow_today=False, admin_mode=False)
     if slot.doctor.dept_id != slot.dept_id:
         raise BookingError('医生与排班科室不一致')
 
-    # 4. 防止重复预约（已取消的历史记录不占用号源，可重新预约同一号源）
+    # 4. 防止重复预约（仅预约/已取号占用当前号源，终态历史单不阻止重新挂号）
     if Appointment.objects.select_for_update().filter(
         patient_id=patient_id,
-        slot_id=slot_id
-    ).exclude(
-        status='已取消'
+        slot_id=slot_id,
+        status__in=ACTIVE_BOOKING_STATUSES,
     ).exists():
         raise BookingError('您已有该时段的预约记录')
 
