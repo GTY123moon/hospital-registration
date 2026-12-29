@@ -187,6 +187,40 @@ class AccountEditDbTests(TransactionTestCase):
         self.assertContains(
             resp, '<option value="1" selected>', html=False)
 
+    def test_doctor_account_list_renders_pager(self):
+        from core.models import Doctor, SysUser
+
+        for idx in range(20):
+            doctor_id = 202 + idx
+            SysUser.objects.create(
+                user_id=doctor_id,
+                name='医生%02d' % doctor_id,
+                phone='2000%04d' % doctor_id,
+                password='x',
+                role_type=2,
+                status=1,
+            )
+            Doctor.objects.create(
+                doctor_id=doctor_id,
+                dept_id=1,
+                title='主治医师',
+                skill='',
+                work_status=1,
+                gender='女',
+                is_expert=0,
+            )
+
+        resp = self.client.get(reverse('adminpanel:account_list'), {'role': 2})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.context['total'], 21)
+        self.assertEqual(len(resp.context['page_obj'].object_list), 20)
+        self.assertEqual(
+            [size for size, _, _ in resp.context['page_obj'].size_links],
+            [20, 30, 50],
+        )
+        self.assertContains(resp, '共 21 条，第 1 / 2 页')
+        self.assertContains(resp, 'page=2')
+
     def test_expert_select_save_toggles_boolean_field(self):
         from core.models import Doctor
         r1 = self._doctor_post(0)

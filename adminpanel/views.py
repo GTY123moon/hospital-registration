@@ -120,9 +120,9 @@ def _department_options():
     return list(Department.objects.all().order_by('dept_id'))
 
 
-def _paginate(request, queryset, size=20):
+def _paginate(request, queryset, size=20, **kwargs):
     """按 ?page= 分页，复用 adminpanel.paging 的页码窗口与「保留筛选条件」查询串。"""
-    return paginate(request, queryset, page_size=size)
+    return paginate(request, queryset, page_size=size, **kwargs)
 
 
 # --------------------------------------------------------------------------
@@ -379,7 +379,7 @@ def account_list(request):
         )
 
     total = users.count()
-    page = _paginate(request, users, 20)
+    page = _paginate(request, users, 20, size_choices=(20, 30, 50))
     rows = _account_rows(list(page.object_list))
     for u in rows:
         u.is_self = (u.user_id == request.admin_profile.admin_id)
@@ -391,6 +391,7 @@ def account_list(request):
     ctx = _common(request, 'accounts')
     ctx.update({
         'rows': rows,
+        'page_obj': page,
         'page': page,
         'total': total,
         'role': role,

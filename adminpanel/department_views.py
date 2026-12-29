@@ -80,6 +80,7 @@ def department_list(request):
 
     ctx = _common(request, 'department')
     ctx.update({
+        'page_obj': page,
         'page': page,
         'rows': page.object_list,
         'total': queryset.count(),
