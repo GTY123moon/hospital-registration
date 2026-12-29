@@ -26,12 +26,7 @@
     <div class="au-panel">
         <form class="au-toolbar" method="get" action="">
             <input type="hidden" name="tab" value="{{ tab }}">
-            <label class="au-field"><span>开始</span>
-                <input type="date" name="date_from" value="{{ date_from_iso }}">
-            </label>
-            <label class="au-field"><span>结束</span>
-                <input type="date" name="date_to" value="{{ date_to_iso }}">
-            </label>
+            {% include 'adminpanel/_date_range_cn.html' with from_name='date_from' to_name='date_to' from_value=date_from_iso to_value=date_to_iso %}
             <button class="au-btn au-btn-primary au-btn-sm" type="submit">查询</button>
             <a class="au-btn au-btn-ghost au-btn-sm" href="{% url 'adminpanel:workload' %}?tab={{ tab }}">重置</a>
             <span class="au-spacer"></span>
