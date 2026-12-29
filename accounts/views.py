@@ -771,10 +771,37 @@ def booking_view(request, slot_id):
     if not slot:
         return redirect('accounts:departments')
 
+    # 同一医生、同一科室当前仍可约的其他时段，供确认页直接切换；
+    # 过滤口径与号源/推荐一致：启用、有余号、就诊日期晚于今天。
+    today = timezone.localdate()
+    option_qs = (
+        ScheduleSlot.objects.filter(
+            doctor_id=slot.doctor_id,
+            dept_id=slot.dept_id,
+            status=1,
+            remaining_quota__gt=0,
+            work_date__gt=today,
+        )
+        .order_by('work_date', 'period', 'slot_id')
+    )
+    # 患者已用未取消预约占用的其他号源不再列为可切换项，避免重复下单被服务层拒绝；
+    # 当前 slot 始终保留用于回显（重复提交仍由下单服务统一校验）。
+    occupied_other_ids = set(
+        Appointment.objects.filter(patient_id=patient.patient_id)
+        .exclude(status='已取消')
+        .exclude(slot_id=slot.slot_id)
+        .values_list('slot_id', flat=True)
+    )
+    slot_options = [
+        opt for opt in option_qs
+        if opt.slot_id == slot.slot_id or opt.slot_id not in occupied_other_ids
+    ]
+
     return render(request, 'accounts/booking.html', {
         'patient': patient,
         'patient_name': _user_name(patient.patient_id),
         'slot': slot,
+        'slot_options': slot_options,
         'doctor_name': _user_name(slot.doctor_id),
     })
 
