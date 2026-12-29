@@ -1,8 +1,8 @@
 {% extends 'accounts/base.html' %}
 
-{% block title %}选择挂号方式 · 门诊预约挂号系统{% endblock %}
+{% block title %}{% if today_mode %}当日挂号 · 选择挂号方式{% else %}选择挂号方式 · 门诊预约挂号系统{% endif %}{% endblock %}
 {% block menu_booking_active %}active{% endblock %}
-{% block crumb %}预约挂号{% endblock %}
+{% block crumb %}{% if today_mode %}当日挂号{% else %}预约挂号{% endif %}{% endblock %}
 {% block tab %}挂号方式{% endblock %}
 
 {% block main %}
@@ -66,12 +66,18 @@
 
 <div class="choice-wrap">
     <div class="choice-head">
-        <h2>请选择挂号方式</h2>
-        <span class="sub">已知科室可直接自主挂号；不确定挂哪个科时，可让 AI 根据症状辅助推荐。</span>
+        <h2>{% if today_mode %}请选择当日挂号方式{% else %}请选择挂号方式{% endif %}</h2>
+        <span class="sub">
+            {% if today_mode %}
+            今天（{{ today|date:"Y-m-d" }}）仍有号源、时段没结束的医生才能挂；已知科室可直接进入，不确定可让 AI 推荐。
+            {% else %}
+            已知科室可直接自主挂号；不确定挂哪个科时，可让 AI 根据症状辅助推荐。
+            {% endif %}
+        </span>
     </div>
 
     <div class="choice-list">
-        <a class="choice-card" href="{% url 'accounts:departments' %}">
+        <a class="choice-card" href="{% url 'accounts:departments' %}{% if today_mode %}?mode=today{% endif %}">
             <span class="choice-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                      stroke-linecap="round" stroke-linejoin="round">
@@ -79,23 +85,27 @@
                 </svg>
             </span>
             <span class="choice-body">
-                <p class="choice-title">自主预约挂号</p>
-                <p class="choice-desc">我知道需要就诊的科室，自行选择科室、医生与就诊时段。</p>
+                <p class="choice-title">{% if today_mode %}自主当日挂号{% else %}自主预约挂号{% endif %}</p>
+                <p class="choice-desc">
+                    {% if today_mode %}我知道需要就诊的科室，直接选科室与医生今天剩余时段。{% else %}我知道需要就诊的科室，自行选择科室、医生与就诊时段。{% endif %}
+                </p>
             </span>
             <span class="choice-arrow">›</span>
         </a>
 
-        <a class="choice-card choice-card--ai" href="{% url 'accounts:ai_recommend' %}">
+        <a class="choice-card choice-card--ai" href="{% url 'accounts:ai_recommend' %}{% if today_mode %}?mode=today{% endif %}">
             <span class="choice-icon choice-icon--ai" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                      stroke-linecap="round" stroke-linejoin="round">
                     <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/>
-                    <path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z"/>
+                    <path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2.8z"/>
                 </svg>
             </span>
             <span class="choice-body">
-                <p class="choice-title">AI 智能预约挂号</p>
-                <p class="choice-desc">根据症状描述辅助推荐科室、医生与可约时段，再确认挂号。</p>
+                <p class="choice-title">{% if today_mode %}AI 当日挂号{% else %}AI 智能预约挂号{% endif %}</p>
+                <p class="choice-desc">
+                    {% if today_mode %}描述症状，让 AI 推荐今天还有号的科室与医生时段。{% else %}根据症状描述辅助推荐科室、医生与可约时段，再确认挂号。{% endif %}
+                </p>
             </span>
             <span class="choice-arrow">›</span>
         </a>

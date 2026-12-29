@@ -1,8 +1,8 @@
 {% extends 'accounts/base.html' %}
 
-{% block title %}AI 医生时段推荐 · 门诊预约挂号系统{% endblock %}
+{% block title %}{% if today_mode %}AI 当日挂号推荐 · 医生时段{% else %}AI 医生时段推荐 · 门诊预约挂号系统{% endif %}{% endblock %}
 {% block menu_booking_active %}active{% endblock %}
-{% block crumb %}AI 智能导诊 / 医生时段推荐{% endblock %}
+{% block crumb %}{% if today_mode %}当日挂号 / AI 医生时段推荐{% else %}AI 智能导诊 / 医生时段推荐{% endif %}{% endblock %}
 {% block tab %}智能推荐{% endblock %}
 
 {% block main %}
@@ -234,8 +234,14 @@
 </style>
 
 <div class="ai-card">
-    <h2>AI 医生与时段推荐</h2>
-    <p style="color:#64748b;line-height:1.7;">在推荐科室范围内，结合医生擅长方向、号源充裕度与历史履约情况，辅助选择可预约的医生和就诊时段。</p>
+    <h2>{% if today_mode %}AI 当日挂号 · 医生与时段推荐{% else %}AI 医生与时段推荐{% endif %}</h2>
+    <p style="color:#64748b;line-height:1.7;">
+        {% if today_mode %}
+        只在今天（{{ today|date:"Y-m-d" }}）还开着的时段里推荐，结合医生擅长方向、剩余号源与历史履约情况给出建议。
+        {% else %}
+        在推荐科室范围内，结合医生擅长方向、号源充裕度与历史履约情况，辅助选择可预约的医生和就诊时段。
+        {% endif %}
+    </p>
 
     {% if result and result.risk.level == '高危' %}
     <div class="risk-banner">
@@ -259,7 +265,7 @@
 
     <details class="ai-refine" {% if not result %}open{% endif %}>
         {% if result %}<summary>症状或科室不对？重新描述 / 调整范围</summary>{% endif %}
-        <form method="post">
+        <form method="post" action="{% url 'accounts:ai_doctor_recommend' %}{% if today_mode %}?mode=today{% endif %}">
             {% csrf_token %}
             <textarea class="ai-input" name="symptom"
                       placeholder="请描述你的主要症状，如：最近经常反酸、饭后腹胀。">{{ symptom }}</textarea>
@@ -325,7 +331,7 @@
             <div class="other-slots">
                 <span class="os-label">该医生其他可约时段：</span>
                 {% for s in item.other_slots %}
-                <a class="os-chip" href="{% url 'accounts:booking' s.slot_id %}">
+                <a class="os-chip" href="{% url 'accounts:booking' s.slot_id %}{% if today_mode %}?today=1{% endif %}">
                     {{ s.work_date|date:"m-d" }} {{ s.period|period_label }} · 余{{ s.remaining_quota }}号 · ¥{{ s.fee }}
                 </a>
                 {% endfor %}
@@ -338,7 +344,7 @@
             <div class="result-meta">推荐理由：{{ item.reason }}</div>
 
             <div class="result-actions">
-                <a class="book-btn" href="{% url 'accounts:booking' item.slot_id %}">预约挂号</a>
+                <a class="book-btn" href="{% url 'accounts:booking' item.slot_id %}{% if today_mode %}?today=1{% endif %}">{% if today_mode %}当日挂号{% else %}预约挂号{% endif %}</a>
             </div>
         </div>
         {% endfor %}

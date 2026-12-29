@@ -174,7 +174,7 @@ def _attendance_score(done: int, noshow: int) -> dict:
 def recommend_doctors(text: str, patient_id=None, dept_id=None,
                       slots=None, attendance=None, occupied_slot_ids=None,
                       active_doctor_ids=None, active_dept_ids=None,
-                      top_n: int = 3) -> dict:
+                      top_n: int = 3, allow_today: bool = False) -> dict:
     """返回 Top-N 医生—时段推荐结果。
 
     :param text: 患者主诉症状描述
@@ -186,6 +186,7 @@ def recommend_doctors(text: str, patient_id=None, dept_id=None,
     :param active_doctor_ids: 可注入有效医生账号 ID 集合（测试用），默认查库
     :param active_dept_ids: 可注入有效科室 ID 集合（测试用），默认查库
     :param top_n: 最多返回条数
+    :param allow_today: 仅供患者端“当日挂号”使用，True 时把当天号源也纳入候选
     """
     text = (text or '').strip()
 
@@ -232,7 +233,7 @@ def recommend_doctors(text: str, patient_id=None, dept_id=None,
     for slot in slots:
         if slot.slot_id in occupied:
             continue
-        if slot.work_date <= today:
+        if slot.work_date < today or (slot.work_date == today and not allow_today):
             continue
         if slot.status != 1:
             continue

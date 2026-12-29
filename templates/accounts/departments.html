@@ -1,9 +1,9 @@
 {% extends 'accounts/base.html' %}
 {% load static %}
 
-{% block title %}选择科室 · 门诊预约挂号系统{% endblock %}
+{% block title %}{% if today_mode %}当日挂号 · 选择科室{% else %}选择科室 · 门诊预约挂号系统{% endif %}{% endblock %}
 {% block menu_booking_active %}active{% endblock %}
-{% block crumb %}预约挂号 / 选择科室{% endblock %}
+{% block crumb %}{% if today_mode %}当日挂号 / 选择科室{% else %}预约挂号 / 选择科室{% endif %}{% endblock %}
 {% block tab %}选择科室{% endblock %}
 
 {% block main %}
@@ -12,10 +12,18 @@
 <div class="reg-page">
   <div class="reg-head" style="margin-bottom:14px;">
     <div>
-      <h2>选择就诊科室</h2>
-      <p>已知所需科室可直接进入号源选择；不确定时可返回使用 AI 智能推荐。</p>
+      <h2>{% if today_mode %}选择当日就诊科室{% else %}选择就诊科室{% endif %}</h2>
+      <p>
+        {% if today_mode %}
+        今天（{{ today|date:"Y-m-d" }}）仍有号源的科室会标出剩余号源数，时段结束后不再开放。
+        {% else %}
+        已知所需科室可直接进入号源选择；不确定时可返回使用 AI 智能推荐。
+        {% endif %}
+      </p>
     </div>
-    <div class="reg-head-meta">共 <b>{{ departments|length }}</b> 个开放科室</div>
+    <div class="reg-head-meta">
+      {% if today_mode %}今日可约 <b>{{ today_total }}</b> 个号源{% else %}共 <b>{{ departments|length }}</b> 个开放科室{% endif %}
+    </div>
   </div>
 
   <div class="reg-toolbar">
@@ -27,7 +35,7 @@
     <a class="reg-dept-row dept-row"
        data-name="{{ dept.dept_name }}"
        data-desc="{{ dept.description|default:'' }}"
-       href="{% url 'accounts:schedules' dept.dept_id %}">
+       href="{% url 'accounts:schedules' dept.dept_id %}{% if today_mode %}?mode=today{% endif %}">
       <div class="rdr-main">
         <h3>{{ dept.dept_name }}</h3>
         <p>{{ dept.description|default:"门诊科室，点击查看医生与可约号源。" }}</p>
@@ -37,9 +45,16 @@
         {% for name in dept.clinic_names %}<span class="reg-dept-clinic">{{ name }}</span>{% endfor %}
       </div>
       {% endif %}
+      {% if today_mode %}
+      <span class="rdr-go">
+        {% if dept.today_count %}今日余号 {{ dept.today_count }} 个{% else %}今日无号{% endif %}
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+      </span>
+      {% else %}
       <span class="rdr-go">查看号源
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
       </span>
+      {% endif %}
     </a>
     {% empty %}
     <div class="reg-empty">

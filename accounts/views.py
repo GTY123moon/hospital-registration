@@ -5,7 +5,7 @@
 """
 
 import json
-from datetime import datetime
+from datetime import datetime, time
 
 from django.db import transaction
 from django.db.models import F
@@ -503,20 +503,66 @@ def profile_view(request):
 # ---------------------------------------------------------------------------
 
 def booking_entry_view(request):
-    """挂号方式选择：自主选科室挂号，或走 AI 智能导诊推荐科室/医生。"""
+    """挂号方式选择：自主选科室挂号，或走 AI 智能导诊推荐科室/医生。
+
+    ?mode=today 表示从“当日挂号”入口进入：流程与预约挂号完全一致，
+    只是后续号源只取今天、时段未结束的那些。
+    """
     patient = _current_patient(request)
     if not patient:
         return redirect('accounts:login')
 
-    return render(request, 'accounts/booking_entry.html')
+    today_mode = request.GET.get('mode') == 'today'
+    return render(request, 'accounts/booking_entry.html', {
+        'today_mode': today_mode,
+        'today': timezone.localdate(),
+    })
+
+
+# 当日挂号可接受的时段截止时间：过了截止时间不再开放当天该时段
+PERIOD_END_TIME = {'上午': time(12, 0), '下午': time(17, 30)}
+
+
+def _today_open_slots():
+    """今天仍可挂的号源查询集：未停诊、有余号、且时段未结束。"""
+    today = timezone.localdate()
+    now_time = timezone.localtime().time()
+    active_doctors = list(SysUser.objects.filter(
+        role_type=2,
+        status=1
+    ).values_list('user_id', flat=True))
+    qs = ScheduleSlot.objects.filter(
+        work_date=today,
+        status=1,
+        remaining_quota__gt=0,
+        doctor_id__in=active_doctors
+    )
+    slots = list(qs.select_related('doctor', 'dept'))
+    return [
+        s for s in slots
+        if not (PERIOD_END_TIME.get(s.period) and now_time >= PERIOD_END_TIME[s.period])
+        and s.doctor.dept_id == s.dept_id
+    ]
+
+
+def _today_slot_counts():
+    """按科室统计今天可挂号源数量，供科室列表 / AI 推荐展示。"""
+    counts = {}
+    for slot in _today_open_slots():
+        counts[slot.dept_id] = counts.get(slot.dept_id, 0) + 1
+    return counts
 
 
 def departments_view(request):
-    """查询正常开放的门诊科室，并附带每个科室的门诊方向标签。"""
+    """查询正常开放的门诊科室，并附带每个科室的门诊方向标签。
+
+    ?mode=today 为当日挂号：科室上额外标出今天可挂号源数量。
+    """
     patient = _current_patient(request)
     if not patient:
         return redirect('accounts:login')
 
+    today_mode = request.GET.get('mode') == 'today'
     departments = list(Department.objects.filter(
         status=1
     ).order_by('dept_id'))
@@ -530,13 +576,18 @@ def departments_view(request):
             row['skill'] or ''
         )
 
+    today_counts = _today_slot_counts() if today_mode else {}
     for dept in departments:
         dept.clinic_names = direction_names_for_skills(
             dept.dept_name, skills_by_dept.get(dept.dept_id, [])
         )
+        dept.today_count = today_counts.get(dept.dept_id, 0) if today_mode else None
 
     return render(request, 'accounts/departments.html', {
         'departments': departments,
+        'today_mode': today_mode,
+        'today': timezone.localdate(),
+        'today_total': sum(today_counts.values()) if today_mode else 0,
     })
 
 
@@ -583,15 +634,30 @@ def schedules_view(request, dept_id):
 
     weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
     today = timezone.localdate()
+    today_mode = request.GET.get('mode') == 'today'
 
-    slots = list(ScheduleSlot.objects.filter(
-        dept_id=dept_id,
-        doctor__dept_id=dept_id,
-        doctor_id__in=active_doctors,
-        work_date__gt=today
-    ).select_related(
-        'doctor', 'dept'
-    ).order_by('work_date', 'slot_id'))
+    if today_mode:
+        # 当日挂号：只看今天，且只保留时段尚未结束的排班
+        now_time = timezone.localtime().time()
+        slots = [
+            s for s in ScheduleSlot.objects.filter(
+                dept_id=dept_id,
+                doctor__dept_id=dept_id,
+                doctor_id__in=active_doctors,
+                work_date=today
+            ).select_related('doctor', 'dept').order_by('period', 'slot_id')
+            if not (PERIOD_END_TIME.get(s.period)
+                    and now_time >= PERIOD_END_TIME[s.period])
+        ]
+    else:
+        slots = list(ScheduleSlot.objects.filter(
+            dept_id=dept_id,
+            doctor__dept_id=dept_id,
+            doctor_id__in=active_doctors,
+            work_date__gt=today
+        ).select_related(
+            'doctor', 'dept'
+        ).order_by('work_date', 'slot_id'))
 
     def period_order(period):
         return {'上午': 0, '下午': 1}.get(period, 2)
@@ -612,7 +678,10 @@ def schedules_view(request, dept_id):
     })
 
     raw_date = request.GET.get('date', '').strip()
-    if raw_date == 'all':
+    if today_mode:
+        mode = 'day'
+        selected_date = today
+    elif raw_date == 'all':
         mode = 'all'
         selected_date = None
     else:
@@ -645,6 +714,9 @@ def schedules_view(request, dept_id):
             'md': d.strftime('%m-%d'),
             'active': mode == 'day' and selected_date == d,
         })
+    if today_mode:
+        # 当日挂号只有今天一个日期，不需要日期横条
+        date_tabs = []
 
     group_map = {}
     for slot in slots:
@@ -766,6 +838,8 @@ def schedules_view(request, dept_id):
             {'name': c['name'], 'count': c['count']} for c in clinic_dirs
         ],
         'active_clinic': active_clinic,
+        'today_mode': today_mode,
+        'mode_qs': '&mode=today' if today_mode else '',
     })
 
 
@@ -779,26 +853,42 @@ def booking_view(request, slot_id):
     if not patient:
         return redirect('accounts:login')
 
+    # 当日挂号：?today=1 时放行当天号源，其余口径不变
+    today_mode = request.GET.get('today') == '1'
+    today = timezone.localdate()
+    date_filter = {'work_date__gte': today} if today_mode else {'work_date__gt': today}
+
     slot = ScheduleSlot.objects.filter(
         slot_id=slot_id,
         status=1,
         remaining_quota__gt=0,
-        work_date__gt=timezone.localdate()
+        **date_filter
     ).select_related('doctor', 'dept').first()
 
     if not slot:
+        if today_mode:
+            return redirect('accounts:booking_entry' + '?mode=today')
         return redirect('accounts:departments')
 
+    if today_mode and slot.work_date == today:
+        # 当日挂号：时段已结束的号不再给出确认页
+        now_time = timezone.localtime().time()
+        end_time = PERIOD_END_TIME.get(slot.period)
+        if end_time and now_time >= end_time:
+            return redirect('%s?mode=today' % reverse(
+                'accounts:schedules', args=[slot.dept_id]
+            ))
+
     # 同一医生、同一科室当前仍可约的其他时段，供确认页直接切换；
-    # 过滤口径与号源/推荐一致：启用、有余号、就诊日期晚于今天。
-    today = timezone.localdate()
+    # 过滤口径与号源/推荐一致：启用、有余号、就诊日期符合所选挂号方式；
+    # 当日挂号只在今天内切换时段，不能跨到后续日期。
     option_qs = (
         ScheduleSlot.objects.filter(
             doctor_id=slot.doctor_id,
             dept_id=slot.dept_id,
             status=1,
             remaining_quota__gt=0,
-            work_date__gt=today,
+            **({'work_date': today} if today_mode else date_filter)
         )
         .order_by('work_date', 'period', 'slot_id')
     )
@@ -814,6 +904,15 @@ def booking_view(request, slot_id):
         opt for opt in option_qs
         if opt.slot_id == slot.slot_id or opt.slot_id not in occupied_other_ids
     ]
+    if today_mode:
+        # 当日挂号：时段已结束的其他切换项不再列出
+        now_time = timezone.localtime().time()
+        slot_options = [
+            opt for opt in slot_options
+            if opt.slot_id == slot.slot_id
+            or not (PERIOD_END_TIME.get(opt.period)
+                    and now_time >= PERIOD_END_TIME[opt.period])
+        ]
 
     return render(request, 'accounts/booking.html', {
         'patient': patient,
@@ -821,6 +920,7 @@ def booking_view(request, slot_id):
         'slot': slot,
         'slot_options': slot_options,
         'doctor_name': _user_name(slot.doctor_id),
+        'today_mode': today_mode,
     })
 
 
@@ -834,7 +934,8 @@ def booking_submit_view(request, slot_id):
     try:
         appointment = create_appointment(
             patient_id=patient.patient_id,
-            slot_id=slot_id
+            slot_id=slot_id,
+            allow_today=request.GET.get('today') == '1'
         )
     except BookingError as exc:
         return render(
@@ -1042,21 +1143,34 @@ def reschedule_view(request, appointment_id):
 # ---------------------------------------------------------------------------
 
 def ai_recommend_view(request):
-    """患者输入症状描述，返回 Top-N 科室推荐；仅作挂号辅助。"""
+    """患者输入症状描述，返回 Top-N 科室推荐；仅作挂号辅助。
+
+    ?mode=today 为当日挂号：推荐结果额外标出各科室今天可挂的号源数量。
+    """
     patient = _current_patient(request)
     if not patient:
         return redirect('accounts:login')
 
+    today_mode = request.GET.get('mode') == 'today'
     result = None
     symptom = ''
     if request.method == 'POST':
         symptom = request.POST.get('symptom', '').strip()
         result = recommend(symptom)
+        if result and today_mode:
+            counts = _today_slot_counts()
+            for item in result.get('results') or []:
+                item['today_count'] = counts.get(item['dept_id'], 0)
 
     return render(
         request,
         'accounts/ai_recommend.html',
-        {'result': result, 'symptom': symptom}
+        {
+            'result': result,
+            'symptom': symptom,
+            'today_mode': today_mode,
+            'today': timezone.localdate(),
+        }
     )
 
 
@@ -1077,15 +1191,20 @@ def ai_doctor_recommend_view(request):
     result = None
     symptom = ''
     dept_id = None
+    today_mode = request.GET.get('mode') == 'today'
 
     if request.method == 'POST':
         symptom = request.POST.get('symptom', '').strip()
         dept_raw = request.POST.get('dept_id', '').strip()
         dept_id = int(dept_raw) if dept_raw.isdigit() else None
+        extra = {}
+        if today_mode:
+            extra = {'slots': _today_open_slots(), 'allow_today': True}
         result = recommend_doctors(
             symptom,
             patient_id=patient.patient_id,
             dept_id=dept_id,
+            **extra
         )
     else:
         # 从科室推荐页跳转时可带科室 ID（GET 查询参数仅传科室，不传主诉）
@@ -1095,7 +1214,8 @@ def ai_doctor_recommend_view(request):
     return render(
         request,
         'accounts/ai_doctor_recommend.html',
-        {'result': result, 'symptom': symptom, 'dept_id': dept_id}
+        {'result': result, 'symptom': symptom, 'dept_id': dept_id,
+         'today_mode': today_mode, 'today': timezone.localdate()}
     )
 
 

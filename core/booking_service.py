@@ -21,11 +21,14 @@ class BookingError(Exception):
 
 
 @transaction.atomic
-def create_appointment(patient_id, slot_id):
+def create_appointment(patient_id, slot_id, allow_today=False):
     """创建预约单，并同步扣减号源。
 
     整个过程在数据库事务内：生成预约单、扣减号源、写日志任一环节失败，
     事务整体回滚，避免出现预约失败却已扣除号源的情况。
+
+    allow_today 仅供患者端“当日挂号”使用：默认 False 时保持原有口径
+    （只能预约就诊日期晚于今天的号源），传 True 时额外放行当天号源。
     """
 
     # 1. 校验患者身份
@@ -54,7 +57,9 @@ def create_appointment(patient_id, slot_id):
     if slot.status != 1:
         raise BookingError('该排班已停诊')
 
-    if slot.work_date <= timezone.localdate():
+    if slot.work_date <= timezone.localdate() and not (
+        allow_today and slot.work_date == timezone.localdate()
+    ):
         raise BookingError('该号源不在可预约日期范围内')
 
     if slot.remaining_quota <= 0:

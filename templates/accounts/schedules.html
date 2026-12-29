@@ -1,10 +1,10 @@
 {% extends 'accounts/base.html' %}
 {% load static %}
 
-{% block title %}医生号源查询{% endblock %}
+{% block title %}{% if today_mode %}当日挂号 · 医生号源{% else %}医生号源查询{% endif %}{% endblock %}
 {% block menu_booking_active %}active{% endblock %}
-{% block crumb %}预约挂号 / 医生号源{% endblock %}
-{% block tab %}医生号源{% endblock %}
+{% block crumb %}{% if today_mode %}当日挂号 / 今日号源{% else %}预约挂号 / 医生号源{% endif %}{% endblock %}
+{% block tab %}{% if today_mode %}今日号源{% else %}医生号源{% endif %}{% endblock %}
 
 {% block main %}
 <link rel="stylesheet" href="{% static 'css/registration.css' %}?v=3">
@@ -22,7 +22,7 @@
         {% for d in departments %}
         <a class="reg-dept-item {% if d.dept_id == department.dept_id %}active{% endif %}"
            data-name="{{ d.dept_name }}"
-           href="{% url 'accounts:schedules' d.dept_id %}">
+           href="{% url 'accounts:schedules' d.dept_id %}{% if today_mode %}?mode=today{% endif %}">
           <span>{{ d.dept_name }}</span>
           <span class="reg-dept-arrow">›</span>
         </a>
@@ -35,11 +35,19 @@
       <div class="reg-head">
         <div>
           <h2>{{ department.dept_name }}</h2>
-          <p>{{ department.description|default:"请选择就诊日期与医生时段，号源信息实时更新。" }}</p>
+          <p>
+            {% if today_mode %}
+            今天（{{ selected_date|date:"Y-m-d" }}）仍可挂号的时段如下，时段结束后不再开放；约满或停诊时段不可预约。
+            {% else %}
+            {{ department.description|default:"请选择就诊日期与医生时段，号源信息实时更新。" }}
+            {% endif %}
+          </p>
         </div>
         <div class="reg-head-side">
-          <div class="reg-head-meta">可约号源 <b>{{ total_bookable }}</b> 个</div>
-          <a class="reg-ai-mini" href="{% url 'accounts:ai_recommend' %}">不确定科室？AI 推荐</a>
+          <div class="reg-head-meta">
+            {% if today_mode %}今日可约 <b>{{ total_bookable }}</b> 个{% else %}可约号源 <b>{{ total_bookable }}</b> 个{% endif %}
+          </div>
+          <a class="reg-ai-mini" href="{% url 'accounts:ai_recommend' %}{% if today_mode %}?mode=today{% endif %}">不确定科室？AI 推荐</a>
         </div>
       </div>
 
@@ -49,12 +57,12 @@
         <span class="reg-clinic-label">门诊方向</span>
         <div class="reg-clinic-chips">
           <a class="reg-clinic-chip {% if not active_clinic %}active{% endif %}"
-             href="{% url 'accounts:schedules' department.dept_id %}?date={{ current_date_key }}">
+             href="{% url 'accounts:schedules' department.dept_id %}?date={{ current_date_key }}{{ mode_qs }}">
             全部
           </a>
           {% for c in clinic_tabs %}
           <a class="reg-clinic-chip {% if active_clinic == c.name %}active{% endif %}"
-             href="{% url 'accounts:schedules' department.dept_id %}?date={{ current_date_key }}&clinic={{ c.name|urlencode }}">
+             href="{% url 'accounts:schedules' department.dept_id %}?date={{ current_date_key }}&clinic={{ c.name|urlencode }}{{ mode_qs }}">
             {{ c.name }}<i>{{ c.count }}位医生</i>
           </a>
           {% endfor %}
@@ -62,7 +70,8 @@
       </div>
       {% endif %}
 
-      <!-- 日期横条 -->
+      <!-- 日期横条（当日挂号只有今天，不显示日期切换） -->
+      {% if date_tabs %}
       <div class="reg-datebar">
         {% for t in date_tabs %}
         <a class="reg-date-tab {% if t.active %}active{% endif %}"
@@ -72,12 +81,13 @@
         </a>
         {% endfor %}
       </div>
+      {% endif %}
 
       {% if mode == 'day' and selected_date %}
       <div class="reg-day-title">
         <strong>{{ selected_date|date:"Y-m-d" }}</strong>
         <span>{{ selected_weekday }}</span>
-        <em>号源实时更新，约满或停诊时段不可预约</em>
+        <em>{% if today_mode %}当日号源，挂号后请当天到院取号就诊{% else %}号源实时更新，约满或停诊时段不可预约{% endif %}</em>
       </div>
       {% endif %}
 
@@ -141,7 +151,7 @@
             </span>
             <span class="col-action">
               {% if s.state == 'bookable' %}
-              <a class="reg-pill-btn" href="{% url 'accounts:booking' s.slot_id %}">预约</a>
+              <a class="reg-pill-btn" href="{% url 'accounts:booking' s.slot_id %}{% if today_mode %}?today=1{% endif %}">{% if today_mode %}挂号{% else %}预约{% endif %}</a>
               {% else %}
               <span class="reg-pill-btn is-disabled">{{ s.state_text }}</span>
               {% endif %}
@@ -154,11 +164,18 @@
       {% empty %}
       <div class="reg-empty">
         <h3>
-          {% if active_clinic %}「{{ active_clinic }}」在当前日期暂无排班
+          {% if today_mode %}该科室今天暂无可当日挂号的号源
+          {% elif active_clinic %}「{{ active_clinic }}」在当前日期暂无排班
           {% elif mode == 'day' %}该医生在所选日期暂无排班
           {% else %}该科室暂无可预约号源{% endif %}
         </h3>
-        <p>可切换上方其他日期或门诊方向，或选择左侧其他科室；排班更新后会第一时间展示。</p>
+        <p>
+          {% if today_mode %}
+          今天的号源已约满，或上午、下午的门诊时段都已结束。可选择左侧其他科室，或改用预约挂号挂后续日期。
+          {% else %}
+          可切换上方其他日期或门诊方向，或选择左侧其他科室；排班更新后会第一时间展示。
+          {% endif %}
+        </p>
       </div>
       {% endfor %}
 

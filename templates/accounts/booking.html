@@ -1,10 +1,10 @@
 {% extends 'accounts/base.html' %}
 {% load static %}
 
-{% block title %}确认预约挂号{% endblock %}
+{% block title %}{% if today_mode %}确认当日挂号{% else %}确认预约挂号{% endif %}{% endblock %}
 {% block menu_booking_active %}active{% endblock %}
-{% block crumb %}预约挂号 / 确认预约{% endblock %}
-{% block tab %}确认预约{% endblock %}
+{% block crumb %}{% if today_mode %}当日挂号 / 确认挂号{% else %}预约挂号 / 确认预约{% endif %}{% endblock %}
+{% block tab %}{% if today_mode %}确认挂号{% else %}确认预约{% endif %}{% endblock %}
 
 {% block main %}
 <link rel="stylesheet" href="{% static 'css/registration.css' %}?v=5">
@@ -35,7 +35,7 @@
 </style>
 
 <div class="reg-confirm reg-page">
-  <h2>确认预约信息</h2>
+  <h2>{% if today_mode %}确认当日挂号信息{% else %}确认预约信息{% endif %}</h2>
   <div class="reg-sub">请核对以下就诊信息，提交后系统将自动分配排队号。</div>
 
   {% if slot_options|length > 1 %}
@@ -44,7 +44,7 @@
     <div class="bk-pick-list">
       {% for opt in slot_options %}
       <a class="bk-pick-item {% if opt.slot_id == slot.slot_id %}is-active{% endif %}"
-         href="{% url 'accounts:booking' opt.slot_id %}">
+         href="{% url 'accounts:booking' opt.slot_id %}{% if today_mode %}?today=1{% endif %}">
         <span class="bk-pick-head">
           <span class="bk-pick-when">{{ opt.work_date|date:"Y-m-d" }} {{ opt.period|period_label }}</span>
           {% if opt.slot_id == slot.slot_id %}<span class="bk-pick-check">当前</span>{% endif %}
@@ -92,14 +92,24 @@
   </div>
 
   <div class="reg-notice">
+    {% if today_mode %}
+    当日号源挂号成功后请当天到院取号就诊；挂号费用以医院现场公示为准，当前暂不支持在线支付。
+    {% else %}
     挂号费用以医院现场公示为准，当前暂不支持在线支付；如需改约或取消，请在就诊前于“我的预约”中操作。
+    {% endif %}
   </div>
 
   <div class="reg-actions">
+    {% if today_mode %}
+    <a class="reg-back" href="{% url 'accounts:schedules' slot.dept_id %}?mode=today">‹ 返回今日号源</a>
+    {% else %}
     <a class="reg-back" href="{% url 'accounts:schedules' slot.dept_id %}">‹ 返回号源列表</a>
-    <form method="post" action="{% url 'accounts:booking_submit' slot.slot_id %}">
+    {% endif %}
+    <form method="post" action="{% url 'accounts:booking_submit' slot.slot_id %}{% if today_mode %}?today=1{% endif %}">
       {% csrf_token %}
-      <button type="submit" class="reg-btn reg-btn-block">确认预约挂号</button>
+      <button type="submit" class="reg-btn reg-btn-block">
+        {% if today_mode %}确认当日挂号{% else %}确认预约挂号{% endif %}
+      </button>
     </form>
   </div>
 </div>
