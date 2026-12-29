@@ -1,0 +1,60 @@
+{% extends 'doctor/base.html' %}
+{% load static %}
+
+{% block title %}消息 · 医生工作台{% endblock %}
+{% block menu_messages_active %}active{% endblock %}
+{% block crumb %}消息{% endblock %}
+{% block tab %}消息{% endblock %}
+
+{% block main %}
+<div class="doc-page">
+
+    <div class="doc-page-head">
+        <h2>消息</h2>
+        <span class="doc-head-sub">停诊、恢复出诊等排班变动由门诊管理员发出，均在此留存</span>
+    </div>
+
+    <div class="doc-tabs">
+        {% for tab in tabs %}
+        <a class="doc-tab {% if filter_key == tab.key %}active{% endif %}"
+           href="{% url 'doctor:messages' %}?filter={{ tab.key }}">
+            {{ tab.label }}<span class="doc-tab-count">{{ tab.count }}</span>
+        </a>
+        {% endfor %}
+    </div>
+
+    <div class="doc-card">
+        <div class="doc-card-head">
+            <h3>{% if filter_key == 'unread' %}未读消息{% else %}全部消息{% endif %}</h3>
+            <span class="doc-more">共 {{ rows|length }} 条</span>
+        </div>
+        {% if rows %}
+        {% for m in rows %}
+        <div class="notice-row {% if not m.is_unread %}is-read{% endif %}">
+            <span class="notice-row-dot"></span>
+            <div class="notice-row-main">
+                <div class="notice-row-top">
+                    <span class="notice-row-title">{{ m.title }}</span>
+                    <span class="notice-time">{{ m.time_text }}</span>
+                </div>
+                <p class="notice-row-text">{{ m.content }}</p>
+                <div class="notice-row-top" style="margin-top:8px;">
+                    <span class="badge badge-blue">{{ m.category }}</span>
+                    {% if m.is_unread %}<span class="badge badge-orange">未读</span>{% endif %}
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+        {% else %}
+        <div class="doc-empty">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
+                 stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+            <p>{% if filter_key == 'unread' %}当前没有未读消息{% else %}暂无消息{% endif %}</p>
+        </div>
+        {% endif %}
+    </div>
+
+</div>
+{% endblock %}

@@ -22,6 +22,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from core.log_service import write_log
+from core.message_service import notify_slot_resumed, notify_slot_stopped
 from core.models import Appointment, Department, Doctor, ScheduleSlot, SysUser
 
 from .paging import paginate, qs_with
@@ -472,10 +473,18 @@ def schedule_stop(request, slot_id):
     if request.method == 'POST':
         if slot.status == 0:
             return redirect(reverse('adminpanel:schedule_list') + '?err=already_stopped')
+        doctor_name = (SysUser.objects.filter(user_id=slot.doctor_id)
+                       .values_list('name', flat=True).first()
+                       or '医生%d' % slot.doctor_id)
+        dept_name = slot.dept.dept_name if slot.dept_id else '未分配科室'
+        # 站内消息通知对象：该时段仍在有效占用状态的预约单（预约 / 已取号）
+        notify_targets = list(Appointment.objects.filter(
+            slot_id=slot.slot_id, status__in=['预约', '已取号']))
         with transaction.atomic():
             ScheduleSlot.objects.filter(slot_id=slot.slot_id).update(status=0)
             write_log(request.admin_profile.admin_id, '管理员', '停诊',
                       'slot', slot.slot_id)
+            notify_slot_stopped(slot, doctor_name, dept_name, notify_targets)
         return redirect(reverse('adminpanel:schedule_list') + '?ok=stopped')
 
     ctx = _common(request, 'schedule')
@@ -501,7 +510,15 @@ def schedule_resume(request, slot_id):
         return redirect(reverse('adminpanel:schedule_list') + '?err=expired')
     if slot.status == 1:
         return redirect(reverse('adminpanel:schedule_list') + '?err=already_open')
+    doctor_name = (SysUser.objects.filter(user_id=slot.doctor_id)
+                   .values_list('name', flat=True).first()
+                   or '医生%d' % slot.doctor_id)
+    dept_name = (Department.objects.filter(dept_id=slot.dept_id)
+                 .values_list('dept_name', flat=True).first() or '未分配科室')
+    notify_targets = list(Appointment.objects.filter(
+        slot_id=slot.slot_id, status__in=['预约', '已取号']))
     with transaction.atomic():
         ScheduleSlot.objects.filter(slot_id=slot.slot_id).update(status=1)
         write_log(request.admin_profile.admin_id, '管理员', '恢复出诊', 'slot', slot.slot_id)
+        notify_slot_resumed(slot, doctor_name, dept_name, notify_targets)
     return redirect(reverse('adminpanel:schedule_list') + '?ok=resumed')

@@ -3,6 +3,7 @@
 
 {% block content %}
 <link rel="stylesheet" href="{% static 'css/accounts.css' %}?v=7">
+<link rel="stylesheet" href="{% static 'css/notice.css' %}?v=1">
 
 <div class="his-shell">
     <!-- 最左：线性图标竖栏（四项一级菜单） -->
@@ -32,6 +33,16 @@
                 <path d="M14 2v6h6M9 13h6M9 17h4"/>
             </svg>
             <span class="rail-label">我的预约</span>
+        </a>
+        <a class="his-rail-item {% block menu_messages_active %}{% endblock %}"
+           href="{% url 'accounts:messages' %}">
+            <svg class="rail-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
+                <path d="M13.7 21a2 2 0 0 1-3.4 0"/>
+            </svg>
+            <span class="rail-label">消息</span>
+            {% if notice_unread %}<span class="rail-badge">{{ notice_unread }}</span>{% endif %}
         </a>
         <a class="his-rail-item {% block menu_profile_active %}{% endblock %}"
            href="{% url 'accounts:profile' %}">
@@ -69,4 +80,5 @@
         </main>
     </div>
 </div>
+{% if not notice_page %}{% include '_notice_modal.html' %}{% endif %}
 {% endblock %}

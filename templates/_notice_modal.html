@@ -1,0 +1,62 @@
+{% comment %}
+站内消息：未读消息弹窗（样式 static/css/notice.css 由医生端 / 患者端 base.html 统一引入）。
+被医生端 base.html 与患者端 base.html 共同引用。
+弹窗按「最新未读消息号」记在 sessionStorage，同一条消息在同一标签页只弹一次；
+点「查看全部消息」或「我知道了」后关闭，进入消息页时由后端统一置为已读。
+{% endcomment %}
+<div class="notice-mask" id="noticeMask" hidden>
+    <div class="notice-dialog" role="dialog" aria-modal="true" aria-labelledby="noticeTitle">
+        <div class="notice-dialog-head">
+            <h3 id="noticeTitle">您有 {{ notice_unread }} 条新消息</h3>
+            <button type="button" class="notice-close" id="noticeClose" aria-label="关闭">×</button>
+        </div>
+        <div class="notice-dialog-body">
+            {% for m in notice_preview %}
+            <div class="notice-item">
+                <div class="notice-item-top">
+                    <span class="badge badge-blue">{{ m.category }}</span>
+                    <span class="notice-time">{{ m.time_text }}</span>
+                </div>
+                <div class="notice-item-title">{{ m.title }}</div>
+                <p class="notice-item-text">{{ m.content }}</p>
+            </div>
+            {% endfor %}
+            {% if notice_unread > 3 %}
+            <p class="notice-more">还有 {{ notice_unread|add:"-3" }} 条未读消息，请在消息页查看。</p>
+            {% endif %}
+        </div>
+        <div class="notice-dialog-foot">
+            <a class="btn-secondary notice-btn" href="{{ notice_url }}">查看全部消息</a>
+            <button type="button" class="btn-primary notice-btn" id="noticeOk">我知道了</button>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    var mask = document.getElementById('noticeMask');
+    if (!mask) { return; }
+    var uid = '{{ notice_uid|default:"" }}';
+    var latest = '{{ notice_latest_id|default:0 }}';
+    var key = 'notice_seen_' + uid;
+    var seen = null;
+    try { seen = window.sessionStorage.getItem(key); } catch (e) { seen = null; }
+    if (!latest || latest === '0' || seen === latest) { return; }
+    mask.hidden = false;
+
+    function close() {
+        mask.hidden = true;
+        try { window.sessionStorage.setItem(key, latest); } catch (e) {}
+    }
+    var btnOk = document.getElementById('noticeOk');
+    var btnClose = document.getElementById('noticeClose');
+    if (btnOk) { btnOk.addEventListener('click', close); }
+    if (btnClose) { btnClose.addEventListener('click', close); }
+    mask.addEventListener('click', function (e) {
+        if (e.target === mask) { close(); }
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !mask.hidden) { close(); }
+    });
+})();
+</script>

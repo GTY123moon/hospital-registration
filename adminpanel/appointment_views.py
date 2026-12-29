@@ -18,6 +18,9 @@ from core.booking_service import (
     BookingError, cancel_appointment, reschedule_appointment,
 )
 from core.log_service import write_log
+from core.message_service import (
+    notify_appointment_cancelled, notify_appointment_rescheduled,
+)
 from core.models import (
     Appointment, Department, Doctor, OperationLog, Patient, ScheduleSlot, SysUser,
 )
@@ -270,7 +273,11 @@ def appointment_action(request, appointment_id, mode):
                 cancel_appointment(appt.patient_id, appt.appointment_id)
                 write_log(admin_id, '管理员', '管理员代取消预约',
                           target_type='appointment', target_id=appt.appointment_id)
-                messages.success(request, '预约已取消，号源已回补。')
+                notify_appointment_cancelled(
+                    appt,
+                    appt.dept.dept_name if appt.dept_id else '未分配科室',
+                    names.get(appt.doctor_id, '医生%d' % appt.doctor_id))
+                messages.success(request, '预约已取消，号源已回补，已向患者推送站内消息。')
                 return redirect(detail_url)
 
             new_slot_raw = request.POST.get('slot_id', '').strip()
@@ -280,8 +287,12 @@ def appointment_action(request, appointment_id, mode):
                 appt.patient_id, appt.appointment_id, int(new_slot_raw))
             write_log(admin_id, '管理员', '管理员代改约',
                       target_type='appointment', target_id=new_appt.appointment_id)
+            notify_appointment_rescheduled(
+                appt, new_appt,
+                appt.dept.dept_name if appt.dept_id else '未分配科室',
+                names.get(appt.doctor_id, '医生%d' % appt.doctor_id))
             messages.success(
-                request, '改约成功，新预约单号为 %s。' % new_appt.order_no)
+                request, '改约成功，新预约单号为 %s，已向患者推送站内消息。' % new_appt.order_no)
             return redirect('adminpanel:appointment_detail', new_appt.appointment_id)
         except BookingError as exc:
             # 服务层校验失败（如已取号/就诊当天不可线上取消改约、号源异常等）

@@ -1,0 +1,50 @@
+{% extends 'accounts/base.html' %}
+{% load static %}
+
+{% block title %}消息 · 门诊预约挂号系统{% endblock %}
+{% block menu_messages_active %}active{% endblock %}
+{% block crumb %}消息{% endblock %}
+{% block tab %}消息{% endblock %}
+
+{% block main %}
+<div class="topbar">
+    <div>
+        <h2>消息</h2>
+        <span class="user-info">停诊、恢复出诊、取消与改约通知都会在这里留存</span>
+    </div>
+</div>
+
+<div class="filter-tabs">
+    {% for tab in tabs %}
+    <a class="filter-tab {% if filter_key == tab.key %}active{% endif %}"
+       href="{% url 'accounts:messages' %}?filter={{ tab.key }}">
+        {{ tab.label }}<span class="tab-count">{{ tab.count }}</span>
+    </a>
+    {% endfor %}
+</div>
+
+<div class="card">
+    <h3>{% if filter_key == 'unread' %}未读消息{% else %}全部消息{% endif %}</h3>
+    <p>共 {{ rows|length }} 条，打开本页即视为已读，历史消息仍保留可回溯。</p>
+    {% if rows %}
+    {% for m in rows %}
+    <div class="notice-row {% if not m.is_unread %}is-read{% endif %}">
+        <span class="notice-row-dot"></span>
+        <div class="notice-row-main">
+            <div class="notice-row-top">
+                <span class="notice-row-title">{{ m.title }}</span>
+                <span class="notice-time">{{ m.time_text }}</span>
+            </div>
+            <p class="notice-row-text">{{ m.content }}</p>
+            <div class="notice-row-top" style="margin-top:8px;">
+                <span class="badge badge-blue">{{ m.category }}</span>
+                {% if m.is_unread %}<span class="badge badge-orange">未读</span>{% endif %}
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+    {% else %}
+    <p class="notice-empty">{% if filter_key == 'unread' %}当前没有未读消息{% else %}暂无消息{% endif %}</p>
+    {% endif %}
+</div>
+{% endblock %}

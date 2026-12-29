@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="{% static 'css/accounts.css' %}?v=7">
 <link rel="stylesheet" href="{% static 'css/doctor.css' %}?v=6">
 <link rel="stylesheet" href="{% static 'css/doctor-refactor.css' %}?v=4">
+<link rel="stylesheet" href="{% static 'css/notice.css' %}?v=1">
 
 <div class="his-shell">
     <!-- 最左：线性图标竖栏（五个一级模块） -->
@@ -52,6 +53,16 @@
                 <path d="M9 16l2 2 4-4"/>
             </svg>
             <span class="rail-label">我的排班</span>
+        </a>
+        <a class="his-rail-item {% block menu_messages_active %}{% endblock %}"
+           href="{% url 'doctor:messages' %}">
+            <svg class="rail-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                <path d="M8 9h8M8 13h5"/>
+            </svg>
+            <span class="rail-label">消息</span>
+            {% if notice_unread %}<span class="rail-badge">{{ notice_unread }}</span>{% endif %}
         </a>
         <a class="his-rail-item {% block menu_profile_active %}{% endblock %}"
            href="{% url 'doctor:profile' %}">
@@ -103,4 +114,5 @@
         </main>
     </div>
 </div>
+{% if not notice_page %}{% include '_notice_modal.html' %}{% endif %}
 {% endblock %}

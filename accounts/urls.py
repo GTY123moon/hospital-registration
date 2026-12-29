@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views
+from . import message_views, views
 
 app_name = 'accounts'
 
@@ -32,6 +32,8 @@ urlpatterns = [
     path('appointments/<int:appointment_id>/reschedule/', views.reschedule_view, name='reschedule'),
     # 我的预约（独立页，按状态筛选）
     path('appointments/', views.appointments_view, name='appointments'),
+    # 站内消息：停诊 / 恢复出诊 / 取消与改约通知
+    path('messages/', message_views.messages_view, name='messages'),
     # AI 智能科室推荐
     path('ai-recommend/', views.ai_recommend_view, name='ai_recommend'),
     # AI 医生—时段推荐（第 8 项）

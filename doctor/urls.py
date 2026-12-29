@@ -6,7 +6,7 @@
 
 from django.urls import path
 
-from . import register, views
+from . import message_views, register, views
 
 app_name = 'doctor'
 
@@ -21,6 +21,8 @@ urlpatterns = [
     path('reviews/', views.review_list, name='reviews'),
     # 我的排班：本人出诊场次与号源
     path('schedule/', views.schedule, name='schedule'),
+    # 站内消息：停诊 / 恢复出诊等通知
+    path('messages/', message_views.messages, name='messages'),
     # 接诊详情：患者档案 + 预问诊摘要 + 医生本人复核结论
     path('appointments/<int:appointment_id>/', views.appointment_detail,
          name='appointment_detail'),

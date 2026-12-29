@@ -167,3 +167,22 @@ class OperationLog(models.Model):
     class Meta:
         managed = False
         db_table = 'operation_log'
+
+
+class SysMessage(models.Model):
+    """站内消息表：管理端停诊、恢复出诊、代取消与代改约等动作，
+    向当事医生与患者的「消息」页推送通知；接收人读后置 is_read=1。"""
+    message_id = models.BigAutoField(primary_key=True)
+    user_id = models.BigIntegerField(help_text='接收人，对应 sys_user.user_id')
+    role_type = models.SmallIntegerField(default=1, help_text='0管理员 1患者 2医生')
+    category = models.CharField(max_length=20, default='系统通知')
+    title = models.CharField(max_length=100)
+    content = models.CharField(max_length=500)
+    ref_type = models.CharField(max_length=20, null=True, blank=True)
+    ref_id = models.BigIntegerField(null=True, blank=True)
+    is_read = models.SmallIntegerField(default=0)
+    created_at = models.DateTimeField()
+
+    class Meta:
+        managed = False
+        db_table = 'sys_message'

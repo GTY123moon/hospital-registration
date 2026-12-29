@@ -228,4 +228,26 @@ CREATE TABLE `operation_log` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='操作日志表';
 
 
+-- ---------------------------------------------------------------------
+-- 10. 站内消息表 `sys_message`（停诊 / 恢复出诊 / 取消与改约通知）
+-- ---------------------------------------------------------------------
+DROP TABLE IF EXISTS `sys_message`;
+CREATE TABLE `sys_message` (
+    `message_id` bigint NOT NULL AUTO_INCREMENT COMMENT '消息ID',
+    `user_id` bigint NOT NULL COMMENT '接收人ID，关联 sys_user',
+    `role_type` smallint NOT NULL DEFAULT 1 COMMENT '接收人角色：0管理员 1患者 2医生',
+    `category` varchar(20) NOT NULL DEFAULT '系统通知' COMMENT '消息分类：停诊通知/恢复出诊/取消通知/改约通知',
+    `title` varchar(100) NOT NULL COMMENT '消息标题',
+    `content` varchar(500) NOT NULL COMMENT '消息正文',
+    `ref_type` varchar(20) DEFAULT NULL COMMENT '关联类型：slot/appointment',
+    `ref_id` bigint DEFAULT NULL COMMENT '关联记录ID',
+    `is_read` tinyint NOT NULL DEFAULT 0 COMMENT '是否已读：0未读 1已读',
+    `created_at` datetime NOT NULL COMMENT '生成时间',
+    PRIMARY KEY (`message_id`),
+    KEY `idx_message_user` (`user_id`, `is_read`, `message_id`),
+    KEY `idx_message_ref` (`ref_type`, `ref_id`),
+    CONSTRAINT `fk_message_user` FOREIGN KEY (`user_id`) REFERENCES `sys_user` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='站内消息表';
+
+
 SET FOREIGN_KEY_CHECKS = 1;

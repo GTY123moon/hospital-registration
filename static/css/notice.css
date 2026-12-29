@@ -1,0 +1,240 @@
+/* 站内消息：竖栏角标、消息列表、未读弹窗。
+ * 配色与圆角沿用 base.css 设计令牌，保证与医生端 / 患者端原页面观感统一。
+ */
+
+/* ===== 竖栏「消息」入口角标 ===== */
+.rail-badge {
+    position: absolute;
+    top: 6px;
+    right: 8px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 8px;
+    background: var(--red);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 16px;
+    text-align: center;
+}
+
+.his-rail-item {
+    position: relative;
+}
+
+/* ===== 未读消息弹窗 ===== */
+.notice-mask {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(16, 24, 40, 0.45);
+}
+
+.notice-mask[hidden] {
+    display: none;
+}
+
+.notice-dialog {
+    width: min(560px, calc(100vw - 48px));
+    max-height: calc(100vh - 96px);
+    display: flex;
+    flex-direction: column;
+    background: var(--card);
+    border-radius: var(--radius);
+    box-shadow: 0 18px 48px rgba(16, 24, 40, 0.22);
+    overflow: hidden;
+}
+
+.notice-dialog-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+}
+
+.notice-dialog-head h3 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text);
+}
+
+.notice-close {
+    border: 0;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 2px;
+}
+
+.notice-close:hover {
+    color: var(--text);
+}
+
+.notice-dialog-body {
+    padding: 8px 20px 4px;
+    overflow-y: auto;
+}
+
+.notice-item {
+    padding: 12px 0;
+    border-bottom: 1px dashed var(--border);
+}
+
+.notice-item:last-child {
+    border-bottom: 0;
+}
+
+.notice-item-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 6px;
+}
+
+.notice-time {
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.notice-item-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 4px;
+}
+
+.notice-item-text {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--text-2);
+}
+
+.notice-more {
+    margin: 8px 0 12px;
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.notice-dialog-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 14px 20px 18px;
+    border-top: 1px solid var(--border);
+}
+
+.notice-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 104px;
+    height: 36px;
+    padding: 0 14px;
+    font-size: 13px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    text-decoration: none;
+}
+
+/* ===== 消息页：统一卡片与条目 ===== */
+.notice-page-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 16px;
+}
+
+.notice-page-head h2 {
+    margin: 0 0 4px;
+    font-size: 20px;
+    color: var(--text);
+}
+
+.notice-page-sub {
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+.notice-row {
+    display: flex;
+    gap: 14px;
+    padding: 14px 0;
+    border-bottom: 1px dashed var(--border);
+}
+
+.notice-row:last-child {
+    border-bottom: 0;
+}
+
+.notice-row-dot {
+    width: 8px;
+    height: 8px;
+    margin-top: 7px;
+    border-radius: 50%;
+    background: var(--primary);
+    flex-shrink: 0;
+}
+
+.notice-row.is-read .notice-row-dot {
+    background: var(--border);
+}
+
+.notice-row-main {
+    flex: 1;
+    min-width: 0;
+}
+
+.notice-row-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+    margin-bottom: 4px;
+}
+
+.notice-row-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.notice-time {
+    flex: 0 0 auto;
+    color: var(--text-muted);
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.notice-row.is-read .notice-row-title {
+    font-weight: 500;
+    color: var(--text-2);
+}
+
+.notice-row-text {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.75;
+    color: var(--text-2);
+}
+
+.notice-empty {
+    padding: 40px 0;
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 13px;
+}

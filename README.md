@@ -83,7 +83,7 @@ hospital-registration/
 python -m pip install -r requirements.txt
 ```
 
-2. 初始化数据库：在本机 MySQL 按顺序执行 `docs/sql/` 下脚本，创建 `hospital_registration` 库与 9 张业务表并灌入演示数据：
+2. 初始化数据库：在本机 MySQL 按顺序执行 `docs/sql/` 下脚本，创建 `hospital_registration` 库与业务表（含站内消息表 `sys_message`）并灌入演示数据：
 
 ```
 mysql -uroot -p < docs/sql/create_tables_reg.sql
@@ -109,6 +109,12 @@ mysql -uroot -p < docs/sql/seed_reg.sql
 
 ```
 mysql -uroot -p < docs/sql/create_views.sql
+```
+
+> **站内消息表。** 管理端停诊 / 恢复出诊、代取消与代改约会给当事医生与患者推送站内消息（医生端、患者端「消息」页 + 未读弹窗）。新建库时 `create_tables_reg.sql` 已含 `sys_message`；**已在跑的库只需补建这一张表**，脚本可重复执行、不动既有数据：
+
+```
+mysql -uroot -p < docs/sql/create_message_table.sql
 ```
 
 > 需要和答辩演示一致的全量数据（10 科室 / 45 医生 / 260 患者 / 480 号源 / 1000+ 预约单）时，再顺序导入两份演示数据：
