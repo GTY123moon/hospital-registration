@@ -53,8 +53,8 @@
     <!-- 筛选条 -->
     <form class="doc-filter" method="get" action="{% url 'doctor:schedule' %}">
         <input type="hidden" name="range" value="{{ range_value }}">
-        <label class="df-date">起 <input type="date" name="start_date" value="{{ start_date }}" class="df-input"></label>
-        <label class="df-date">止 <input type="date" name="end_date" value="{{ end_date }}" class="df-input"></label>
+        <label class="df-date">起 {% include 'doctor/_date_cn.html' with name='start_date' value=start_date label='起始日期' %}</label>
+        <label class="df-date">止 {% include 'doctor/_date_cn.html' with name='end_date' value=end_date label='结束日期' %}</label>
         <select name="period" class="df-input">
             {% for value, label in period_choices %}
             <option value="{{ value }}" {% if period_value == value %}selected{% endif %}>{{ label }}</option>
