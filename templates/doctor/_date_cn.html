@@ -1,0 +1,98 @@
+{% comment %}
+医生端日期筛选控件：外观与管理端一致 —— 中文占位「年/月/日」，点击弹出系统日历，
+选定后显示 YYYY-MM-DD。用法：
+    {% include 'doctor/_date_cn.html' with name='date' value=filters.date %}
+参数：name 表单字段名；value 当前值；label 读屏用名称（可选）。
+{% endcomment %}
+<span class="dcf{% if value %} has-value{% endif %}" data-dcf>
+    <input type="date" name="{{ name }}" value="{{ value|default:'' }}"
+           aria-label="{{ label|default:'日期' }}" autocomplete="off">
+    <span class="dcf-ghost">{% if value %}{{ value }}{% else %}年/月/日{% endif %}</span>
+    <span class="dcf-ico" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="17" rx="2"></rect><path d="M16 2v4M8 2v4M3 9.5h18"></path></svg></span>
+</span>
+<style>
+    .dcf {
+        position: relative; display: inline-flex; align-items: center;
+        width: 168px; height: 36px; flex: 0 0 auto;
+        border: 1px solid #d7e0e8; border-radius: 7px; background: #fff;
+    }
+    .dcf:focus-within { border-color: #1683ac; box-shadow: 0 0 0 3px rgba(22, 131, 172, .12); }
+    /* 原生输入透明覆盖整块：占位文字不露出 yyyy/mm/日，只保留点击与键盘能力 */
+    .dcf input[type="date"] {
+        position: absolute; inset: 0; width: 100%; height: 100%;
+        margin: 0; padding: 0; border: 0; background: transparent;
+        opacity: 0; cursor: pointer;
+    }
+    .dcf input[type="date"]::-webkit-datetime-edit,
+    .dcf input[type="date"]::-webkit-datetime-edit-fields-wrapper,
+    .dcf input[type="date"]::-webkit-inner-spin-button,
+    .dcf input[type="date"]::-webkit-calendar-picker-indicator { opacity: 0; }
+    .dcf .dcf-ghost {
+        position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+        font-size: 13.5px; color: #94a3b8; pointer-events: none; white-space: nowrap;
+    }
+    .dcf.has-value .dcf-ghost { color: #243447; }
+    .dcf .dcf-ico {
+        position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+        color: #8a94a3; pointer-events: none; display: inline-flex;
+    }
+    /* 浏览器不支持 showPicker 时退回原生显示，保证仍可选日期 */
+    .dcf.native-fallback .dcf-ghost,
+    .dcf.native-fallback .dcf-ico { display: none; }
+    .dcf.native-fallback input[type="date"] {
+        position: static; opacity: 1; width: 100%; height: 34px; padding: 0 10px;
+        font-size: 13.5px; color: #243447;
+    }
+</style>
+<script>
+    (function () {
+        // 同一页面可能 include 多次（起 / 止），这里每次调用只绑定尚未绑定的控件，
+        // 并等到 DOM 解析完再执行，避免后出现的控件漏绑（漏绑会导致清空后占位不更新）。
+        function bind() {
+            document.querySelectorAll('.dcf').forEach(function (wrap) {
+                if (wrap.dataset.dcfBound === '1') { return; }
+                var el = wrap.querySelector('input[type="date"]');
+                var ghost = wrap.querySelector('.dcf-ghost');
+                if (!el || !ghost) { return; }
+                wrap.dataset.dcfBound = '1';
+
+                var hasPicker = typeof el.showPicker === 'function';
+                if (!hasPicker) { wrap.classList.add('native-fallback'); }
+
+                function sync() {
+                    var v = el.value;
+                    if (!v) {
+                        ghost.textContent = '年/月/日';
+                        wrap.classList.remove('has-value');
+                        return;
+                    }
+                    wrap.classList.add('has-value');
+                    ghost.textContent = v;
+                }
+
+                ['change', 'input', 'blur'].forEach(function (ev) {
+                    el.addEventListener(ev, sync);
+                });
+
+                if (hasPicker) {
+                    wrap.addEventListener('click', function (e) {
+                        e.preventDefault();
+                        try { el.showPicker(); }
+                        catch (err) { wrap.classList.add('native-fallback'); el.focus(); }
+                    });
+                    el.addEventListener('keydown', function (e) {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            try { el.showPicker(); }
+                            catch (err) { wrap.classList.add('native-fallback'); }
+                        }
+                    });
+                }
+                sync();
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', bind);
+        if (document.readyState !== 'loading') { bind(); }
+    })();
+</script>

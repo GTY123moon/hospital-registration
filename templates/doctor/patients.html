@@ -29,7 +29,7 @@
     <form class="doc-filter" method="get" action="{% url 'doctor:patients' %}">
         <input type="hidden" name="tab" value="{{ tab }}">
         <input type="text" name="q" value="{{ filters.q|default:'' }}" placeholder="患者姓名" class="df-input">
-        <input type="date" name="date" value="{{ filters.date|default:'' }}" class="df-input">
+        {% include 'doctor/_date_cn.html' with name='date' value=filters.date label='就诊日期' %}
         <select name="period" class="df-input">
             {% for value, label in period_choices %}
             <option value="{{ value }}" {% if filters.period == value %}selected{% endif %}>{{ label }}</option>

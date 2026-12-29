@@ -551,8 +551,12 @@ def schedule(request):
         return redirect('accounts:staff_login', role='doctor')
 
     today = timezone.localdate()
-    start = _parse_date(request.GET.get('start_date')) or today
-    end = _parse_date(request.GET.get('end_date'))
+    raw_start = request.GET.get('start_date')
+    raw_end = request.GET.get('end_date')
+    has_dates = bool(raw_start or raw_end)
+
+    start = _parse_date(raw_start) or today
+    end = _parse_date(raw_end)
     if end is None:
         days = request.GET.get('range', '30')
         days = int(days) if days in ('7', '14', '30') else 30
@@ -617,10 +621,11 @@ def schedule(request):
         'doctor': _doctor_brief(doctor),
         'audit': _audit_brief(doctor),
         'rows': rows,
-        'start_date': start.strftime('%Y-%m-%d'),
-        'end_date': end.strftime('%Y-%m-%d'),
+        # 日期框只回填用户真正填过的值；没填就留空，显示「年/月/日」占位
+        'start_date': start.strftime('%Y-%m-%d') if raw_start else '',
+        'end_date': end.strftime('%Y-%m-%d') if raw_end else '',
         'range_value': request.GET.get('range', '30'),
-        'custom_range': bool(request.GET.get('start_date') or request.GET.get('end_date')),
+        'custom_range': has_dates,
         'period_value': period,
         'state_value': state,
         'ranges': SCHEDULE_RANGES,

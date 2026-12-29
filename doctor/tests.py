@@ -255,6 +255,16 @@ class DoctorWorkspaceTests(TransactionTestCase):
         self.assertEqual(old_tab.context['tab'], 'filled')
 
     # ---- 排班 ----
+    def test_schedule_default_range_is_today(self):
+        # 首次进入：日期框留空（显示「年/月/日」占位），列表按默认「未来 30 天」取数
+        resp = self.client.get('/doctor/schedule/')
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.context['start_date'], '')
+        self.assertEqual(resp.context['end_date'], '')
+        self.assertEqual(resp.context['range_value'], '30')
+        self.assertContains(resp, '年/月/日')
+        self.assertEqual(resp.context['stats']['slot_count'], 1)
+
     def test_schedule_page_lists_own_slots(self):
         resp = self.client.get('/doctor/schedule/')
         self.assertContains(resp, '专家')
