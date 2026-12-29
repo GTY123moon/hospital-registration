@@ -12,7 +12,7 @@ from django.shortcuts import redirect, render
 from core.message_service import list_for, mark_all_read, unread_count
 from core.models import SysMessage
 
-from .views import _current_patient
+from .views import _current_patient_reader
 
 FILTER_TABS = [
     ('all', '全部消息'),
@@ -26,7 +26,8 @@ def _decorate(rows):
 
 
 def messages_view(request):
-    patient = _current_patient(request)
+    # 停用（status=0）患者也允许进来读消息，所以这里用宽松版患者守卫
+    patient = _current_patient_reader(request)
     if not patient:
         return redirect('accounts:login')
 
@@ -48,5 +49,7 @@ def messages_view(request):
         'tabs': [{'key': k, 'label': label, 'count': counts.get(k, 0)}
                  for k, label in FILTER_TABS],
         'notice_page': True,
+        # 被管理员停用（status=0）的账号只能看消息，页头给出说明
+        'limited': request.GET.get('limited') == '1',
     }
     return render(request, 'accounts/messages.html', ctx)

@@ -342,3 +342,40 @@ class PatientSelfServiceNoticeTest(NoticeBase):
         self.assertIn('原号源已释放回号池', old_msg.content)
         self.assertIn('改约到您的号源', new_msg.title)
         self.assertIn('王芳', new_msg.content)
+
+
+class DisabledAccountTest(NoticeBase):
+    """账号停用 / 启用：发「账号通知」，停用账号仍可登录读消息但进不了业务页。"""
+
+    def test_admin_disable_patient_notifies_and_limits_pages(self):
+        from core.models import SysUser, SysMessage
+        admin = self._client_with('staff_admin_id', 301, 0, '系统管理员')
+        resp = admin.post('/adminpanel/accounts/101/toggle/')
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(SysUser.objects.get(pk=101).status, 0)
+
+        msg = SysMessage.objects.filter(user_id=101, role_type=1).last()
+        self.assertEqual(msg.category, '账号通知')
+        self.assertIn('已停用', msg.title)
+
+        # 停用后仍可登录，但只能停在消息页
+        c = self.client
+        login = c.post('/accounts/login/',
+                       {'phone': '10000101', 'password': 'x'})
+        self.assertEqual(login.status_code, 302, '停用患者仍允许登录看消息')
+        self.assertEqual(c.get('/accounts/messages/').status_code, 200)
+        blocked = c.get('/accounts/appointments/')
+        self.assertEqual(blocked.status_code, 302)
+        self.assertIn('/accounts/messages/', blocked.url)
+
+    def test_admin_enable_patient_notifies(self):
+        from core.models import SysUser, SysMessage
+        admin = self._client_with('staff_admin_id', 301, 0, '系统管理员')
+        admin.post('/adminpanel/accounts/101/toggle/')      # 停用
+        admin.post('/adminpanel/accounts/101/toggle/')      # 再启用
+        self.assertEqual(SysUser.objects.get(pk=101).status, 1)
+
+        msgs = list(SysMessage.objects.filter(user_id=101, role_type=1)
+                    .values_list('title', flat=True))
+        self.assertTrue(any('已停用' in t for t in msgs))
+        self.assertTrue(any('已启用' in t for t in msgs))

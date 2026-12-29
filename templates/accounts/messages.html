@@ -23,6 +23,13 @@
     {% endfor %}
 </div>
 
+{% if limited %}
+<div class="card">
+    <h3>账号已停用</h3>
+    <p>您的账号当前为停用状态，只能查看站内消息，无法办理预约、取消、改约等业务。如需恢复请携带就诊资料联系门诊管理员。</p>
+</div>
+{% endif %}
+
 <div class="card">
     <h3>{% if filter_key == 'unread' %}未读消息{% else %}全部消息{% endif %}</h3>
     <p>共 {{ rows|length }} 条，打开本页即视为已读，历史消息仍保留可回溯。</p>

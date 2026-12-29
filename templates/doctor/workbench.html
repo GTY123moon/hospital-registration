@@ -18,9 +18,17 @@
             {% if audit.pending %}
             账号已提交，正在等待管理员审核。审核通过后才会被安排排班、才能接诊患者；等待期间可以先在「个人中心」补全职称与擅长方向。
             {% else %}
-            注册申请被驳回{% if audit.note %}（理由：{{ audit.note }}）{% endif %}，当前账号不能接诊。修改资料后请联系管理员重新审核。
+            注册申请被驳回{% if audit.note %}（理由：{{ audit.note }}）{% endif %}，当前账号不能接诊。
+            可在「个人中心」按理由修改职称与擅长方向，然后点下面按钮提交复核，重新排队等待管理员审核。
             {% endif %}
         </p>
+        {% if audit.rejected %}
+        <form method="post" action="{% url 'doctor:audit_reapply' %}" style="margin-top:10px;"
+              onsubmit="return confirm('确认按当前资料提交复核申请？提交后状态将变为待审核。');">
+            {% csrf_token %}
+            <button type="submit" class="doc-btn doc-btn-primary">提交复核申请</button>
+        </form>
+        {% endif %}
     </div>
     {% endif %}
 

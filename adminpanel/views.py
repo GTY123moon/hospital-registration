@@ -20,6 +20,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from core.log_service import write_log
+from core.message_service import notify_account_status
 from core.models import (
     Admin, Appointment, Department, Doctor, OperationLog, Patient,
     ScheduleSlot, SysUser,
@@ -490,12 +491,22 @@ def _fill_form(post):
 
 
 def _apply_account_status(user, new_status):
-    """改 sys_user.status 并同步医师在岗状态，返回是否启用。"""
+    """改 sys_user.status 并同步医师在岗状态，返回是否启用。
+
+    停用 / 启用都会给本人发一条「账号通知」站内消息（患者、医生都能收到）；
+    医生只有在审核「已通过」时才随启用改为在岗，避免把待审核账号的 work_status 打开。
+    """
     user.status = new_status
     user.save(update_fields=['status'])
     if user.role_type == ROLE_DOCTOR:
-        Doctor.objects.filter(doctor_id=user.user_id).update(
-            work_status=1 if new_status == 1 else 0)
+        doctor = Doctor.objects.filter(doctor_id=user.user_id).first()
+        audit = getattr(doctor, 'audit_status', '已通过') or '已通过'
+        if new_status == 1 and audit != '已通过':
+            Doctor.objects.filter(doctor_id=user.user_id).update(work_status=0)
+        else:
+            Doctor.objects.filter(doctor_id=user.user_id).update(
+                work_status=1 if new_status == 1 else 0)
+    notify_account_status(user.user_id, user.role_type, new_status == 1)
     return new_status == 1
 
 

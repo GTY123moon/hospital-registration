@@ -75,6 +75,21 @@ def _current_patient(request):
     return Patient.objects.filter(patient_id=pid).first()
 
 
+def _current_patient_reader(request):
+    """只读页面（消息、个人资料）用：停用患者也允许进入，不校验 status。
+
+    业务页面仍走 _current_patient，停用患者无法挂号 / 取消 / 改约。
+    """
+    pid = request.session.get('patient_id')
+    if not isinstance(pid, int):
+        return None
+    if request.session.get('role_type') != 1:
+        return None
+    if not SysUser.objects.filter(user_id=pid, role_type=1).exists():
+        return None
+    return Patient.objects.filter(patient_id=pid).first()
+
+
 def _format_time(dt):
     return dt.strftime('%Y-%m-%d %H:%M') if dt else ''
 
@@ -109,7 +124,9 @@ def _authenticate_staff(role, phone, secret):
 
     if not user or user.password != secret:
         return None, '工作账号或内部密钥错误，请重试'
-    if user.status != 1:
+    # 停用账号：医生 / 患者仍允许登录，但只开放消息与退出（见 core.middleware.DisabledAccountGate）；
+    # 管理员停用即不能登录，避免停用管理员还能改数据。
+    if user.status != 1 and meta['role_type'] == 0:
         return None, '该账号已停用，请联系管理员开通'
     # 校验对应角色档案存在，防止跨角色登录
     profile_exists = meta['profile'].objects.filter(
@@ -189,9 +206,7 @@ def login_view(request):
         password = request.POST.get('password', '')
         user = SysUser.objects.filter(phone=phone, role_type=1).first()
         if user and user.password == password:
-            if user.status != 1:
-                return render(request, 'accounts/login.html',
-                              {'error': '该账号已停用，请联系管理员开通'})
+            # 停用患者仍允许登录：只开放「消息」页与退出（见 core.middleware.DisabledAccountGate）
             try:
                 Patient.objects.get(patient_id=user.user_id)
             except Patient.DoesNotExist:

@@ -23,6 +23,17 @@
         {% endfor %}
     </div>
 
+    {% if limited %}
+    <div class="doc-card">
+        <div class="doc-card-head">
+            <h3>账号已停用</h3>
+            <span class="doc-more">仅可查看消息</span>
+        </div>
+        <p class="notice-row-text">您的账号当前为停用状态（注册待审核或已被管理员停用），
+        只能查看站内消息，无法排班与接诊。审核通过或管理员启用后即可恢复正常使用。</p>
+    </div>
+    {% endif %}
+
     <div class="doc-card">
         <div class="doc-card-head">
             <h3>{% if filter_key == 'unread' %}未读消息{% else %}全部消息{% endif %}</h3>

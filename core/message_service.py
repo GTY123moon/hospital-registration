@@ -19,6 +19,8 @@
     notify_booking_created        患者预约成功：通知患者本人 + 当事医生
     notify_patient_cancelled      患者自助取消：通知当事医生
     notify_patient_rescheduled    患者自助改约：通知原时段与新时段的医生
+    notify_audit_result           医生注册审核结果（通过 / 驳回）：通知该医生
+    notify_account_status         管理员停用 / 启用账号：通知本人
     unread_count / recent / list_for / mark_all_read  页面取数与阅读状态
 """
 
@@ -34,6 +36,8 @@ CATEGORY_CANCEL = '取消通知'
 CATEGORY_CHANGE = '改约通知'
 CATEGORY_ADJUST = '排班调整'
 CATEGORY_BOOK = '预约通知'
+CATEGORY_AUDIT = '审核通知'
+CATEGORY_ACCOUNT = '账号通知'
 CATEGORY_SYSTEM = '系统通知'
 
 ROLE_ADMIN, ROLE_PATIENT, ROLE_DOCTOR = 0, 1, 2
@@ -282,9 +286,42 @@ def notify_patient_rescheduled(old_appt, new_appt, patient_name,
     return sent
 
 
+def notify_audit_result(doctor_id, approved, note='', dept_name=''):
+    """医生注册审核结果：通过＝账号启用可排班接诊；驳回＝写清理由、账号仍停用。"""
+    if approved:
+        extra = '所属科室：%s。' % dept_name if dept_name else ''
+        return push(doctor_id, ROLE_DOCTOR, CATEGORY_AUDIT,
+                    '审核通知：注册审核已通过，账号已启用',
+                    '您的医师注册审核已通过，账号状态已由停用改为启用，'
+                    '可以正常排班与接诊。%s' % extra,
+                    ref_type='doctor', ref_id=doctor_id)
+    return push(doctor_id, ROLE_DOCTOR, CATEGORY_AUDIT,
+                '审核通知：注册审核未通过',
+                '您的医师注册审核未通过，理由：%s。账号仍为停用状态，'
+                '请按理由修改资料后联系门诊管理员重新提交审核。'
+                % (note or '未填写理由'),
+                ref_type='doctor', ref_id=doctor_id)
+
+
+def notify_account_status(user_id, role_type, enabled, operator='门诊管理员'):
+    """管理员停用 / 启用账号：通知本人，停用期间仍可登录查看消息。"""
+    if enabled:
+        return push(user_id, role_type, CATEGORY_ACCOUNT,
+                    '账号通知：账号已启用',
+                    '%s已启用您的账号，现在可以正常登录并办理业务。' % operator,
+                    ref_type='sys_user', ref_id=user_id)
+    return push(user_id, role_type, CATEGORY_ACCOUNT,
+                '账号通知：账号已停用',
+                '%s已停用您的账号。停用期间您仍可登录本系统查看消息，'
+                '但无法办理预约、接诊等业务，如需恢复请联系管理员。' % operator,
+                ref_type='sys_user', ref_id=user_id)
+
+
 # --------------------------------------------------------------------------
 # 页面取数
 # --------------------------------------------------------------------------
+
+
 def unread_count(user_id):
     if not user_id:
         return 0

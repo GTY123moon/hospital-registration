@@ -61,6 +61,8 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    # 停用账号（医生 / 患者）只放行消息页与退出，其余业务页面挡回消息页
+    'core.middleware.DisabledAccountGate',
 ]
 
 ROOT_URLCONF = 'medical_platform.urls'

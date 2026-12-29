@@ -15,6 +15,8 @@ urlpatterns = [
     path('register/', register.register, name='register'),
     # 工作台（登录后由 accounts:staff_login 重定向到此）
     path('', views.workbench, name='dashboard'),
+    # 注册复核：被驳回的医生重新提交，回到待审核
+    path('audit/reapply/', views.audit_reapply, name='audit_reapply'),
     # 预约患者：今日/后续/历史/取消/爽约，筛选 + 分页
     path('patients/', views.patients, name='patients'),
     # 预问诊复核列表：待复核/已采纳/已修正/已否决

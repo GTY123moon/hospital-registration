@@ -383,6 +383,33 @@ def _tab_counts(doctor, today):
 
 
 # ---------------------------------------------------------------------
+# 注册复核：被驳回的医生可自行重新提交，回到「待审核」排队
+# ---------------------------------------------------------------------
+@doctor_required
+def audit_reapply(request):
+    """提交复核：仅「已驳回」的医生可用，提交后重新进入待审核。
+
+    只改 doctor.audit_status（已驳回 → 待审核）并写操作日志；
+    sys_user.status 仍保持停用，等管理员重新审核通过才启用。
+    """
+    if request.method != 'POST':
+        return redirect('doctor:dashboard')
+    doctor = _current_doctor(request)
+    if not doctor:
+        return redirect('accounts:staff_login', role='doctor')
+    if _audit_state(doctor) != AUDIT_REJECTED:
+        messages.info(request, '当前审核状态为「%s」，无需重复提交复核。'
+                      % _audit_state(doctor))
+        return redirect('doctor:dashboard')
+
+    Doctor.objects.filter(doctor_id=doctor.doctor_id).update(audit_status=AUDIT_PENDING)
+    write_log(doctor.doctor_id, '医生', '提交复核',
+              target_type='doctor', target_id=doctor.doctor_id)
+    messages.success(request, '复核申请已提交，已重新排队等待管理员审核。')
+    return redirect('doctor:dashboard')
+
+
+# ---------------------------------------------------------------------
 # 工作台（只放摘要、今日任务与近期排班，不堆全部业务数据）
 # ---------------------------------------------------------------------
 @doctor_required

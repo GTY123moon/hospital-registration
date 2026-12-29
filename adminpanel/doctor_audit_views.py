@@ -1,11 +1,12 @@
 """管理端：医生自助注册审核（成员2 模块，独立成文件，不动成员3/4 的视图）。
 
-背景：医生可在 /doctor/register/ 自助注册账号，但注册后不能立即排班、接诊；
-必须由管理员在本模块审核通过。口径与 doctor/views.py、adminpanel/schedule_views.py 一致：
-    - 待审核：doctor.audit_status='待审核'，work_status=0，账号可登录但只能看审核状态；
-    - 已通过：audit_status='已通过'，work_status=1，账号可排班、可正常接诊；
-    - 已驳回：audit_status='已驳回' + audit_note，sys_user.status=0（不能登录），
-      修改资料后由管理员在本页重新「通过」即可恢复。
+背景：医生可在 /doctor/register/ 自助注册账号，注册后 sys_user.status=0（停用）但可登录；
+必须由管理员在本模块审核通过后才启用。口径与 doctor/views.py、adminpanel/schedule_views.py 一致：
+    - 待审核：doctor.audit_status='待审核'，work_status=0，账号停用、可登录但只能看审核状态与消息；
+    - 已通过：audit_status='已通过'，work_status=1，sys_user.status=1（启用）→ 可排班、可正常接诊，
+      审核动作同时给该医生发一条「审核通知」站内消息；
+    - 已驳回：audit_status='已驳回' + audit_note，sys_user.status=0（停用），同样发「审核通知」
+      写明驳回理由；医生仍可登录看消息与理由，资料修正后由管理员在本页重新「通过」即可恢复。
 
 所有写操作：admin_required + POST + CSRF，并写 operation_log。
 """
@@ -14,6 +15,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render, reverse
 
 from core.log_service import write_log
+from core.message_service import notify_audit_result
 from core.models import Department, Doctor, SysUser
 
 from .paging import paginate
@@ -137,10 +139,15 @@ def doctor_audit_approve(request, doctor_id):
             audit_status=AUDIT_PASSED, audit_note=None,
             work_status=1 if doctor.work_status == 0 else doctor.work_status)
         if user and user.status != 1:
+            # 审核通过 = 账号由停用改为启用
             user.status = 1
             user.save(update_fields=['status'])
         write_log(request.admin_profile.admin_id, '管理员', '医生审核通过',
                   target_type='doctor', target_id=doctor_id)
+        # 站内消息：告知医生审核已通过、账号已启用
+        dept_name = (Department.objects.filter(dept_id=doctor.dept_id)
+                     .values_list('dept_name', flat=True).first() or '')
+        notify_audit_result(doctor_id, True, dept_name=dept_name)
     return _redirect_back(request, tab, 'ok', 'approved')
 
 
@@ -164,4 +171,6 @@ def doctor_audit_reject(request, doctor_id):
             user.save(update_fields=['status'])
         write_log(request.admin_profile.admin_id, '管理员', '医生审核驳回',
                   target_type='doctor', target_id=doctor_id)
+        # 站内消息：告知驳回理由（账号保持停用，医生仍可登录查看）
+        notify_audit_result(doctor_id, False, note=note)
     return _redirect_back(request, tab, 'ok', 'rejected')

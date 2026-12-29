@@ -5,11 +5,14 @@
 - 内部密钥至少 6 位，明文存储，与现有账号一致；
 - 必须选择启用中的科室。
 
-审核口径（本轮新增）：
-- 注册成功 = 账号可登录，但 doctor.audit_status = 待审核、work_status = 0（离线）；
+审核口径（本轮调整）：
+- 注册成功 = 建 sys_user 时 status = 0（停用），医生可登录但只能停在审核状态页看进度、
+  看站内消息；doctor.audit_status = 待审核、work_status = 0（离线）；
 - 待审核/已驳回期间：不能排班（管理端排班表单选不到）、工作台只显示审核状态，不能接诊；
-- 管理员在「医生审核」页通过后：audit_status = 已通过、work_status = 1，才可排班与正常接诊；
-- 驳回时写入 audit_note 并存 sys_user.status = 0（不能登录），重新提交需联系管理员或换账号。
+- 管理员在「医生审核」页通过后：audit_status = 已通过、work_status = 1、sys_user.status = 1
+  （启用），并给该医生发一条「审核通知」站内消息；
+- 驳回时写入 audit_note，保持 sys_user.status = 0（停用），同样发一条「审核通知」消息
+  写清驳回理由；医生可登录看消息与理由，资料修正后联系管理员重新审核。
 
 与管理员开通的差异：
 - 号别（is_expert）默认普通，专家号别由管理员核定，避免自助抬高挂号费口径；
@@ -108,7 +111,9 @@ def register(request):
                 with transaction.atomic():
                     user = SysUser.objects.create(
                         name=data['name'], phone=data['phone'],
-                        password=data['password'], role_type=ROLE_DOCTOR, status=1)
+                        password=data['password'], role_type=ROLE_DOCTOR,
+                        # 注册后默认「停用」，等管理员审核通过才启用；停用期间仍可登录看审核状态
+                        status=0)
                     Doctor.objects.create(
                         doctor_id=user.user_id, dept_id=data['dept_id'],
                         title=data['title'], skill=data['skill'],

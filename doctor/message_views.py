@@ -48,5 +48,7 @@ def messages(request):
         'tabs': [{'key': k, 'label': label, 'count': counts.get(k, 0)}
                  for k, label in FILTER_TABS],
         'notice_page': True,
+        # 被管理员停用（status=0）的账号只能看消息，页头给出说明
+        'limited': request.GET.get('limited') == '1',
     }
     return render(request, 'doctor/messages.html', ctx)
