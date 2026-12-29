@@ -4,7 +4,7 @@
 取消都复用同一套实现，避免各端重复编写号源数量计算。
 """
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Max
 from django.utils import timezone
 
@@ -171,20 +171,26 @@ def create_appointment(patient_id, slot_id, allow_today=False, admin_mode=False)
     )['max_no'] or 0
 
     # 6. 创建预约记录
-    appointment = Appointment.objects.create(
-        order_no=order_no,
-        patient_id=patient_id,
-        doctor_id=slot.doctor_id,
-        dept_id=slot.dept_id,
-        slot_id=slot.slot_id,
-        visit_date=slot.work_date,
-        period=slot.period,
-        reg_type=slot.reg_type,
-        queue_no=max_queue + 1,
-        fee=slot.fee,
-        status='预约',
-        created_at=now
-    )
+    try:
+        appointment = Appointment.objects.create(
+            order_no=order_no,
+            patient_id=patient_id,
+            doctor_id=slot.doctor_id,
+            dept_id=slot.dept_id,
+            slot_id=slot.slot_id,
+            visit_date=slot.work_date,
+            period=slot.period,
+            reg_type=slot.reg_type,
+            queue_no=max_queue + 1,
+            fee=slot.fee,
+            status='预约',
+            created_at=now
+        )
+    except IntegrityError as exc:
+        # 并发挂号时，服务层预检查与数据库唯一索引之间仍可能竞态。
+        if 'uk_appt_patient_active_slot' in str(exc):
+            raise BookingError('您已有该时段的有效预约记录，请勿重复挂号') from exc
+        raise
 
     # 7. 更新号源数量
     slot.booked_qty += 1

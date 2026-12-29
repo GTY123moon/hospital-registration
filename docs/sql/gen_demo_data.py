@@ -22,7 +22,7 @@
 数量口径（与 core/booking_service.py 一致）：
 - booked_qty + remaining_quota = total_quota；
 - booked_qty = 该号源下 预约/已取号/已就诊/爽约 的单数（已取消不占号）；
-- 同一患者同一号源至多一条非「已取消」预约单（uk_appt_patient_active_slot）；
+- 同一患者同一号源至多一条「预约/已取号」有效预约单（uk_appt_patient_active_slot）；
 - 预约单的 visit_date / period / reg_type / fee 取号源快照，queue_no 同号源内从 1 连续。
 """
 import hashlib

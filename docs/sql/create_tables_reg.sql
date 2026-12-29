@@ -165,8 +165,8 @@ CREATE TABLE `appointment` (
     `patient_deleted_at` datetime DEFAULT NULL COMMENT '患者端逻辑删除/隐藏时间；管理员与医生侧保留',
     `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '挂号时间',
     `active_slot_id` bigint GENERATED ALWAYS AS (
-        CASE WHEN `status` = '已取消' THEN NULL ELSE `slot_id` END
-    ) VIRTUAL COMMENT '有效预约对应的号源；已取消置空，供唯一约束使用',
+        CASE WHEN `status` IN ('预约', '已取号') THEN `slot_id` ELSE NULL END
+    ) VIRTUAL COMMENT '未结束预约对应的号源；已就诊/已取消/爽约置空，供唯一约束使用',
     PRIMARY KEY (`appointment_id`),
     UNIQUE KEY `uk_appt_order` (`order_no`),
     UNIQUE KEY `uk_appt_patient_active_slot` (`patient_id`,`active_slot_id`),

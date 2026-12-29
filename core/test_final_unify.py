@@ -235,6 +235,21 @@ class FinalUnifyDbTests(TransactionTestCase):
         Appointment.objects.filter(appointment_id=1002).update(status='爽约')
         assert_no_time_conflict(101, self.today, '09:20-09:50')
 
+    def test_terminal_appointment_does_not_occupy_unique_slot(self):
+        self._create_patient()
+        slot = self._create_slot()
+        self._create_appointment(1001, slot, status='已就诊')
+
+        # 数据库生成列唯一索引也必须释放已就诊终态单占用的号源。
+        second = self._create_appointment(
+            1002, slot, status='预约', order_no='REGTERMINAL0002')
+        self.assertEqual(second.slot_id, slot.slot_id)
+        self.assertEqual(
+            Appointment.objects.filter(
+                patient_id=101, slot_id=slot.slot_id).count(),
+            2,
+        )
+
     @patch('core.checkin_service.is_visit_ended', return_value=False)
     @patch('core.checkin_service.checkin_window_state', return_value='open')
     def test_checkin_get_does_not_write_post_is_idempotent(self, *_mocks):
