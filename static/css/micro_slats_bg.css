@@ -18,7 +18,8 @@
     flex: 0 1 auto;
     width: auto;
     min-width: 0;
-    max-width: 480px;
+    max-width: 500px;
+    align-self: center;
     padding: 0;
     margin-right: 22px;
     text-shadow: 0 2px 12px rgba(6, 34, 48, 0.5);
@@ -30,10 +31,16 @@
 }
 
 /* 左侧整列垫板：一块半透明玻璃板把品牌、文案、插画、胶囊一起托住，浅色、贴近内容边界 */
+/* 尺寸写死（宽 500 / 高 460），让身份选择、职工登录、医生注册三页的左栏图标与插画严格同尺寸同位置 */
 .login-wrap:has(.micro-slats-bg) .login-side-panel {
     display: flex;
     flex-direction: column;
+    justify-content: center;
     gap: 14px;
+    width: 500px;
+    max-width: 100%;
+    height: 460px;
+    box-sizing: border-box;
     padding: 26px 26px 28px;
     border-radius: 26px;
     background:
@@ -69,4 +76,31 @@
 .login-wrap:has(.micro-slats-bg) .login-slogan {
     margin-inline: auto;
     text-align: center;
+    max-width: 400px;
+    /* 预留两行，避免不同页面的副文案换行数不同把插画往下顶 */
+    min-height: 3.8em;
+}
+
+/* 职工登录页副文案强制单行：放开 400px 宽度限制、禁止换行，字号与身份选择页保持一致 */
+.login-wrap:has(.micro-slats-bg) .login-slogan--one-line {
+    max-width: none;
+    white-space: nowrap;
+}
+
+/* 窄屏：卡片竖排堆叠，左栏垫板退回自适应高度，避免写死尺寸溢出 */
+@media (max-width: 900px) {
+    .login-wrap:has(.micro-slats-bg) .login-side {
+        max-width: 100%;
+        align-self: stretch;
+    }
+
+    .login-wrap:has(.micro-slats-bg) .login-side-panel {
+        width: 100%;
+        height: auto;
+    }
+
+    /* 窄屏放不下整行，单行文案回退为正常换行 */
+    .login-wrap:has(.micro-slats-bg) .login-slogan--one-line {
+        white-space: normal;
+    }
 }
