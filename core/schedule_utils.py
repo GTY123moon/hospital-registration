@@ -11,6 +11,8 @@
 
 import re
 
+from django.utils import timezone
+
 # 半天门诊的标准接诊区间（仅用于展示）
 HALF_DAY_RANGES = {
     '上午': '08:00–12:00',
@@ -89,3 +91,43 @@ def period_label(period):
     if _RANGE_RE.match(value):
         return value.replace('-', '–')
     return value
+
+
+# 半天门诊的结束时刻（分钟），用于判断当天该时段是否已经结束
+HALF_DAY_END_MINUTES = {'上午': 12 * 60, '下午': 17 * 60 + 30}
+
+
+def period_end_minutes(period):
+    """时段结束时间距 00:00 的分钟数；无法识别时返回 None。"""
+    if not period:
+        return None
+    value = str(period).strip()
+    if value in HALF_DAY_END_MINUTES:
+        return HALF_DAY_END_MINUTES[value]
+    match = _RANGE_RE.match(value)
+    if match:
+        end_hour, end_minute = int(match.group(3)), int(match.group(4))
+        return end_hour * 60 + end_minute
+    return None
+
+
+def is_visit_ended(visit_date, period, now=None):
+    """就诊日期 + 时段是否已经结束。
+
+    早于今天一律算结束；当天按该时段的结束时刻判断（上午 12:00、下午 17:30，
+    具体区间取区间终点）；时段无法识别时只按日期判断，不误伤当天单。
+    """
+    if not visit_date:
+        return False
+    current = now or timezone.now()
+    if timezone.is_aware(current):
+        current = timezone.localtime(current)
+    today = current.date()
+    if visit_date < today:
+        return True
+    if visit_date > today:
+        return False
+    end = period_end_minutes(period)
+    if end is None:
+        return False
+    return current.hour * 60 + current.minute >= end

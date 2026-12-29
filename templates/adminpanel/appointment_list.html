@@ -143,7 +143,7 @@
                             <a class="au-link" href="{% url 'adminpanel:appointment_change' r.appointment_id %}">改约</a>
                             <a class="au-link danger" href="{% url 'adminpanel:appointment_cancel' r.appointment_id %}">取消</a>
                             {% else %}
-                            <span class="au-link is-disabled" title="当前状态不允许改约或取消">改约</span>
+                            <span class="au-link is-disabled" title="{% if r.expired_note %}{{ r.expired_note }}，不能再改约或取消{% else %}当前状态不允许改约或取消{% endif %}">改约</span>
                             <span class="au-link is-disabled">取消</span>
                             {% endif %}
                         </span>

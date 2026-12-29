@@ -17,13 +17,13 @@ from django.utils.dateparse import parse_date
 from core.booking_service import (
     BookingError, cancel_appointment, reschedule_appointment,
 )
-from core.log_service import write_log
 from core.message_service import (
     notify_appointment_cancelled, notify_appointment_rescheduled,
 )
 from core.models import (
     Appointment, Department, Doctor, OperationLog, Patient, ScheduleSlot, SysUser,
 )
+from core.schedule_utils import is_visit_ended, period_label
 
 from .paging import paginate, qs_with
 from .views import _common, _fmt_show, admin_required
@@ -39,11 +39,31 @@ STATUS_BADGE = {
 # 可执行“取消 / 改约”的状态：只有尚未就诊、也未被取消的单子
 ACTIVE_STATUS = ['预约', '已取号']
 
+# 管理员代操作口径：就诊当天可以取消 / 改约，但当天该时段已结束（上午过 12:00、
+# 下午过 17:30）以及早于今天的预约都按过期处理，不可操作。
+
 ACTION_MODE = {'cancel': '代取消', 'change': '代改约'}
 
 
 def _today():
     return timezone.localdate()
+
+
+def _operable(appt, today=None):
+    """可代操作判定：状态未终结，且就诊日期 + 时段都还没结束（当天未结束可操作）。"""
+    return appt.status in ACTIVE_STATUS and not is_visit_ended(
+        appt.visit_date, appt.period)
+
+
+def _expired_note(appt):
+    """过期原因文案；未过期返回空串。"""
+    today = _today()
+    if appt.visit_date < today:
+        return '该预约已过期（就诊日期 %s）' % appt.visit_date.strftime('%Y-%m-%d')
+    if is_visit_ended(appt.visit_date, appt.period):
+        return '该预约的时段已结束（%s %s）' % (
+            appt.visit_date.strftime('%Y-%m-%d'), period_label(appt.period))
+    return ''
 
 
 def _names(ids):
@@ -127,7 +147,9 @@ def appointment_list(request):
         r.status_badge = STATUS_BADGE.get(r.status, 'badge-gray')
         r.created_text = _fmt_show(r.created_at)
         r.visit_text = r.visit_date.strftime('%Y-%m-%d')
-        r.operable = r.status in ACTIVE_STATUS
+        r.expired_note = _expired_note(r)
+        r.expired = bool(r.expired_note)
+        r.operable = _operable(r)
 
     # 页签链接：保留关键词/科室/医生/日期/每页条数，仅替换 status 并回到第一页。
     tab_items = [{
@@ -222,7 +244,9 @@ def appointment_detail(request, appointment_id):
         'created_text': _fmt_show(appt.created_at),
         'cancel_text': _fmt_show(appt.cancel_time),
         'visit_text': appt.visit_date.strftime('%Y-%m-%d'),
-        'operable': appt.status in ACTIVE_STATUS,
+        'expired_note': _expired_note(appt),
+        'expired': bool(_expired_note(appt)),
+        'operable': _operable(appt),
         'logs': logs,
     })
     return render(request, 'adminpanel/appointment_detail.html', ctx)
@@ -232,13 +256,16 @@ def appointment_detail(request, appointment_id):
 # 代取消 / 代改约（页面框架，POST 暂不开放）
 # --------------------------------------------------------------------------
 def _change_candidates(appt):
-    """改约候选：同科室、可约、未过期、有余量，且排除当前号源。"""
+    """改约候选：同科室、可约、时段未结束、有余量，且排除当前号源。"""
     slots = list(ScheduleSlot.objects
                  .filter(dept_id=appt.dept_id, status=1,
                          work_date__gte=_today(), remaining_quota__gt=0)
                  .exclude(slot_id=appt.slot_id)
                  .select_related('doctor')
-                 .order_by('work_date', 'period', 'doctor_id')[:100])
+                 .order_by('work_date', 'period', 'doctor_id')[:200])
+    # 当天已结束的时段（上午过 12:00 / 下午过 17:30）不能作为改约目标
+    slots = [s for s in slots
+             if not is_visit_ended(s.work_date, s.period)][:100]
     names = _names([s.doctor_id for s in slots])
     for s in slots:
         s.doctor_name = names.get(s.doctor_id, '医生%d' % s.doctor_id)
@@ -268,11 +295,17 @@ def appointment_action(request, appointment_id, mode):
                            % (appt.status, ACTION_MODE[mode]))
             return redirect(detail_url)
 
+        note = _expired_note(appt)
+        if note:
+            messages.error(request, '%s，不能再%s。' % (note, ACTION_MODE[mode]))
+            return redirect(detail_url)
+
         try:
             if mode == 'cancel':
-                cancel_appointment(appt.patient_id, appt.appointment_id)
-                write_log(admin_id, '管理员', '管理员代取消预约',
-                          target_type='appointment', target_id=appt.appointment_id)
+                # admin_actor 开启「代取消」口径：不受就诊当天限制、已取号也可取消，
+                # 但已结束的时段（含当天）与过期预约仍会被服务层拒绝；日志记到管理员名下
+                cancel_appointment(appt.patient_id, appt.appointment_id,
+                                   admin_actor=admin_id)
                 notify_appointment_cancelled(
                     appt,
                     appt.dept.dept_name if appt.dept_id else '未分配科室',
@@ -284,9 +317,8 @@ def appointment_action(request, appointment_id, mode):
             if not new_slot_raw.isdigit():
                 raise BookingError('请选择一个目标号源。')
             new_appt = reschedule_appointment(
-                appt.patient_id, appt.appointment_id, int(new_slot_raw))
-            write_log(admin_id, '管理员', '管理员代改约',
-                      target_type='appointment', target_id=new_appt.appointment_id)
+                appt.patient_id, appt.appointment_id, int(new_slot_raw),
+                admin_actor=admin_id)
             notify_appointment_rescheduled(
                 appt, new_appt,
                 appt.dept.dept_name if appt.dept_id else '未分配科室',
@@ -295,7 +327,7 @@ def appointment_action(request, appointment_id, mode):
                 request, '改约成功，新预约单号为 %s，已向患者推送站内消息。' % new_appt.order_no)
             return redirect('adminpanel:appointment_detail', new_appt.appointment_id)
         except BookingError as exc:
-            # 服务层校验失败（如已取号/就诊当天不可线上取消改约、号源异常等）
+            # 服务层校验失败（如状态不允许、预约已过期、号源异常等）
             messages.error(request, str(exc))
             back = ('adminpanel:appointment_change' if mode == 'change'
                     else 'adminpanel:appointment_cancel')
@@ -311,7 +343,9 @@ def appointment_action(request, appointment_id, mode):
         'dept_name': appt.dept.dept_name if appt.dept_id else '未分配科室',
         'status_badge': STATUS_BADGE.get(appt.status, 'badge-gray'),
         'visit_text': appt.visit_date.strftime('%Y-%m-%d'),
-        'operable': appt.status in ACTIVE_STATUS,
+        'expired_note': _expired_note(appt),
+        'expired': bool(_expired_note(appt)),
+        'operable': _operable(appt),
         'target_slots': _change_candidates(appt) if mode == 'change' else [],
     })
     return render(request, 'adminpanel/appointment_action.html', ctx)

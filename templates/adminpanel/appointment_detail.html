@@ -23,6 +23,8 @@
             {% if operable %}
             <a class="au-btn au-btn-primary au-btn-sm" href="{% url 'adminpanel:appointment_change' appt.appointment_id %}">改约</a>
             <a class="au-btn au-btn-danger au-btn-sm" href="{% url 'adminpanel:appointment_cancel' appt.appointment_id %}">取消</a>
+            {% elif expired %}
+            <span class="uc-btn uc-btn-ghost" title="{{ expired_note }}">时段已结束，不可取消或改约</span>
             {% endif %}
             <a class="uc-btn uc-btn-ghost" href="{% url 'adminpanel:appointment_list' %}">返回列表</a>
         </div>

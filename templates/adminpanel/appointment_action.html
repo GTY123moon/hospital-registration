@@ -19,8 +19,10 @@
         <a class="uc-btn uc-btn-ghost" href="{% url 'adminpanel:appointment_detail' appt.appointment_id %}">返回预约单</a>
     </div>
 
-    {% if not operable %}
-    <div class="form-error">当前状态为「{{ appt.status }}」，只有「预约 / 已取号」状态可进入操作页；能否最终提交以挂号事务规则为准（如已取号、就诊当天等情形会被服务层拦截）。</div>
+    {% if expired %}
+    <div class="form-error">{{ expired_note }}，已结束的预约单不能再取消或改约，只能查看历史记录。</div>
+    {% elif not operable %}
+    <div class="form-error">当前状态为「{{ appt.status }}」，只有「预约 / 已取号」状态可以代取消或代改约。就诊当天、时段尚未结束的预约不受限制，可正常操作。</div>
     {% endif %}
 
     <div class="uc-card">
@@ -42,7 +44,9 @@
         <h3 class="uc-card-title">代患者取消预约</h3>
         <p class="uc-hint">
             取消后这张预约单作废，号源立即释放回号池，其他患者可以重新预约该时段；预约记录会保留，不会删除。
-            取消与患者端走同一套事务与校验（仅未到就诊日的「预约」单可在线取消），并额外记录管理员操作日志。
+            管理员代取消不受就诊当天限制（「预约 / 已取号」均可取消，包括当天就诊的单），
+            但当天该时段已结束（上午 12:00、下午 17:30 之后）以及已过就诊日的预约不可操作；
+            号源回补仍走患者端同一套事务，并记录管理员操作日志。
         </p>
         <form method="post" action="" onsubmit="return confirm('确认代患者取消该预约？号源将立即回补。');">
             {% csrf_token %}
@@ -60,7 +64,7 @@
     {% else %}
     <div class="uc-card">
         <h3 class="uc-card-title">选择目标号源</h3>
-        <p class="uc-tip">只能改到同科室、还没约满且未过期的号源；日期与剩余号量为实时数据。</p>
+        <p class="uc-tip">只能改到同科室、还没约满的号源；当天尚未结束的时段也可以改，已结束（上午过 12:00、下午过 17:30）或早于今天的号源不可选；日期与剩余号量为实时数据。</p>
         {% if target_slots %}
         <div class="au-table-wrap">
             <table class="au-table">
@@ -105,7 +109,7 @@
                 <button class="au-btn au-btn-primary" type="submit">确认改约</button>
                 {% else %}
                 <button class="au-btn au-btn-primary" type="button" disabled>
-                    {% if not operable %}当前状态不可改约{% else %}暂无目标号源{% endif %}
+                    {% if expired %}时段已结束，不可改约{% elif not operable %}当前状态不可改约{% else %}暂无目标号源{% endif %}
                 </button>
                 {% endif %}
                 <a class="uc-btn uc-btn-ghost" href="{% url 'adminpanel:appointment_detail' appt.appointment_id %}">返回</a>

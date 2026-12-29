@@ -324,12 +324,24 @@ class StatsAndSchedulePageDbTests(TransactionTestCase):
         resp = client.get(reverse('adminpanel:workload'))
         self.assertNotEqual(resp.status_code, 200)
 
-    def _seed_bookable_appointment(self, aid=1001, status='预约'):
+    def _freeze_at(self, hour, minute=0):
+        """把「现在」固定到当天某时刻，便于验证时段是否结束。"""
+        from unittest import mock
+        fixed = timezone.localtime().replace(
+            hour=hour, minute=minute, second=0, microsecond=0)
+        patcher = mock.patch('core.schedule_utils.timezone.now',
+                             return_value=fixed)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return fixed
+
+    def _seed_bookable_appointment(self, aid=1001, status='预约', day_offset=1,
+                                   period='上午'):
         import datetime
         from core.models import (
             Appointment, Department, Doctor, Patient, ScheduleSlot, SysUser,
         )
-        tomorrow = timezone.localdate() + datetime.timedelta(days=1)
+        visit_day = timezone.localdate() + datetime.timedelta(days=day_offset)
         Department.objects.create(
             dept_id=1, dept_name='消化内科', alias='', description='',
             disease_keywords='', status=1, created_at=timezone.now())
@@ -347,13 +359,13 @@ class StatsAndSchedulePageDbTests(TransactionTestCase):
             age=28, allergy='无', address='天津', medical_history='无',
             medical_no='M00101', created_at=timezone.now())
         slot = ScheduleSlot.objects.create(
-            slot_id=501, doctor_id=201, dept_id=1, work_date=tomorrow,
-            period='上午', reg_type='普通', total_quota=20, booked_qty=1,
+            slot_id=501, doctor_id=201, dept_id=1, work_date=visit_day,
+            period=period, reg_type='普通', total_quota=20, booked_qty=1,
             remaining_quota=19, fee=50, status=1, created_at=timezone.now())
         appt = Appointment.objects.create(
             appointment_id=aid, order_no=f'REG{aid:021d}', patient_id=101,
-            doctor_id=201, dept_id=1, slot_id=501, visit_date=tomorrow,
-            period='上午', reg_type='普通', queue_no=1, fee=50,
+            doctor_id=201, dept_id=1, slot_id=501, visit_date=visit_day,
+            period=period, reg_type='普通', queue_no=1, fee=50,
             status=status, created_at=timezone.now())
         return appt, slot
 
@@ -388,13 +400,155 @@ class StatsAndSchedulePageDbTests(TransactionTestCase):
         # 号源回补：booked 1->0，remaining 19->20
         self.assertEqual(slot.booked_qty, 0)
         self.assertEqual(slot.remaining_quota, 20)
-        # 患者服务日志 + 管理员代操作审计日志
-        self.assertTrue(OperationLog.objects.filter(
+        # 日志只记一条，且记到管理员名下（service 内统一按 admin_actor 落日志）
+        self.assertFalse(OperationLog.objects.filter(
             target_type='appointment', target_id=appt.appointment_id,
             action='取消预约').exists())
         self.assertTrue(OperationLog.objects.filter(
             target_type='appointment', target_id=appt.appointment_id,
             action='管理员代取消预约').exists())
+
+    def test_admin_can_cancel_on_the_visit_day(self):
+        """当天就诊、且时段还没结束（上午 09:00 看上午号）：管理员可以直接取消。"""
+        from core.models import Appointment, ScheduleSlot
+        self._freeze_at(9)
+        appt, slot = self._seed_bookable_appointment(aid=1010, day_offset=0)
+        resp = self.client.post(
+            reverse('adminpanel:appointment_cancel',
+                    args=[appt.appointment_id]))
+        self.assertEqual(resp.status_code, 302)
+        appt.refresh_from_db()
+        slot.refresh_from_db()
+        self.assertEqual(appt.status, '已取消')
+        self.assertEqual(slot.booked_qty, 0)
+        self.assertEqual(slot.remaining_quota, 20)
+
+    def test_admin_cannot_cancel_after_period_ended_same_day(self):
+        """当天上午的号，过了 12:00 算时段已结束：拒绝取消。"""
+        from core.models import Appointment, ScheduleSlot
+        self._freeze_at(14, 0)
+        appt, slot = self._seed_bookable_appointment(aid=1015, day_offset=0)
+        resp = self.client.post(
+            reverse('adminpanel:appointment_cancel',
+                    args=[appt.appointment_id]))
+        self.assertEqual(resp.status_code, 302)
+        appt.refresh_from_db()
+        slot.refresh_from_db()
+        self.assertEqual(appt.status, '预约')
+        self.assertEqual(slot.booked_qty, 1)
+        self.assertEqual(slot.remaining_quota, 19)
+
+    def test_admin_can_cancel_same_day_afternoon_before_1730(self):
+        """当天下午的号，17:00 仍可取消；17:30 之后就不可。"""
+        from core.models import Appointment, ScheduleSlot
+        self._freeze_at(17, 0)
+        appt, slot = self._seed_bookable_appointment(aid=1016, day_offset=0,
+                                                    period='下午')
+        resp = self.client.post(
+            reverse('adminpanel:appointment_cancel',
+                    args=[appt.appointment_id]))
+        self.assertEqual(resp.status_code, 302)
+        appt.refresh_from_db()
+        self.assertEqual(appt.status, '已取消')
+
+    def test_admin_cannot_reschedule_to_ended_period(self):
+        """改约目标不能选当天已结束的时段：上午的号在 14:00 不能改进去。"""
+        import datetime
+        from core.models import Appointment, ScheduleSlot
+        self._freeze_at(14, 0)
+        appt, old_slot = self._seed_bookable_appointment(aid=1017, day_offset=1)
+        ended_slot = ScheduleSlot.objects.create(
+            slot_id=504, doctor_id=201, dept_id=1,
+            work_date=timezone.localdate(),
+            period='上午', reg_type='普通', total_quota=20, booked_qty=0,
+            remaining_quota=20, fee=50, status=1, created_at=timezone.now())
+        resp = self.client.post(
+            reverse('adminpanel:appointment_change', args=[appt.appointment_id]),
+            {'slot_id': str(ended_slot.slot_id)})
+        self.assertEqual(resp.status_code, 302)
+        appt.refresh_from_db()
+        ended_slot.refresh_from_db()
+        self.assertEqual(appt.status, '预约')
+        self.assertEqual(appt.slot_id, old_slot.slot_id)
+        self.assertEqual(ended_slot.booked_qty, 0)
+
+    def test_admin_can_cancel_checked_in_appointment(self):
+        """「已取号」的单也能代取消，不再只限「预约」。"""
+        from core.models import Appointment, ScheduleSlot
+        appt, slot = self._seed_bookable_appointment(aid=1011, status='已取号')
+        resp = self.client.post(
+            reverse('adminpanel:appointment_cancel',
+                    args=[appt.appointment_id]))
+        self.assertEqual(resp.status_code, 302)
+        appt.refresh_from_db()
+        slot.refresh_from_db()
+        self.assertEqual(appt.status, '已取消')
+        self.assertEqual(slot.booked_qty, 0)
+
+    def test_admin_cannot_cancel_expired_appointment(self):
+        """早于今天的过期预约：拒绝，状态与号源都不动。"""
+        from core.models import Appointment, ScheduleSlot
+        appt, slot = self._seed_bookable_appointment(aid=1012, day_offset=-2)
+        resp = self.client.post(
+            reverse('adminpanel:appointment_cancel',
+                    args=[appt.appointment_id]))
+        self.assertEqual(resp.status_code, 302)
+        appt.refresh_from_db()
+        slot.refresh_from_db()
+        self.assertEqual(appt.status, '预约')
+        self.assertEqual(slot.booked_qty, 1)
+        self.assertEqual(slot.remaining_quota, 19)
+
+    def test_admin_can_reschedule_on_the_visit_day(self):
+        """当天预约可由管理员改到另一个号源；旧号源回补、新号源扣减。"""
+        import datetime
+        from core.models import Appointment, ScheduleSlot
+        self._freeze_at(9)
+        appt, old_slot = self._seed_bookable_appointment(aid=1013, day_offset=0)
+        new_slot = ScheduleSlot.objects.create(
+            slot_id=502, doctor_id=201, dept_id=1,
+            work_date=timezone.localdate() + datetime.timedelta(days=2),
+            period='下午', reg_type='普通', total_quota=20, booked_qty=0,
+            remaining_quota=20, fee=50, status=1, created_at=timezone.now())
+        resp = self.client.post(
+            reverse('adminpanel:appointment_change', args=[appt.appointment_id]),
+            {'slot_id': str(new_slot.slot_id)})
+        self.assertEqual(resp.status_code, 302)
+        appt.refresh_from_db()
+        old_slot.refresh_from_db()
+        new_slot.refresh_from_db()
+        # 改约=旧单置「已取消」+ 新开一单
+        self.assertEqual(appt.status, '已取消')
+        fresh = Appointment.objects.get(slot_id=new_slot.slot_id,
+                                       patient_id=appt.patient_id)
+        self.assertEqual(fresh.status, '预约')
+        self.assertEqual(fresh.visit_date, new_slot.work_date)
+        self.assertEqual(old_slot.booked_qty, 0)
+        self.assertEqual(new_slot.booked_qty, 1)
+
+    def test_admin_cannot_reschedule_expired_appointment(self):
+        from core.models import Appointment, ScheduleSlot
+        import datetime
+        appt, old_slot = self._seed_bookable_appointment(aid=1014, day_offset=-1)
+        new_slot = ScheduleSlot.objects.create(
+            slot_id=503, doctor_id=201, dept_id=1,
+            work_date=timezone.localdate() + datetime.timedelta(days=2),
+            period='下午', reg_type='普通', total_quota=20, booked_qty=0,
+            remaining_quota=20, fee=50, status=1, created_at=timezone.now())
+        resp = self.client.post(
+            reverse('adminpanel:appointment_change', args=[appt.appointment_id]),
+            {'slot_id': str(new_slot.slot_id)})
+        self.assertEqual(resp.status_code, 302)
+        appt.refresh_from_db()
+        old_slot.refresh_from_db()
+        new_slot.refresh_from_db()
+        # 过期单被拦下：旧单仍「预约」、旧号源不回补、新号源不被占用
+        self.assertEqual(appt.status, '预约')
+        self.assertEqual(appt.slot_id, old_slot.slot_id)
+        self.assertFalse(Appointment.objects.filter(
+            slot_id=new_slot.slot_id, patient_id=appt.patient_id).exists())
+        self.assertEqual(old_slot.booked_qty, 1)
+        self.assertEqual(new_slot.booked_qty, 0)
 
     def test_admin_cancel_rejects_non_cancellable_status(self):
         from core.models import Appointment, ScheduleSlot
