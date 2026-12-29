@@ -1,0 +1,13 @@
+{% comment %}
+成员2 的侧边栏入口：医生审核。
+单独放 partial、base.html 只加一行 include，避免与其他成员在同一段 HTML 上冲突。
+{% endcomment %}
+<a class="his-rail-item {% if active == 'doctor_audit' %}active{% endif %}"
+   href="{% url 'adminpanel:doctor_audit' %}">
+    <svg class="rail-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3l7 3v6c0 4-3 7.5-7 9-4-1.5-7-5-7-9V6z"/>
+        <path d="M9 12l2 2 4-4"/>
+    </svg>
+    <span class="rail-label">审核</span>
+</a>

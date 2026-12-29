@@ -349,3 +349,36 @@
         width: 100%;
     }
 }
+
+/* ---------------------------------------------------------------------
+   注册审核横幅（医生自助注册 → 管理员审核）
+   --------------------------------------------------------------------- */
+.doc-audit-banner {
+    margin-bottom: 16px;
+    padding: 14px 18px;
+    border-radius: 10px;
+    border-left: 4px solid #f59e0b;
+    background: #fff8e6;
+    color: #7a4a00;
+}
+
+.doc-audit-banner.is-rejected {
+    border-left-color: #e05252;
+    background: #fdeeee;
+    color: #8a2323;
+}
+
+.doc-audit-banner .dab-head {
+    font-size: 15px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.doc-audit-banner .dab-text {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.7;
+}

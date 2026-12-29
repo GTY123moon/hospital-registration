@@ -79,6 +79,11 @@ class Doctor(models.Model):
     work_status = models.SmallIntegerField(default=0)
     gender = models.CharField(max_length=20, null=True, blank=True)
     is_expert = models.SmallIntegerField(default=0, help_text='0=普通，1=专家')
+    audit_status = models.CharField(
+        max_length=10, default='已通过',
+        help_text='注册审核状态：待审核/已通过/已驳回；仅已通过可被排班、可接诊')
+    audit_note = models.CharField(
+        max_length=200, null=True, blank=True, help_text='管理员驳回理由')
 
     class Meta:
         managed = False

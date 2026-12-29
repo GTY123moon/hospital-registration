@@ -1,0 +1,92 @@
+{% extends 'adminpanel/base.html' %}
+{% load static %}
+
+{% block title %}医生审核 · 管理员工作台{% endblock %}
+{% block crumb %}医生审核{% endblock %}
+{% block tab %}医生审核{% endblock %}
+
+{% block main %}
+
+<div class="topbar">
+    <div>
+        <h2>医生审核</h2>
+        <span class="user-info">医生在登录页自助注册后落在此处：通过审核后才会出现在号源管理的医生下拉里，医生端才能进入接诊业务</span>
+    </div>
+</div>
+
+{% if ok == 'approved' %}<div class="form-success">已通过审核，该医生现在可以被安排排班、正常接诊。</div>{% endif %}
+{% if ok == 'rejected' %}<div class="form-success">已驳回，已记录驳回理由并停用该账号登录。</div>{% endif %}
+{% if err == 'note' %}<div class="form-error">驳回时必须填写理由，方便医生修改资料后重新提交。</div>{% endif %}
+
+<div class="card">
+    <div class="role-chips">
+        {% for key, label, count in tabs %}
+        <a class="role-chip {% if tab == key %}active{% endif %}"
+           href="?tab={{ key }}{% if keyword %}&q={{ keyword }}{% endif %}">{{ label }} {{ count }}</a>
+        {% endfor %}
+    </div>
+
+    <form class="form-inline" method="get" action="">
+        <input type="hidden" name="tab" value="{{ tab }}">
+        <input type="text" name="q" value="{{ keyword }}" placeholder="姓名 / 工作账号">
+        <button class="btn-primary" type="submit">筛选</button>
+        <a class="btn-secondary" href="{% url 'adminpanel:doctor_audit' %}?tab={{ tab }}">重置</a>
+    </form>
+
+    {% if rows %}
+    <table class="presc-table">
+        <thead>
+            <tr>
+                <th>工作账号</th><th>姓名</th><th>科室</th><th>职称</th>
+                <th>擅长方向</th><th>在岗</th><th>审核状态</th><th>操作</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for d in rows %}
+            <tr>
+                <td>{{ d.phone }}</td>
+                <td>{{ d.name }}{% if d.is_expert %} <span class="badge badge-blue">专家</span>{% endif %}</td>
+                <td>{{ d.dept_name }}</td>
+                <td>{{ d.title }}</td>
+                <td>{{ d.skill }}</td>
+                <td>{{ d.work_status }}</td>
+                <td>
+                    <span class="badge {{ d.badge }}">{{ d.audit_status }}</span>
+                    {% if d.note %}<div class="user-info">理由：{{ d.note }}</div>{% endif %}
+                    {% if not d.login_ok %}<div class="user-info">账号已停用</div>{% endif %}
+                </td>
+                <td>
+                    {% if d.audit_status != '已通过' %}
+                    <form method="post" action="{% url 'adminpanel:doctor_audit_approve' d.doctor_id %}"
+                          style="display:inline"
+                          onsubmit="return confirm('通过 {{ d.name }} 的注册审核？通过后即可排班与接诊。');">
+                        {% csrf_token %}
+                        <input type="hidden" name="tab" value="{{ tab }}">
+                        <input type="hidden" name="q" value="{{ keyword }}">
+                        <button class="link-btn" type="submit">通过</button>
+                    </form>
+                    {% endif %}
+                    {% if d.audit_status != '已驳回' %}
+                    <form method="post" action="{% url 'adminpanel:doctor_audit_reject' d.doctor_id %}"
+                          style="display:inline"
+                          onsubmit="return confirm('驳回 {{ d.name }} 的注册申请？驳回后该账号不能登录。');">
+                        {% csrf_token %}
+                        <input type="hidden" name="tab" value="{{ tab }}">
+                        <input type="hidden" name="q" value="{{ keyword }}">
+                        <input type="text" name="note" maxlength="200" placeholder="驳回理由"
+                               style="width:7em;margin-left:6px">
+                        <button class="link-btn link-danger" type="submit">驳回</button>
+                    </form>
+                    {% endif %}
+                    <a class="link-btn" href="{% url 'adminpanel:account_edit' d.doctor_id %}">改资料</a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% include 'adminpanel/_pager.html' %}
+    {% else %}
+    <p class="empty-tip">当前页签下没有医生记录。医生可在登录页「注册医生账号」自助提交。</p>
+    {% endif %}
+</div>
+{% endblock %}

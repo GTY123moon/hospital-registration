@@ -1,10 +1,15 @@
-"""医生端自主注册（不走管理员开通）。
+"""医生端自主注册（不走管理员开通，注册后需管理员审核）。
 
 口径与管理端开通账号（adminpanel._read_doctor_form / account_form）保持一致：
 - 工作账号 8 位数字且首位为 2（如 20000015），全局唯一；
 - 内部密钥至少 6 位，明文存储，与现有账号一致；
-- 必须选择启用中的科室；
-- 注册成功即 status=1、work_status=1，可直接用「工作账号 + 内部密钥」登录。
+- 必须选择启用中的科室。
+
+审核口径（本轮新增）：
+- 注册成功 = 账号可登录，但 doctor.audit_status = 待审核、work_status = 0（离线）；
+- 待审核/已驳回期间：不能排班（管理端排班表单选不到）、工作台只显示审核状态，不能接诊；
+- 管理员在「医生审核」页通过后：audit_status = 已通过、work_status = 1，才可排班与正常接诊；
+- 驳回时写入 audit_note 并存 sys_user.status = 0（不能登录），重新提交需联系管理员或换账号。
 
 与管理员开通的差异：
 - 号别（is_expert）默认普通，专家号别由管理员核定，避免自助抬高挂号费口径；
@@ -107,14 +112,16 @@ def register(request):
                     Doctor.objects.create(
                         doctor_id=user.user_id, dept_id=data['dept_id'],
                         title=data['title'], skill=data['skill'],
-                        gender=data['gender'], work_status=1, is_expert=0)
+                        gender=data['gender'], work_status=0, is_expert=0,
+                        audit_status='待审核')
                     write_log(user.user_id, '医生', '注册',
                               target_type='doctor', target_id=user.user_id)
             except IntegrityError:
                 errors.append('注册失败：工作账号可能已被占用，请换一个后重试')
             else:
                 return redirect(
-                    reverse('accounts:staff_login', args=['doctor']) + '?registered=1')
+                    reverse('accounts:staff_login', args=['doctor'])
+                    + '?registered=1&pending=1')
 
     return render(request, 'doctor/register.html', {
         'form': form,

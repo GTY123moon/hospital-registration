@@ -55,6 +55,12 @@ OPINION_TABS = [
 WEEKDAY_CN = ('周一', '周二', '周三', '周四', '周五', '周六', '周日')
 SLOT_STATE_BADGE = {'可预约': 'badge-green', '已约满': 'badge-orange', '停诊': 'badge-gray'}
 
+# 注册审核口径：只有「已通过」的医生才可被排班、才可接诊
+AUDIT_PENDING = '待审核'
+AUDIT_PASSED = '已通过'
+AUDIT_REJECTED = '已驳回'
+AUDIT_BADGE = {'待审核': 'badge-orange', '已通过': 'badge-green', '已驳回': 'badge-red'}
+
 
 # ---------------------------------------------------------------------
 # 会话与守卫
@@ -86,6 +92,42 @@ def _current_doctor(request):
         return Doctor.objects.get(doctor_id=staff_id)
     except Doctor.DoesNotExist:
         return None
+
+
+# ---------------------------------------------------------------------
+# 注册审核（自助注册的医生在管理员审核通过前不能接诊、不能被排班）
+# ---------------------------------------------------------------------
+def _audit_state(doctor):
+    """取医生注册审核状态；历史数据没有该列值时按「已通过」处理。"""
+    return getattr(doctor, 'audit_status', AUDIT_PASSED) or AUDIT_PASSED
+
+
+def _audit_brief(doctor):
+    """模板用的审核摘要：状态、徽章、驳回理由、是否已通过。"""
+    state = _audit_state(doctor)
+    return {
+        'state': state,
+        'badge': AUDIT_BADGE.get(state, 'badge-gray'),
+        'note': getattr(doctor, 'audit_note', '') or '',
+        'passed': state == AUDIT_PASSED,
+        'pending': state == AUDIT_PENDING,
+        'rejected': state == AUDIT_REJECTED,
+    }
+
+
+def audit_approved_required(view_func):
+    """审核守卫：待审核/已驳回的医生只能停在审核状态页，进不了接诊业务。"""
+    @wraps(view_func)
+    def wrapper(request, *args, **kwargs):
+        doctor = _current_doctor(request)
+        if doctor and _audit_state(doctor) != AUDIT_PASSED:
+            brief = _audit_brief(doctor)
+            messages.warning(
+                request,
+                '账号%s，管理员审核通过后才能排班与接诊。' % brief['state'])
+            return redirect('doctor:dashboard')
+        return view_func(request, *args, **kwargs)
+    return wrapper
 
 
 # ---------------------------------------------------------------------
@@ -361,6 +403,7 @@ def workbench(request):
         'nav': 'workbench',
         'active_menu': 'workbench',
         'doctor': _doctor_brief(doctor),
+        'audit': _audit_brief(doctor),
         'today_rows': today_rows,
         'later_count': len(later_rows),
         'review_todos': review_todos,
@@ -380,6 +423,7 @@ def workbench(request):
 # 预约患者（分类标签 + 筛选 + 分页表格）
 # ---------------------------------------------------------------------
 @doctor_required
+@audit_approved_required
 def patients(request):
     doctor = _current_doctor(request)
     if not doctor:
@@ -420,6 +464,7 @@ def patients(request):
 # 预问诊记录列表（待填写 / 已填写 / 全部）
 # ---------------------------------------------------------------------
 @doctor_required
+@audit_approved_required
 def review_list(request):
     doctor = _current_doctor(request)
     if not doctor:
@@ -570,6 +615,7 @@ def schedule(request):
         'nav': 'schedule',
         'active_menu': 'schedule',
         'doctor': _doctor_brief(doctor),
+        'audit': _audit_brief(doctor),
         'rows': rows,
         'start_date': start.strftime('%Y-%m-%d'),
         'end_date': end.strftime('%Y-%m-%d'),
@@ -595,6 +641,7 @@ def schedule(request):
 # 接诊详情
 # ---------------------------------------------------------------------
 @doctor_required
+@audit_approved_required
 def appointment_detail(request, appointment_id):
     """接诊详情：患者档案 + 可读化预问诊资料 + 本人接诊意见表单。
 
@@ -643,6 +690,7 @@ def appointment_detail(request, appointment_id):
 # 保存接诊意见（沿用 review_comment 字段；不再写 review_result）
 # ---------------------------------------------------------------------
 @doctor_required
+@audit_approved_required
 def appointment_review(request, appointment_id):
     """保存医生本人接诊意见并写操作日志。
 
@@ -749,5 +797,6 @@ def profile(request):
         'doctor': {'name': form['name'], 'title': form['title'], 'skill': form['skill']},
         'dept_name': dept_name,
         'expert_text': expert_text,
+        'audit': _audit_brief(doctor),
         'saved': request.GET.get('saved') == '1',
     })

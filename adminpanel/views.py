@@ -329,6 +329,9 @@ def _account_rows(users):
                     dept_map.get(profile.dept_id, '未分配科室'), profile.title or '医师')
                 if profile.is_expert == 1:
                     u.extra += ' · 专家'
+                audit_state = getattr(profile, 'audit_status', '已通过') or '已通过'
+                if audit_state != '已通过':
+                    u.extra += ' · 注册%s' % audit_state
                 u.work_status = profile.work_status
             else:
                 u.extra = '未建医师档案'

@@ -48,9 +48,17 @@ def _today():
     return timezone.localdate()
 
 
-def _doctor_options():
-    """医生下拉数据：doctor + 姓名 + 科室 + 号别，供列表筛选与表单选择。"""
-    doctors = list(Doctor.objects.all().order_by('dept_id', 'doctor_id'))
+def _doctor_options(approved_only=False, include_id=None):
+    """医生下拉数据：doctor + 姓名 + 科室 + 号别，供列表筛选与表单选择。
+
+    approved_only=True 时只列注册审核「已通过」的医生：自助注册待审核/已驳回的
+    医生不能排班，避免未审核就放出号源；include_id 用于编辑历史号源时兜底保留本人。
+    """
+    doctors = Doctor.objects.all()
+    if approved_only:
+        from django.db.models import Q
+        doctors = doctors.filter(Q(audit_status='已通过') | Q(doctor_id=include_id))
+    doctors = list(doctors.order_by('dept_id', 'doctor_id'))
     names = dict(SysUser.objects.filter(
         user_id__in=[d.doctor_id for d in doctors]).values_list('user_id', 'name'))
     depts = dict(Department.objects.values_list('dept_id', 'dept_name'))
@@ -227,6 +235,12 @@ def _read_slot_form(post, slot=None):
         if not doctor:
             errors.append('所选医生不存在')
         else:
+            audit_state = getattr(doctor, 'audit_status', '已通过') or '已通过'
+            if audit_state != '已通过':
+                errors.append(
+                    '医生「%s」注册审核状态为「%s」，通过审核后才能安排排班'
+                    % (SysUser.objects.filter(pk=doctor.doctor_id).values_list(
+                        'name', flat=True).first() or doctor.doctor_id, audit_state))
             dept = Department.objects.filter(dept_id=doctor.dept_id).first()
             if not dept:
                 errors.append('该医生尚未分配科室，请先在账号管理中补全')
@@ -353,7 +367,7 @@ def schedule_create(request):
         'form': form,
         'errors': errors,
         'departments': list(Department.objects.order_by('dept_id')),
-        'doctors': _doctor_options(),
+        'doctors': _doctor_options(approved_only=True),
         'periods': PERIODS,
         'period_groups': PERIOD_FORM_GROUPS,
         'period_choices': PERIOD_CHOICES,
@@ -422,7 +436,7 @@ def schedule_edit(request, slot_id):
         'form': form,
         'errors': errors,
         'departments': list(Department.objects.order_by('dept_id')),
-        'doctors': _doctor_options(),
+        'doctors': _doctor_options(approved_only=True, include_id=slot.doctor_id),
         'periods': PERIODS,
         'period_groups': PERIOD_FORM_GROUPS,
         'period_choices': PERIOD_CHOICES,

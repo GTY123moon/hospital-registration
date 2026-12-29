@@ -9,6 +9,21 @@
 {% block main %}
 <div class="doc-page">
 
+    {% if audit and not audit.passed %}
+    <div class="doc-audit-banner{% if audit.rejected %} is-rejected{% endif %}">
+        <div class="dab-head">
+            注册审核状态：<span class="badge {{ audit.badge }}">{{ audit.state }}</span>
+        </div>
+        <p class="dab-text">
+            {% if audit.pending %}
+            账号已提交，正在等待管理员审核。审核通过后才会被安排排班、才能接诊患者；等待期间可以先在「个人中心」补全职称与擅长方向。
+            {% else %}
+            注册申请被驳回{% if audit.note %}（理由：{{ audit.note }}）{% endif %}，当前账号不能接诊。修改资料后请联系管理员重新审核。
+            {% endif %}
+        </p>
+    </div>
+    {% endif %}
+
     <!-- 第一部分：医生基本信息 -->
     <div class="doc-welcome">
         <div class="doc-welcome-text">

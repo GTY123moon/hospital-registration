@@ -29,7 +29,11 @@
         {% endif %}
 
         {% if request.GET.registered %}
-        <div class="form-success">注册成功，请用刚填的工作账号和内部密钥登录。</div>
+            {% if request.GET.pending %}
+            <div class="form-success">注册成功，已提交管理员审核。审核通过后才会被安排排班、才能接诊；现在可以先登录查看审核进度。</div>
+            {% else %}
+            <div class="form-success">注册成功，请用刚填的工作账号和内部密钥登录。</div>
+            {% endif %}
         {% endif %}
 
         {% if role %}
@@ -60,13 +64,13 @@
             <button class="btn-primary btn-block" type="submit">登 录</button>
         </form>
         <div class="login-foot">
-            <a href="{% url 'accounts:role_select' %}">返回身份选择</a>
-            {% if role == 'doctor' %}
-            &nbsp;·&nbsp;
+            {% if role == 'doctor' or not role %}
             <a href="{% url 'doctor:register' %}">注册医生账号</a>
+            &nbsp;·&nbsp;
             {% endif %}
+            <a href="{% url 'accounts:role_select' %}">返回身份选择</a>
         </div>
-        <p class="login-tip">演示内部密钥：demo123456。医生可自助注册；管理员账号仍由后台统一开通。</p>
+        <p class="login-tip">演示内部密钥：demo123456。医生可自助注册，注册后需管理员审核通过才能排班与接诊；管理员账号仍由后台统一开通。</p>
     </div>
 </div>
 <script type="module" src="{% static 'js/micro_slats_bg.js' %}"></script>

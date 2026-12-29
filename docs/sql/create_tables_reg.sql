@@ -102,12 +102,15 @@ CREATE TABLE `doctor` (
     `work_status` smallint NOT NULL DEFAULT '0' COMMENT '在岗状态：0=离线，1=在线，2=忙碌',
     `gender` varchar(20) DEFAULT NULL COMMENT '性别：男/女/其他',
     `is_expert` tinyint NOT NULL DEFAULT '0' COMMENT '是否专家：0=普通，1=专家',
+    `audit_status` varchar(10) NOT NULL DEFAULT '已通过' COMMENT '注册审核状态：待审核/已通过/已驳回',
+    `audit_note` varchar(200) DEFAULT NULL COMMENT '管理员驳回理由',
     PRIMARY KEY (`doctor_id`),
     KEY `idx_doctor_dept` (`dept_id`),
     CONSTRAINT `fk_doctor_user` FOREIGN KEY (`doctor_id`) REFERENCES `sys_user` (`user_id`),
     CONSTRAINT `fk_doctor_dept` FOREIGN KEY (`dept_id`) REFERENCES `department` (`dept_id`),
     CONSTRAINT `chk_doctor_status` CHECK ((`work_status` in (0,1,2))),
-    CONSTRAINT `chk_doctor_expert` CHECK ((`is_expert` in (0,1)))
+    CONSTRAINT `chk_doctor_expert` CHECK ((`is_expert` in (0,1))),
+    CONSTRAINT `chk_doctor_audit` CHECK ((`audit_status` in ('待审核','已通过','已驳回')))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='医生信息表';
 
 

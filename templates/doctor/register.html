@@ -16,13 +16,13 @@
     <div class="login-side">
         <div class="login-side-panel">
             <div class="login-logo">门诊预约挂号系统</div>
-            <div class="login-slogan">医生自助注册 · 注册成功后即可用工作账号与内部密钥登录接诊台。</div>
+            <div class="login-slogan">医生自助注册 · 提交后由管理员审核，审核通过后才能排班与接诊。</div>
             {% include 'accounts/_login_art.html' %}
         </div>
     </div>
     <div class="login-card login-card--register" style="max-height:88vh;overflow-y:auto;">
         <h1>医生注册</h1>
-        <p class="sub">注册即启用，待管理员安排出诊后患者才可预约</p>
+        <p class="sub">提交后由管理员审核；审核通过前不排班、不接诊</p>
 
         {% if errors %}
         <div class="form-error">
