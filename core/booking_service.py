@@ -171,26 +171,38 @@ def create_appointment(patient_id, slot_id, allow_today=False, admin_mode=False)
     )['max_no'] or 0
 
     # 6. 创建预约记录
-    try:
-        appointment = Appointment.objects.create(
-            order_no=order_no,
-            patient_id=patient_id,
-            doctor_id=slot.doctor_id,
-            dept_id=slot.dept_id,
-            slot_id=slot.slot_id,
-            visit_date=slot.work_date,
-            period=slot.period,
-            reg_type=slot.reg_type,
-            queue_no=max_queue + 1,
-            fee=slot.fee,
-            status='预约',
-            created_at=now
-        )
-    except IntegrityError as exc:
-        # 并发挂号时，服务层预检查与数据库唯一索引之间仍可能竞态。
-        if 'uk_appt_patient_active_slot' in str(exc):
-            raise BookingError('您已有该时段的有效预约记录，请勿重复挂号') from exc
-        raise
+    order_no_base = order_no
+    appointment = None
+    for attempt in range(5):
+        if attempt:
+            # 同一患者同一秒内多次下单（改约、失败重试、并发点击）会撞
+            # uk_appt_order，追加两位序号后缀重试，单号前缀口径保持不变。
+            order_no = '%s%02d' % (order_no_base, attempt)
+        try:
+            with transaction.atomic():
+                appointment = Appointment.objects.create(
+                    order_no=order_no,
+                    patient_id=patient_id,
+                    doctor_id=slot.doctor_id,
+                    dept_id=slot.dept_id,
+                    slot_id=slot.slot_id,
+                    visit_date=slot.work_date,
+                    period=slot.period,
+                    reg_type=slot.reg_type,
+                    queue_no=max_queue + 1,
+                    fee=slot.fee,
+                    status='预约',
+                    created_at=now
+                )
+            break
+        except IntegrityError as exc:
+            message = str(exc)
+            # 并发挂号时，服务层预检查与数据库唯一索引之间仍可能竞态。
+            if 'uk_appt_patient_active_slot' in message:
+                raise BookingError('您已有该时段的有效预约记录，请勿重复挂号') from exc
+            if 'uk_appt_order' in message and attempt < 4:
+                continue
+            raise
 
     # 7. 更新号源数量
     slot.booked_qty += 1

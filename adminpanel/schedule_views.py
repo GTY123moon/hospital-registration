@@ -292,7 +292,12 @@ def _read_slot_form(post, slot=None):
             if dept_raw.isdigit() and int(dept_raw) != doctor.dept_id:
                 errors.append('医生与科室不匹配：号源科室必须与医生所属科室一致')
 
-    work_date = parse_date(date_raw) if date_raw else None
+    try:
+        work_date = parse_date(date_raw) if date_raw else None
+    except ValueError:
+        # parse_date 对 "2026-13-40" 这类格式合法但日期非法的输入会抛 ValueError，
+        # 这里必须转成表单校验错误，否则会变成 500 而不是提示重新选择日期。
+        work_date = None
     if not work_date:
         errors.append('请选择出诊日期（格式 YYYY-MM-DD）')
     elif work_date < today:
